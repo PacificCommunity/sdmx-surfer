@@ -1,4 +1,4 @@
-import { withMCPClient, callMcpTool } from "@/lib/mcp-client";
+import { callSharedMcpTool } from "@/lib/mcp-client";
 import { loadIndex, semanticSearch } from "@/lib/embeddings";
 import { loadCoverage } from "@/lib/coverage/load";
 import { formatFlowSummary, summarizeFlow } from "@/lib/coverage/query";
@@ -75,12 +75,10 @@ export async function GET(req: Request) {
 
     // Country filter — needs MCP (index doesn't have per-country availability)
     if (country) {
-      const result = await withMCPClient((client) =>
-        callMcpTool(client, "find_code_usage_across_dataflows", {
-          code: country.toUpperCase(),
-          dimension_id: "GEO_PICT",
-        })
-      );
+      const result = await callSharedMcpTool("find_code_usage_across_dataflows", {
+        code: country.toUpperCase(),
+        dimension_id: "GEO_PICT",
+      });
       return Response.json(result, { headers: REFERENCE_CACHE });
     }
 
@@ -102,23 +100,21 @@ export async function GET(req: Request) {
 
     // Index unavailable — fall back to MCP
     const allDataflows: unknown[] = [];
-    await withMCPClient(async (client) => {
-      let offset = 0;
-      const limit = 50;
-      let hasMore = true;
-      while (hasMore) {
-        const result = (await callMcpTool(client, "list_dataflows", {
-          limit,
-          offset,
-        })) as {
-          dataflows: unknown[];
-          pagination: { has_more: boolean };
-        };
-        allDataflows.push(...result.dataflows);
-        hasMore = result.pagination.has_more;
-        offset += limit;
-      }
-    });
+    let offset = 0;
+    const limit = 50;
+    let hasMore = true;
+    while (hasMore) {
+      const result = (await callSharedMcpTool("list_dataflows", {
+        limit,
+        offset,
+      })) as {
+        dataflows: unknown[];
+        pagination: { has_more: boolean };
+      };
+      allDataflows.push(...result.dataflows);
+      hasMore = result.pagination.has_more;
+      offset += limit;
+    }
 
     return Response.json({
       dataflows: allDataflows,

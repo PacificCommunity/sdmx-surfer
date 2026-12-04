@@ -1,7 +1,6 @@
 import { streamText, convertToModelMessages, stepCountIs } from "ai";
-import { createMCPClient } from "@ai-sdk/mcp";
 import { and, eq } from "drizzle-orm";
-import { mcpTransportConfig } from "@/lib/mcp-client";
+import { sharedMcpTools } from "@/lib/mcp-client";
 import { getModelForUser, STREAM_TIMEOUT } from "@/lib/model-router";
 import { sanitizeToolInputs } from "@/lib/sanitize-messages";
 import { createRequestLogger } from "@/lib/logger";
@@ -69,7 +68,6 @@ export async function POST(req: Request) {
   // in onFinish, after the log flush, and usage_logs.session_id is a foreign
   // key to dashboard_sessions.
   const logger = createRequestLogger(userId, "anonymous");
-  let mcpClient: Awaited<ReturnType<typeof createMCPClient>> | null = null;
 
   try {
     const body = chatRequestSchema.parse(await req.json());
@@ -88,8 +86,7 @@ export async function POST(req: Request) {
         .join(" ") || "";
     logger.setUserMessage(lastUserText);
 
-    mcpClient = await createMCPClient({ transport: mcpTransportConfig() });
-    const mcpTools = await mcpClient.tools();
+    const mcpTools = await sharedMcpTools();
 
     const sanitized = sanitizeToolInputs(
       messages as Array<Record<string, unknown>>,
@@ -229,7 +226,6 @@ export async function POST(req: Request) {
             err,
           );
         }
-        if (mcpClient) await mcpClient.close().catch(() => {});
       },
       onError: async ({ error }) => {
         console.error("[country-snapshots/chat] streamText error", error);
@@ -237,14 +233,12 @@ export async function POST(req: Request) {
           error instanceof Error ? error.message : String(error),
         );
         await logger.flush().catch(() => {});
-        if (mcpClient) await mcpClient.close().catch(() => {});
       },
       // The AI SDK fires onAbort (not onFinish) when the client disconnects
       // mid-stream — e.g. the user navigates between snapshot pages while
-      // the assistant is replying. Without this the MCP HTTP session leaks.
+      // the assistant is replying. Persist the turn here too.
       onAbort: async () => {
         await logger.flush().catch(() => {});
-        if (mcpClient) await mcpClient.close().catch(() => {});
       },
     });
 
@@ -253,7 +247,6 @@ export async function POST(req: Request) {
     console.error("[country-snapshots/chat] request failed", error);
     logger.recordError(error instanceof Error ? error.message : String(error));
     await logger.flush();
-    if (mcpClient) await mcpClient.close().catch(() => {});
     return Response.json(
       { error: "The chat request failed. Please try again." },
       { status: 500 },

@@ -1,4 +1,4 @@
-import { withMCPClient, callMcpTool } from "@/lib/mcp-client";
+import { callSharedMcpTool } from "@/lib/mcp-client";
 import { getDataflowEntry } from "@/lib/embeddings";
 import { loadCoverage } from "@/lib/coverage/load";
 import { indicatorGrid, listIndicators } from "@/lib/coverage/query";
@@ -61,22 +61,18 @@ export async function GET(
 
     // Dimension codes — always live from MCP
     if (codesFor) {
-      const result = await withMCPClient((client) =>
-        callMcpTool(client, "get_dimension_codes", {
-          dataflow_id: dataflowId,
-          dimension_id: codesFor,
-        })
-      );
+      const result = await callSharedMcpTool("get_dimension_codes", {
+        dataflow_id: dataflowId,
+        dimension_id: codesFor,
+      });
       return Response.json(result, { headers: REFERENCE_CACHE });
     }
 
     // Data availability — always live from MCP
     if (availability) {
-      const result = await withMCPClient((client) =>
-        callMcpTool(client, "get_data_availability", {
-          dataflow_id: dataflowId,
-        })
-      );
+      const result = await callSharedMcpTool("get_data_availability", {
+        dataflow_id: dataflowId,
+      });
       return Response.json(result, { headers: REFERENCE_CACHE });
     }
 
@@ -84,12 +80,10 @@ export async function GET(
     const entry = getDataflowEntry(dataflowId);
 
     // Diagram always needs MCP (not stored in index)
-    const diagram = await withMCPClient((client) =>
-      callMcpTool(client, "get_structure_diagram", {
-        structure_type: "dataflow",
-        structure_id: dataflowId,
-      }).catch(() => null),
-    );
+    const diagram = await callSharedMcpTool("get_structure_diagram", {
+      structure_type: "dataflow",
+      structure_id: dataflowId,
+    }).catch(() => null);
 
     if (entry?.structure) {
       return Response.json({
@@ -109,11 +103,9 @@ export async function GET(
     }
 
     // Fallback to MCP if entry not in index
-    const structure = await withMCPClient((client) =>
-      callMcpTool(client, "get_dataflow_structure", {
-        dataflow_id: dataflowId,
-      }),
-    );
+    const structure = await callSharedMcpTool("get_dataflow_structure", {
+      dataflow_id: dataflowId,
+    });
 
     return Response.json({ structure, diagram }, { headers: REFERENCE_CACHE });
   } catch (error) {

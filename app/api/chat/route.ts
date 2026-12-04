@@ -1,6 +1,5 @@
 import { streamText, tool, convertToModelMessages, stepCountIs, type UIMessage } from "ai";
-import { createMCPClient } from "@ai-sdk/mcp";
-import { mcpTransportConfig } from "@/lib/mcp-client";
+import { sharedMcpTools } from "@/lib/mcp-client";
 import { getModelForUser, STREAM_TIMEOUT } from "@/lib/model-router";
 import { auth } from "@/lib/auth";
 import { checkCsrf } from "@/lib/csrf";
@@ -113,7 +112,6 @@ export async function POST(req: Request) {
 
   const sessionId = req.headers.get("x-session-id") || "anonymous";
   const logger = createRequestLogger(userId, sessionId);
-  let mcpClient: Awaited<ReturnType<typeof createMCPClient>> | null = null;
 
   try {
     const { messages, previewError, modelOverride, dataflowContext, currentConfig } =
@@ -128,12 +126,9 @@ export async function POST(req: Request) {
       .join(" ") || "";
     logger.setUserMessage(lastUserText);
 
-    mcpClient = await createMCPClient({
-      transport: mcpTransportConfig(),
-    });
     // Offer the model only the documented discovery workflow; the app calls
     // the rest (diagram, code usage) directly in its own routes.
-    const mcpTools = filterMcpTools(await mcpClient.tools());
+    const mcpTools = filterMcpTools(await sharedMcpTools());
 
     const sanitizedMessages = sanitizeToolInputs(
       messages as Array<Record<string, unknown>>,
@@ -370,22 +365,19 @@ export async function POST(req: Request) {
               }
             : undefined,
         );
-        if (mcpClient) await mcpClient.close().catch(() => {});
       },
       // Mid-stream gateway / provider / transport failures land here. onFinish
-      // does NOT fire on error, so this is the only place to close the MCP
-      // subprocess and persist the failed turn.
+      // does NOT fire on error, so this is the only place to persist the
+      // failed turn.
       onError: async ({ error }) => {
         console.error("[api/chat] streamText error", error);
         logger.recordError(error instanceof Error ? error.message : String(error));
         await logger.flush().catch(() => {});
-        if (mcpClient) await mcpClient.close().catch(() => {});
       },
       // Client disconnected mid-stream (tab closed, navigation). onFinish
-      // does not fire in that case; close the MCP session here too.
+      // does not fire in that case; persist the turn here too.
       onAbort: async () => {
         await logger.flush().catch(() => {});
-        if (mcpClient) await mcpClient.close().catch(() => {});
       },
     });
 
@@ -398,7 +390,6 @@ export async function POST(req: Request) {
     console.error("[api/chat] Request failed", error);
     logger.recordError(error instanceof Error ? error.message : String(error));
     await logger.flush();
-    if (mcpClient) await mcpClient.close().catch(() => {});
 
     return Response.json(
       { error: "The chat request failed. Please try again." },

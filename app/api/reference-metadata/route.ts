@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { withMCPClient, callMcpTool } from "@/lib/mcp-client";
+import { callSharedMcpTool } from "@/lib/mcp-client";
 import {
   normaliseReferenceMetadata,
   resolveDrillDown,
@@ -57,6 +57,46 @@ function store(key: string, value: DataflowProvenance) {
   cache.set(key, { at: Date.now(), value });
 }
 
+async function fetchProvenance(
+  dataflowId: string,
+  endpoint: string,
+  dataKey: string,
+): Promise<DataflowProvenance> {
+  const raw = await callSharedMcpTool("get_reference_metadata", {
+    dataflow_id: dataflowId,
+    ...(dataKey ? { key: dataKey } : {}),
+    ...(endpoint ? { endpoint } : {}),
+  });
+  const summary = normaliseReferenceMetadata(dataflowId, raw, dataKey);
+
+  // Attributes attached below the dataflow report themselves populated
+  // with no value; their text lives behind get_metadata_attribute. These
+  // are the per-observation citations, so skipping the second call would
+  // drop the most specific sourcing we have. Resolved here rather than in
+  // the browser so a panel still costs the client one request.
+  const pending = summary.pending ?? [];
+  if (pending.length === 0) return withResolvedFields(summary, []);
+
+  const resolved = await Promise.all(
+    pending.map(async (attribute): Promise<DrillDownOutcome> => {
+      try {
+        const detail = await callSharedMcpTool("get_metadata_attribute", {
+          dataflow_id: dataflowId,
+          attribute_id: attribute.id,
+          ...(dataKey ? { key: dataKey } : {}),
+          ...(endpoint ? { endpoint } : {}),
+        });
+        return resolveDrillDown(attribute, detail);
+      } catch {
+        // One unreadable attribute must not lose the others, and a call we
+        // never completed says nothing about what the provider publishes.
+        return { kind: "unestablished" };
+      }
+    }),
+  );
+  return withResolvedFields(summary, resolved);
+}
+
 async function lookup(
   key: string,
   dataflowId: string,
@@ -66,45 +106,10 @@ async function lookup(
   const existing = inFlight.get(key);
   if (existing) return existing;
 
-  const task = (async () => {
-    const value = await withMCPClient(async (client) => {
-      const raw = await callMcpTool(client, "get_reference_metadata", {
-        dataflow_id: dataflowId,
-        ...(dataKey ? { key: dataKey } : {}),
-        ...(endpoint ? { endpoint } : {}),
-      });
-      const summary = normaliseReferenceMetadata(dataflowId, raw, dataKey);
-
-      // Attributes attached below the dataflow report themselves populated
-      // with no value; their text lives behind get_metadata_attribute. These
-      // are the per-observation citations, so skipping the second call would
-      // drop the most specific sourcing we have. Resolved here rather than in
-      // the browser so a panel still costs the client one request.
-      const pending = summary.pending ?? [];
-      if (pending.length === 0) return withResolvedFields(summary, []);
-
-      const resolved = await Promise.all(
-        pending.map(async (attribute): Promise<DrillDownOutcome> => {
-          try {
-            const detail = await callMcpTool(client, "get_metadata_attribute", {
-              dataflow_id: dataflowId,
-              attribute_id: attribute.id,
-              ...(dataKey ? { key: dataKey } : {}),
-              ...(endpoint ? { endpoint } : {}),
-            });
-            return resolveDrillDown(attribute, detail);
-          } catch {
-            // One unreadable attribute must not lose the others, and a call we
-            // never completed says nothing about what the provider publishes.
-            return { kind: "unestablished" };
-          }
-        }),
-      );
-      return withResolvedFields(summary, resolved);
-    });
+  const task = fetchProvenance(dataflowId, endpoint, dataKey).then((value) => {
     store(key, value);
     return value;
-  })();
+  });
 
   inFlight.set(key, task);
   try {

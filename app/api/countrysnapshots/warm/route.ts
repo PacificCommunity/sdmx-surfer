@@ -1,7 +1,6 @@
 import { generateText } from "ai";
-import { createMCPClient } from "@ai-sdk/mcp";
 import { z } from "zod";
-import { mcpTransportConfig } from "@/lib/mcp-client";
+import { sharedMcpTools } from "@/lib/mcp-client";
 import { getModelForUser } from "@/lib/model-router";
 import { auth } from "@/lib/auth";
 import { checkCsrf } from "@/lib/csrf";
@@ -70,10 +69,8 @@ export async function POST(req: Request) {
   }
   lastWarmAt[mode] = now;
 
-  let mcpClient: Awaited<ReturnType<typeof createMCPClient>> | null = null;
   try {
-    mcpClient = await createMCPClient({ transport: mcpTransportConfig() });
-    const mcpTools = await mcpClient.tools();
+    const mcpTools = await sharedMcpTools();
     const tools = buildSnapshotTools(mcpTools, mode);
 
     // The warm context only matters for the STABLE system block, which is
@@ -130,7 +127,5 @@ export async function POST(req: Request) {
     // Allow a retry sooner than the full debounce window.
     lastWarmAt[mode] = 0;
     return Response.json({ warmed: false, reason: "error" });
-  } finally {
-    if (mcpClient) await mcpClient.close().catch(() => {});
   }
 }
