@@ -158,26 +158,47 @@ export async function deleteSession(sessionId: string): Promise<boolean> {
 // publishSession / unpublishSession
 // ---------------------------------------------------------------------------
 
+/** A published dashboard's details, or why publishing failed in words the user can act on. */
+export type PublishOutcome =
+  | { ok: true; result: PublishResult }
+  | { ok: false; message: string };
+
+async function publishFailure(res: Response): Promise<string> {
+  const body: unknown = await res.json().catch(() => null);
+  if (body && typeof body === "object") {
+    // The quota refusal carries its own sentence; reference problems name the panel.
+    if ("message" in body && typeof body.message === "string") return body.message;
+    if ("error" in body && typeof body.error === "string" && body.error.startsWith("Cannot publish")) {
+      return body.error + ".";
+    }
+  }
+  if (res.status === 401) return "Your sign-in has expired. Sign in again, then publish.";
+  return "Publishing failed. Try again in a moment.";
+}
+
 export async function publishSession(
   sessionId: string,
   input: PublishInput,
-): Promise<PublishResult | null> {
+): Promise<PublishOutcome> {
   try {
     const res = await fetch("/api/sessions/" + sessionId + "/publish", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return { ok: false, message: await publishFailure(res) };
     const data = await res.json() as Partial<PublishResult>;
     return {
-      publishedAt: data.publishedAt ?? null,
-      publicTitle: data.publicTitle ?? null,
-      publicDescription: data.publicDescription ?? null,
-      authorDisplayName: data.authorDisplayName ?? null,
+      ok: true,
+      result: {
+        publishedAt: data.publishedAt ?? null,
+        publicTitle: data.publicTitle ?? null,
+        publicDescription: data.publicDescription ?? null,
+        authorDisplayName: data.authorDisplayName ?? null,
+      },
     };
   } catch {
-    return null;
+    return { ok: false, message: "Couldn't reach Data Surfer. Check your connection and try again." };
   }
 }
 

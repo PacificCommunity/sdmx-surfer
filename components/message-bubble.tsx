@@ -3,22 +3,27 @@
 import { Fragment } from "react";
 import type { UIMessage } from "ai";
 import Markdown from "react-markdown";
+import { PREVIEW_REPAIR_PREFIX } from "@/lib/chat-ui";
 
+// What each tool call means to someone who has never heard of SDMx. A tool
+// missing here falls back to a generic phrase, never its internal name.
 const TOOL_LABELS: Record<string, string> = {
-  list_dataflows: "Searching dataflows",
-  get_dataflow_structure: "Exploring structure",
-  get_dimension_codes: "Looking up codes",
-  check_time_availability: "Checking time range",
-  get_data_availability: "Checking data availability",
-  build_data_url: "Building data query",
-  probe_data_url: "Checking data query",
-  suggest_nonempty_queries: "Finding a query with data",
-  get_codelist: "Reading codelist",
-  validate_query: "Validating query",
-  compare_structures: "Comparing structures",
-  find_code_usage_across_dataflows: "Searching code usage",
-  update_dashboard: "Updating dashboard",
+  list_dataflows: "Searching the data catalogue",
+  get_dataflow_structure: "Reading how the dataset is organised",
+  get_dimension_codes: "Looking up categories",
+  check_time_availability: "Checking which years have data",
+  get_data_availability: "Checking what data exists",
+  get_indicator_coverage: "Checking country and year coverage",
+  build_data_url: "Preparing the data query",
+  probe_data_url: "Checking the query returns data",
+  suggest_nonempty_queries: "Looking for a query that has data",
+  get_codelist: "Reading a list of categories",
+  validate_query: "Checking the query",
+  compare_structures: "Comparing datasets",
+  find_code_usage_across_dataflows: "Searching across datasets",
+  update_dashboard: "Updating the dashboard",
 };
+const FALLBACK_TOOL_LABEL = "Working with the data";
 
 interface ParsedTable {
   headers: string[];
@@ -234,6 +239,85 @@ function MarkdownContent({
   );
 }
 
+interface ToolStep {
+  label: string;
+  state: "done" | "pending" | "failed";
+}
+
+function toolStep(part: UIMessage["parts"][number], isStreaming: boolean): ToolStep | null {
+  if (!part.type.startsWith("tool-") && part.type !== "dynamic-tool") return null;
+  const toolPart = part as { type: string; toolName?: string; state: string };
+  const toolName = toolPart.toolName ?? toolPart.type.slice("tool-".length);
+  const done = toolPart.state === "output-available";
+  // A call still unfinished once its message stopped streaming was cut off
+  // (stream timeout, dropped connection) and never will finish.
+  const pending = !done && toolPart.state !== "output-error" && isStreaming;
+  return {
+    label: TOOL_LABELS[toolName] ?? FALLBACK_TOOL_LABEL,
+    state: done ? "done" : pending ? "pending" : "failed",
+  };
+}
+
+function StepDot({ state }: { state: ToolStep["state"] }) {
+  return (
+    <span
+      aria-hidden
+      className={
+        "inline-block h-2 w-2 shrink-0 rounded-full " +
+        (state === "done"
+          ? "bg-secondary"
+          : state === "pending"
+            ? "bg-secondary-fixed-dim motion-safe:animate-pulse"
+            : "bg-red-600")
+      }
+    />
+  );
+}
+
+/**
+ * A run of tool calls folded into one line: what is happening now while the
+ * reply streams, a count once it is done. The steps stay one click away.
+ */
+function ToolSteps({ steps }: { steps: ToolStep[] }) {
+  const current = steps.findLast((s) => s.state === "pending");
+  const failed = steps.filter((s) => s.state === "failed").length;
+  const count = steps.length === 1 ? "1 step" : steps.length + " steps";
+  const summary = current
+    ? current.label + "…"
+    : failed > 0
+      ? count + ", " + (failed === 1 ? "1 did not finish" : failed + " did not finish")
+      : "Worked with the data · " + count;
+
+  return (
+    <details className="group my-1.5 rounded-[var(--radius-md)] bg-white/50">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-[var(--radius-md)] px-3 py-2 text-xs font-medium text-on-surface-variant [&::-webkit-details-marker]:hidden">
+        <StepDot state={current ? "pending" : failed > 0 ? "failed" : "done"} />
+        <span className="min-w-0 flex-1">{summary}</span>
+        {current && <span className="shrink-0 tabular-nums">{count}</span>}
+        <svg
+          aria-hidden
+          className="h-3.5 w-3.5 shrink-0 transition-transform group-open:rotate-180"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+        </svg>
+      </summary>
+      <ol className="space-y-1.5 px-3 pb-2.5 pt-0.5">
+        {steps.map((step, i) => (
+          <li key={i} className="flex items-center gap-2 text-xs text-on-surface-variant">
+            <StepDot state={step.state} />
+            {step.label}
+            {step.state === "failed" && " (did not finish)"}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 export function MessageBubble({
   message,
   isStreaming,
@@ -242,117 +326,63 @@ export function MessageBubble({
   /** True while this message is the one the model is still writing. */
   isStreaming: boolean;
 }) {
-  const isUser = message.role === "user";
+  if (message.role === "user") {
+    const text = message.parts
+      .map((part) => (part.type === "text" ? part.text : ""))
+      .join("");
 
-  if (isUser) {
+    // Sent by the builder, not typed by the user: show what is happening.
+    if (text.startsWith(PREVIEW_REPAIR_PREFIX)) {
+      return (
+        <p className="flex items-center justify-center gap-2 px-4 text-center text-xs text-on-surface-variant">
+          <svg aria-hidden className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M11.42 15.17L17.25 21A2.652 2.652 0 0021 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 11-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 004.486-6.336l-3.276 3.277a3.004 3.004 0 01-2.25-2.25l3.276-3.276a4.5 4.5 0 00-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085" />
+          </svg>
+          The preview found a problem with a panel. Data Surfer is fixing it.
+        </p>
+      );
+    }
+
     return (
       <div className="flex justify-end">
         <div className="ml-12 max-w-[85%]">
-          <div className="brand-gradient rounded-[var(--radius-xl)] rounded-tr-none px-4 py-3 text-on-primary shadow-md">
-            {message.parts.map((part, i) =>
-              part.type === "text" ? (
-                <p key={i} className="text-sm leading-relaxed">
-                  {part.text}
-                </p>
-              ) : null,
-            )}
+          <div className="bg-primary rounded-[var(--radius-xl)] rounded-tr-none px-4 py-3 text-on-primary shadow-md">
+            <p className="sr-only">You:</p>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed">{text}</p>
           </div>
         </div>
       </div>
     );
   }
 
-  // AI message
+  // Assistant reply: text parts as Markdown, each run of tool calls folded
+  // into one line.
+  const blocks: Array<{ kind: "text"; text: string } | { kind: "steps"; steps: ToolStep[] }> = [];
+  for (const part of message.parts) {
+    if (part.type === "text") {
+      blocks.push({ kind: "text", text: part.text });
+      continue;
+    }
+    const step = toolStep(part, isStreaming);
+    if (!step) continue;
+    const last = blocks[blocks.length - 1];
+    if (last?.kind === "steps") last.steps.push(step);
+    else blocks.push({ kind: "steps", steps: [step] });
+  }
+
   return (
     <div className="flex justify-start">
-      <div className="mr-8 max-w-[90%]">
-        {/* AI avatar + label */}
-        <div className="mb-1.5 flex items-center gap-2">
-          <div className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary">
-            <svg
-              className="h-3.5 w-3.5 text-on-secondary"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5z" />
-            </svg>
-          </div>
-          <span className="type-label-md text-on-secondary-container">Data Surfer</span>
-        </div>
-
-        {/* Bubble */}
-        <div className="rounded-[var(--radius-xl)] rounded-tl-none bg-secondary-container px-4 py-3 text-on-secondary-container shadow-ambient">
-          {message.parts.map((part, i) => {
-            if (part.type === "text") {
-              return (
-                <MarkdownContent
-                  key={i}
-                  className="text-sm leading-relaxed text-on-surface"
-                >
-                  {part.text}
-                </MarkdownContent>
-              );
-            }
-            if (
-              part.type.startsWith("tool-") ||
-              part.type === "dynamic-tool"
-            ) {
-              const toolPart = part as {
-                type: string;
-                toolName?: string;
-                state: string;
-              };
-              const toolName =
-                toolPart.toolName ||
-                (toolPart.type.startsWith("tool-")
-                  ? toolPart.type.slice(5)
-                  : "unknown");
-              const label = TOOL_LABELS[toolName] || toolName;
-              const isDone = toolPart.state === "output-available";
-              // A call still unfinished once its message stopped streaming was
-              // cut off (stream timeout, dropped connection) and never will finish.
-              const isPending = !isDone && toolPart.state !== "output-error" && isStreaming;
-
-              return (
-                <div
-                  key={i}
-                  className="my-1.5 flex items-center gap-2 rounded-[var(--radius-md)] bg-white/40 px-3 py-2"
-                >
-                  <span
-                    className={
-                      "inline-block h-2 w-2 rounded-full " +
-                      (isDone
-                        ? "bg-secondary"
-                        : isPending
-                          ? "bg-secondary-fixed-dim animate-pulse"
-                          : "bg-red-500")
-                    }
-                  />
-                  <span className="text-xs font-medium text-on-surface-variant">
-                    {label}
-                    {isPending ? "..." : isDone ? "" : " — did not finish"}
-                  </span>
-                  {isDone && (
-                    <svg
-                      className="ml-auto h-3.5 w-3.5 text-on-secondary-container"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      strokeWidth={2.5}
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M4.5 12.75l6 6 9-13.5"
-                      />
-                    </svg>
-                  )}
-                </div>
-              );
-            }
-            return null;
-          })}
-        </div>
+      <div className="mr-8 max-w-[90%] rounded-[var(--radius-xl)] rounded-tl-none bg-secondary-container px-4 py-3 text-on-secondary-container shadow-ambient">
+        <p className="sr-only">Data Surfer:</p>
+        {blocks.map((block, i) =>
+          block.kind === "text" ? (
+            <MarkdownContent key={i} className="text-sm leading-relaxed text-on-surface">
+              {block.text}
+            </MarkdownContent>
+          ) : (
+            <ToolSteps key={i} steps={block.steps} />
+          ),
+        )}
       </div>
     </div>
   );

@@ -14,3 +14,10 @@
  * already current (see the autosave effect in app/builder/page.tsx).
  */
 export const CHAT_UI_THROTTLE_MS = 50;
+
+/**
+ * Opening of the message the builder sends on the user's behalf when the
+ * dashboard preview reports a broken panel. The model reads it as feedback;
+ * the chat shows it as a status row, not as something the user typed.
+ */
+export const PREVIEW_REPAIR_PREFIX = "[SYSTEM: The dashboard preview reported a problem.";

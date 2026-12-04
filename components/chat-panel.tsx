@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useEffect, useState } from "react";
-import { BrandField } from "@/components/brand-field";
 import type { UIMessage, ChatStatus } from "ai";
 import { MessageBubble } from "./message-bubble";
 import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@/lib/chat-availability";
@@ -16,24 +15,20 @@ interface ChatPanelProps {
   error: string | null;
 }
 
+// Regionally neutral starting points; none singles out a country.
 const SUGGESTIONS = [
-  "What dataflows are available about population?",
+  "What population data is there for Pacific Island countries?",
   "Compare trade across Pacific Island countries as a bar chart",
-  "I want to explore GDP across Pacific Islands",
-];
-
-const REFINEMENT_SUGGESTIONS = [
-  "Add a map showing this data by country",
-  "Break it down by year as a line chart",
-  "Add another indicator for comparison",
-  "Change the colors and add a title",
+  "How has GDP changed across the Pacific since 2010?",
 ];
 
 export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard, error }: ChatPanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
   const isStreaming = status === "streaming" || status === "submitted";
+  const wasStreamingRef = useRef(isStreaming);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -41,6 +36,16 @@ export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard,
     }
   }, [messages]);
 
+  // Streamed text is not announced token by token; screen readers hear once
+  // that the reply has finished.
+  useEffect(() => {
+    if (wasStreamingRef.current && !isStreaming) {
+      setAnnouncement(status === "error" ? "The reply stopped because of an error." : "Data Surfer has replied.");
+    } else if (isStreaming) {
+      setAnnouncement("");
+    }
+    wasStreamingRef.current = isStreaming;
+  }, [isStreaming, status]);
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -62,15 +67,8 @@ export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard,
 
   return (
     <div className="flex h-full flex-col">
-      {/* Header — tonal shift instead of border */}
-      <div className="shrink-0 bg-surface-low px-5 pb-3 pt-4">
-        <h2 className="font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-primary">
-          Data Surfer
-        </h2>
-        <p className="type-label-md mt-0.5 text-on-tertiary-fixed-variant">
-          Surf the data — tell me what you want to explore
-        </p>
-      </div>
+      <h2 className="sr-only">Conversation</h2>
+      <p role="status" className="sr-only">{announcement}</p>
 
       {/* Messages */}
       <div
@@ -79,28 +77,24 @@ export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard,
       >
         <div className="flex flex-col gap-4">
           {messages.length === 0 ? (
-            // The one place on this screen the pattern belongs: nothing is
-            // being read, and it disappears the moment a conversation starts.
-            <BrandField
-              variant="panel"
-              className="submerged-overlay rounded-[var(--radius-xl)]"
-            >
-            <div className="flex flex-col gap-3 px-5 py-8">
-              <p className="text-center text-sm text-on-surface-variant">
-                What Pacific data do you want to explore?
+            <div className="flex flex-col gap-2.5 px-1 pt-2">
+              <p className="text-sm font-semibold text-on-surface">
+                Ask for the statistics you need, in your own words.
+              </p>
+              <p className="mb-2 text-sm text-on-surface-variant">
+                Data Surfer finds the data in official sources and builds charts you can check and share. For example:
               </p>
               {SUGGESTIONS.map((s) => (
                 <button
                   key={s}
                   type="button"
-                  className="ghost-border rounded-[var(--radius-xl)] bg-surface-card px-4 py-2.5 text-left text-sm text-on-surface-variant shadow-ambient transition-all hover:bg-surface-high hover:shadow-none"
+                  className="ghost-border rounded-[var(--radius-lg)] bg-surface-card px-4 py-2.5 text-left text-sm text-on-surface transition-colors hover:bg-surface-high"
                   onClick={() => sendMessage({ text: s })}
                 >
                   {s}
                 </button>
               ))}
             </div>
-            </BrandField>
           ) : (
             messages.map((m, i) => (
               <MessageBubble
@@ -116,59 +110,35 @@ export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard,
             messages[messages.length - 1].role === "user" && (
               <div className="flex justify-start">
                 <div className="flex items-center gap-2 rounded-[var(--radius-xl)] rounded-tl-none bg-secondary-container px-4 py-3 shadow-ambient">
-                  <div className="flex gap-1">
-                    <span className="h-2 w-2 animate-bounce rounded-full bg-secondary [animation-delay:0ms]" />
-                    <span className="h-2 w-2 animate-bounce rounded-full bg-secondary [animation-delay:150ms]" />
-                    <span className="h-2 w-2 animate-bounce rounded-full bg-secondary [animation-delay:300ms]" />
+                  <span className="sr-only">Data Surfer is working on a reply</span>
+                  <div aria-hidden className="flex gap-1">
+                    <span className="h-2 w-2 rounded-full bg-secondary motion-safe:animate-pulse [animation-delay:0ms]" />
+                    <span className="h-2 w-2 rounded-full bg-secondary motion-safe:animate-pulse [animation-delay:200ms]" />
+                    <span className="h-2 w-2 rounded-full bg-secondary motion-safe:animate-pulse [animation-delay:400ms]" />
                   </div>
                 </div>
               </div>
             )}
 
           {error && (
-            <div className="rounded-[var(--radius-xl)] bg-red-50 px-4 py-3 text-xs text-red-700">
+            <div role="alert" className="rounded-[var(--radius-xl)] bg-red-50 px-4 py-3 text-sm text-red-800">
               {isChatDisabledError(error) ? (
                 CHAT_DISABLED_MESSAGE
               ) : (
                 <>
                   The reply stopped because of an error. Send your message again to retry.
-                  <span className="mt-1 block font-mono text-[11px] text-red-600">{error}</span>
+                  <span className="mt-1 block break-words font-mono text-xs text-red-700">{error}</span>
                 </>
               )}
             </div>
           )}
-
-          {/* Refinement nudge — shown after a dashboard is rendered and the AI isn't streaming */}
-          {hasDashboard && !isStreaming && messages.length > 0 &&
-            messages[messages.length - 1].role === "assistant" && (
-              <div className="flex flex-col gap-2 rounded-[var(--radius-xl)] bg-surface-low px-4 py-4">
-                <p className="text-center text-xs font-medium text-on-surface-variant">
-                  Keep surfing — dig deeper or change direction
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {REFINEMENT_SUGGESTIONS.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      className="ghost-border rounded-full bg-surface-card px-3 py-1.5 text-xs text-on-surface-variant transition-all hover:bg-surface-high hover:text-on-surface"
-                      onClick={() => sendMessage({ text: s })}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
         </div>
       </div>
 
-      {/* Input area — blue when ready for input, dims to gray while LLM is working */}
+      {/* Composer */}
       <form
         onSubmit={handleSubmit}
-        className={
-          "shrink-0 px-4 py-3 transition-colors duration-500 " +
-          (isStreaming ? "bg-surface-low" : "bg-tertiary-container")
-        }
+        className="shrink-0 border-t border-outline-variant/40 bg-surface-low px-4 py-3"
       >
         <textarea
           value={input}
@@ -184,23 +154,24 @@ export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard,
               handleSubmit();
             }
           }}
-          placeholder={hasDashboard ? "Keep exploring — refine, compare, or dig deeper..." : "What data do you want to explore?"}
+          aria-label="Message to Data Surfer"
+          placeholder={hasDashboard ? "Ask for a change, another country or another indicator" : "What data are you looking for?"}
           rows={2}
           className={
-            "focus-architectural ghost-border w-full resize-none rounded-[var(--radius-xl)] px-4 py-3 text-sm text-on-surface shadow-ambient transition-colors duration-500 placeholder:text-on-surface-variant/80 " +
-            (isStreaming ? "bg-surface-high/50" : "bg-surface-card")
+            "focus-architectural ghost-border w-full resize-none rounded-[var(--radius-lg)] px-4 py-3 text-sm text-on-surface transition-colors placeholder:text-on-surface-variant " +
+            (isStreaming ? "bg-surface-high/60" : "bg-surface-card")
           }
           disabled={isStreaming}
         />
         {submitError && (
-          <p className="mt-2 text-xs text-red-600">{submitError}</p>
+          <p role="alert" className="mt-2 text-sm text-red-700">{submitError}</p>
         )}
-        <div className="mt-2 flex items-center justify-end gap-2">
+        <div className="mt-2 flex items-center justify-end gap-3">
           {isStreaming && onStop ? (
             <button
               type="button"
               onClick={onStop}
-              className="rounded-full bg-red-50 px-5 py-2 text-sm font-semibold text-red-600 transition-transform hover:scale-105 hover:bg-red-100 active:scale-95"
+              className="rounded-[var(--radius-md)] bg-red-50 px-5 py-2 text-sm font-semibold text-red-700 transition-colors hover:bg-red-100"
             >
               Stop
             </button>
@@ -208,13 +179,13 @@ export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard,
             <button
               type="submit"
               disabled={!input.trim()}
-              className="brand-gradient rounded-full px-5 py-2 text-sm font-semibold text-on-primary shadow-lg shadow-primary/20 transition-transform hover:scale-105 active:scale-95 disabled:opacity-40 disabled:shadow-none disabled:hover:scale-100"
+              className="rounded-[var(--radius-md)] bg-primary px-5 py-2 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-dark disabled:cursor-not-allowed disabled:bg-surface-high disabled:text-on-surface-variant"
             >
               Send
             </button>
           )}
         </div>
-        <p className="mt-2 text-[11px] leading-snug text-on-surface-variant">
+        <p className="mt-2 text-xs leading-snug text-on-surface-variant">
           Don&apos;t enter confidential or personal information. Messages are processed by an AI provider and short excerpts are kept for 3 months.
         </p>
       </form>

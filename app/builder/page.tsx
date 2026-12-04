@@ -8,6 +8,7 @@ import { DefaultChatTransport } from "ai";
 import { ChatPanel } from "@/components/chat-panel";
 import { DashboardPreview } from "@/components/dashboard-preview";
 import { PublishDialog } from "@/components/publish-dialog";
+import { AppHeader } from "@/components/app-header";
 import type { SDMXDashboardConfig } from "@/lib/types";
 import { useConfigHistory } from "@/lib/use-config-history";
 import {
@@ -24,7 +25,7 @@ import {
 } from "@/lib/session";
 import { getDashboardTitle } from "@/lib/dashboard-text";
 import { extractDashboardConfig } from "@/lib/dashboard-messages";
-import { CHAT_UI_THROTTLE_MS } from "@/lib/chat-ui";
+import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "@/lib/chat-ui";
 import { PLATFORM_MODELS } from "@/lib/platform-models";
 
 function syncDashboardConfigIntoMessages(
@@ -415,12 +416,13 @@ export default function BuilderPage() {
   }, []);
 
   const doSave = useCallback(async () => {
-    if (!sessionIdRef.current) return;
+    const savingId = sessionIdRef.current;
+    if (!savingId) return;
     setSaveState("saving");
     const { history, pointer } = configHistoryRef.current.snapshot();
     const currentConfig = configHistoryRef.current.current;
     const data: SessionData = {
-      sessionId: sessionIdRef.current,
+      sessionId: savingId,
       messages: messagesRef.current,
       configHistory: history,
       configPointer: pointer,
@@ -432,7 +434,15 @@ export default function BuilderPage() {
       authorDisplayName,
     };
     const ok = await saveSession(data);
+    // Saving the session being left (New session, switching) must not mark
+    // the one now open as saved.
+    if (sessionIdRef.current !== savingId) return ok;
     setSaveState(ok ? "saved" : "idle");
+    // Once a new session exists on the server, a refresh should reopen it.
+    const sessionUrl = "/builder?session=" + savingId;
+    if (ok && window.location.pathname + window.location.search !== sessionUrl) {
+      window.history.replaceState({}, "", sessionUrl);
+    }
     return ok;
   }, [authorDisplayName, publicDescription, publicTitle, publishedAt]);
 
@@ -502,6 +512,35 @@ export default function BuilderPage() {
     }
   }, []);
 
+  // Keyboard: Escape closes the sessions menu; Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z
+  // (or Ctrl+Y) undo and redo dashboard changes, except while typing.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSessionMenu(false);
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+      ) {
+        return;
+      }
+      if (!(event.ctrlKey || event.metaKey)) return;
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey) {
+        event.preventDefault();
+        handleUndo();
+      } else if ((key === "z" && event.shiftKey) || key === "y") {
+        event.preventDefault();
+        handleRedo();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [handleUndo, handleRedo]);
+
   // ── New session ──
   const handleNewSession = useCallback(() => {
     // Save current session first
@@ -518,6 +557,8 @@ export default function BuilderPage() {
     setAuthorDisplayName(null);
     setPublishDialogOpen(false);
     setSaveState("idle");
+    // Until the new session's first save, a refresh starts a fresh one.
+    window.history.replaceState({}, "", "/builder?new=1");
   }, [clearScheduledSave, doSave]);
 
   // ── Publish / Unpublish ──
@@ -526,28 +567,24 @@ export default function BuilderPage() {
     setPublishDialogOpen(true);
   }, []);
 
-  const handlePublish = useCallback(async (input: PublishInput) => {
-    if (!sessionIdRef.current) return;
+  const handlePublish = useCallback(async (input: PublishInput): Promise<string | null> => {
+    if (!sessionIdRef.current) return "Start a conversation before publishing.";
     clearScheduledSave();
     setPublishBusy(true);
     const saved = await doSave();
     if (!saved) {
       setPublishBusy(false);
-      window.alert("Could not save the session before publishing.");
-      return;
+      return "Couldn't save the dashboard before publishing. Check your connection and try again.";
     }
-    const result = await publishSession(sessionIdRef.current, input);
+    const outcome = await publishSession(sessionIdRef.current, input);
     setPublishBusy(false);
-    if (!result) {
-      window.alert("Could not publish this dashboard.");
-      return;
-    }
+    if (!outcome.ok) return outcome.message;
     setIsPublished(true);
-    setPublishedAt(result.publishedAt);
-    setPublicTitle(result.publicTitle);
-    setPublicDescription(result.publicDescription);
-    setAuthorDisplayName(result.authorDisplayName);
-    setPublishDialogOpen(false);
+    setPublishedAt(outcome.result.publishedAt);
+    setPublicTitle(outcome.result.publicTitle);
+    setPublicDescription(outcome.result.publicDescription);
+    setAuthorDisplayName(outcome.result.authorDisplayName);
+    return null;
   }, [clearScheduledSave, doSave]);
 
   const handleUnpublish = useCallback(async () => {
@@ -587,8 +624,8 @@ export default function BuilderPage() {
   }, [clearScheduledSave, doSave]);
 
   // ── Delete a session ──
-  const handleDeleteSession = useCallback((targetId: string) => {
-    if (!window.confirm("Delete this session?")) return;
+  const handleDeleteSession = useCallback((targetId: string, title: string) => {
+    if (!window.confirm("Delete \u201c" + title + "\u201d? Its conversation and dashboard will be removed.")) return;
     clearScheduledSave();
     void (async () => {
       await deleteSession(targetId);
@@ -640,7 +677,7 @@ export default function BuilderPage() {
         const hasTargetedFix = error.includes("FIX:");
         await sendMessageRef.current({
           text:
-            "[SYSTEM: The dashboard preview reported a problem. " +
+            PREVIEW_REPAIR_PREFIX + " " +
             error +
             " Apply the fix and call update_dashboard again with the corrected config." +
             (hasTargetedFix ? "" : " Every data URL MUST come from probe_data_url (or build_data_url).") +
@@ -687,35 +724,15 @@ export default function BuilderPage() {
 
   return (
     <div className="flex h-screen flex-col">
-      {/* App bar */}
-      <header className="glass-panel shadow-ambient z-50 shrink-0 px-6 py-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            {/* The real marks rather than a coloured square and two lines of
-                text. Recognisable, and it costs no vertical space on a screen
-                where every pixel comes off the transcript. Coloured versions,
-                since this bar is a light glass panel rather than the dark
-                PDH header. */}
-            <Link href="/" className="flex items-center gap-3" title="Back to home">
-              <img
-                src="/brand/logos/logo_horizontal_coloured.svg"
-                alt="Pacific Data Hub"
-                className="h-7 w-auto"
-              />
-              <span
-                aria-hidden
-                className="h-6 w-px bg-outline-variant"
-              />
-              {/* Self-centring on its caps, so no nudge is needed. */}
-              <img
-                src="/brand/wordmark/data-surfer.svg"
-                alt="Data Surfer"
-                className="h-9 w-auto"
-              />
-            </Link>
-          </div>
-
-          <div className="flex items-center gap-3">
+      <h1 className="sr-only">Data Surfer dashboard builder</h1>
+      {/* The PDH tool bar, as on .Stat and Microdata. Full width: this is an
+          app screen, not a page in the site container. */}
+      <AppHeader
+        wide
+        sticky
+        items={[]}
+        actions={
+          <div className="flex items-center gap-2">
             {/* Model picker */}
             <select
               value={selectedModel.provider + ":" + selectedModel.model}
@@ -756,8 +773,9 @@ export default function BuilderPage() {
 
                 setSelectedModel(found);
               }}
-              className="ghost-border rounded-full bg-surface-card px-3 py-1 text-xs font-medium text-on-surface-variant"
+              className="rounded-[var(--radius-md)] border border-white/35 bg-white/10 px-2 py-1 text-sm text-white [&>option]:text-on-surface"
               title="Active model"
+              aria-label="AI model"
             >
               {availableModels.map((m) => (
                 <option key={m.provider + ":" + m.model} value={m.provider + ":" + m.model}>
@@ -791,10 +809,10 @@ export default function BuilderPage() {
                 className={
                   "h-2.5 w-2.5 rounded-full border-2 transition-colors duration-300 " +
                   (saveState === "saved"
-                    ? "border-primary bg-primary"
+                    ? "border-white bg-white"
                     : saveState === "saving"
-                      ? "border-on-surface-variant bg-on-surface-variant"
-                      : "border-on-surface-variant bg-transparent")
+                      ? "border-white/60 bg-white/60"
+                      : "border-white/80 bg-transparent")
                 }
               />
             </span>
@@ -802,8 +820,9 @@ export default function BuilderPage() {
             {/* Settings link */}
             <Link
               href="/settings"
-              className="ghost-border rounded-full bg-surface-card p-1.5 text-on-surface-variant transition-transform hover:scale-105 hover:text-primary active:scale-95"
+              className="rounded-full p-2 text-white/85 transition-colors hover:bg-white/15 hover:text-white"
               title="Settings"
+              aria-label="Settings"
             >
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 010 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 010-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28z" />
@@ -814,8 +833,9 @@ export default function BuilderPage() {
             {/* Admin link */}
             <Link
               href="/admin"
-              className="ghost-border rounded-full bg-surface-card p-1.5 text-on-surface-variant transition-transform hover:scale-105 hover:text-primary active:scale-95"
+              className="rounded-full p-2 text-white/85 transition-colors hover:bg-white/15 hover:text-white"
               title="Admin"
+              aria-label="Admin"
             >
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
@@ -830,7 +850,8 @@ export default function BuilderPage() {
                   void listSessions().then((s) => setSessions(s));
                   setSessionMenu((v) => !v);
                 }}
-                className="ghost-border flex items-center gap-1.5 rounded-full bg-surface-card px-3 py-1.5 text-xs font-semibold text-primary transition-transform hover:scale-105 active:scale-95"
+                aria-expanded={sessionMenu}
+                className="flex items-center gap-1.5 rounded-[var(--radius-md)] border border-white/40 px-3 py-1 text-sm font-medium text-white transition-colors hover:bg-white/10"
               >
                 <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z" />
@@ -844,7 +865,7 @@ export default function BuilderPage() {
                     className="fixed inset-0 z-20"
                     onClick={() => setSessionMenu(false)}
                   />
-                  <div className="absolute right-0 z-30 mt-1 w-72 rounded-[var(--radius-lg)] bg-surface-card p-2 shadow-ambient">
+                  <div className="absolute right-0 z-30 mt-2 w-72 rounded-[var(--radius-lg)] bg-surface-card p-2 shadow-lift">
                     {/* New session */}
                     <button
                       type="button"
@@ -857,7 +878,7 @@ export default function BuilderPage() {
                       <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                       </svg>
-                      New Session
+                      New session
                     </button>
 
                     {sessions.length > 0 && (
@@ -882,10 +903,10 @@ export default function BuilderPage() {
                             <div className="text-xs font-medium text-on-surface">
                               {s.title}
                               {s.sessionId === sessionId && (
-                                <span className="ml-1.5 text-[10px] text-on-secondary-container">current</span>
+                                <span className="ml-1.5 text-xs text-on-secondary-container">(current)</span>
                               )}
                             </div>
-                            <div className="text-[10px] text-on-surface-variant">
+                            <div className="text-xs text-on-surface-variant">
                               {new Date(s.updatedAt).toLocaleDateString("en-GB", {
                                 day: "numeric",
                                 month: "short",
@@ -899,10 +920,11 @@ export default function BuilderPage() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleDeleteSession(s.sessionId);
+                                handleDeleteSession(s.sessionId, s.title);
                               }}
-                              className="ml-2 rounded-full p-1 text-on-surface-variant opacity-0 transition-opacity hover:text-red-500 group-hover:opacity-100"
+                              className="ml-2 rounded-full p-1 text-on-surface-variant opacity-0 transition-opacity hover:text-red-700 focus-visible:opacity-100 group-hover:opacity-100"
                               title="Delete session"
+                              aria-label={"Delete session \u201c" + s.title + "\u201d"}
                             >
                               <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -923,12 +945,12 @@ export default function BuilderPage() {
               )}
             </div>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       {/* Main content */}
       <div className="flex flex-1 overflow-hidden">
-        <aside className="w-[420px] shrink-0 bg-surface-low">
+        <aside className="w-[360px] shrink-0 bg-surface-low 2xl:w-[420px]">
           <ChatPanel
             messages={messages}
             status={status}
@@ -964,6 +986,7 @@ export default function BuilderPage() {
         initialPublicTitle={publicTitle}
         initialPublicDescription={publicDescription}
         suggestedTitle={suggestedPublicTitle}
+        publicUrl={isPublished && sessionId ? "/p/" + sessionId : undefined}
         onClose={() => {
           if (!publishBusy) setPublishDialogOpen(false);
         }}

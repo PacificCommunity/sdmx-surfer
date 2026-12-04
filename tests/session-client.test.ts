@@ -263,10 +263,13 @@ describe("session client", () => {
       });
 
       expect(result).toEqual({
-        publishedAt: "2026-04-10T00:00:00.000Z",
-        publicTitle: "Shared dashboard",
-        publicDescription: "Description",
-        authorDisplayName: "Pacific Data Team",
+        ok: true,
+        result: {
+          publishedAt: "2026-04-10T00:00:00.000Z",
+          publicTitle: "Shared dashboard",
+          publicDescription: "Description",
+          authorDisplayName: "Pacific Data Team",
+        },
       });
       expect(mockFetch).toHaveBeenCalledWith("/api/sessions/sess-pub/publish", {
         method: "POST",
@@ -279,22 +282,44 @@ describe("session client", () => {
       });
     });
 
-    it("returns false on network error", async () => {
+    it("explains a network failure", async () => {
       mockFetch.mockRejectedValue(new Error("offline"));
 
       await expect(publishSession("any", {
         authorDisplayName: "Pacific Data Team",
         publicTitle: "Shared dashboard",
-      })).resolves.toBeNull();
+      })).resolves.toEqual({
+        ok: false,
+        message: "Couldn't reach Data Surfer. Check your connection and try again.",
+      });
     });
 
-    it("returns false on non-OK response", async () => {
-      mockFetch.mockResolvedValue({ ok: false, status: 404 });
+    it("passes on the server's reason for refusing", async () => {
+      mockFetch.mockResolvedValue({
+        ok: false,
+        status: 429,
+        json: () => Promise.resolve({
+          error: "dashboard_quota",
+          message: "You have reached the limit of 10 published dashboards. Unpublish one to publish another.",
+        }),
+      });
+
+      await expect(publishSession("sess", {
+        authorDisplayName: "Pacific Data Team",
+        publicTitle: "Shared dashboard",
+      })).resolves.toEqual({
+        ok: false,
+        message: "You have reached the limit of 10 published dashboards. Unpublish one to publish another.",
+      });
+    });
+
+    it("falls back to a generic reason when the response has none", async () => {
+      mockFetch.mockResolvedValue({ ok: false, status: 404, json: () => Promise.reject(new Error("no body")) });
 
       await expect(publishSession("missing", {
         authorDisplayName: "Pacific Data Team",
         publicTitle: "Shared dashboard",
-      })).resolves.toBeNull();
+      })).resolves.toEqual({ ok: false, message: "Publishing failed. Try again in a moment." });
     });
   });
 

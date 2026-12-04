@@ -98,13 +98,13 @@ export function DataflowProvenanceBlock({
       <button
         type="button"
         onClick={toggle}
-        className="text-[11px] font-medium text-on-surface-variant underline underline-offset-2 hover:text-on-surface"
+        className="text-xs font-medium text-on-surface-variant underline underline-offset-2 hover:text-on-surface"
         aria-expanded={open}
       >
         {open ? "Hide source details" : "About this data"}
       </button>
       {open && (
-        <div className="mt-2 rounded-[var(--radius-md)] bg-surface-high/40 p-3 text-[11px] leading-relaxed">
+        <div className="mt-2 rounded-[var(--radius-md)] bg-surface-high/40 p-3 text-xs leading-relaxed">
           {loading && (
             <p className="text-on-surface-variant">Loading source details…</p>
           )}
@@ -119,7 +119,7 @@ export function DataflowProvenanceBlock({
               <div key={group.scope} className="mb-2 last:mb-0">
                 {/* Only worth labelling once more than one scope answered. */}
                 {groups.length > 1 && (
-                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-on-surface-variant/70">
+                  <p className="mb-1 text-xs font-semibold text-on-surface-variant">
                     {SCOPE_HEADING[group.scope]}
                   </p>
                 )}

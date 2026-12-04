@@ -122,14 +122,14 @@ function PresentationSourceRow({ source }: { source: DataSource }) {
       <td className="py-2 pr-4 text-on-surface">{source.dataflowName}</td>
       <td className="py-2 pr-4">
         <span
-          className="rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-semibold uppercase text-on-secondary-container"
+          className="rounded-full bg-secondary-container px-2 py-0.5 text-xs font-semibold text-on-secondary-container"
           title={source.endpointName}
         >
           {source.endpointShortName}
         </span>
       </td>
       <td className="py-2 pr-4">
-        <span className="rounded-full bg-surface-high px-2 py-0.5 text-[10px] font-semibold uppercase text-on-surface-variant">
+        <span className="rounded-full bg-surface-high px-2 py-0.5 text-xs font-semibold text-on-surface-variant">
           {source.componentType}
         </span>
       </td>
@@ -171,14 +171,14 @@ function BuilderSourceRow({ source }: { source: DataSource }) {
       </td>
       <td className="px-6 py-3">
         <span
-          className="rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-semibold uppercase text-on-secondary-container"
+          className="rounded-full bg-secondary-container px-2 py-0.5 text-xs font-semibold text-on-secondary-container"
           title={source.endpointName}
         >
           {source.endpointShortName}
         </span>
       </td>
       <td className="px-6 py-3">
-        <span className="rounded-full bg-surface-high px-2 py-0.5 text-[10px] font-semibold uppercase text-on-surface-variant">
+        <span className="rounded-full bg-surface-high px-2 py-0.5 text-xs font-semibold text-on-surface-variant">
           {source.componentType}
         </span>
       </td>

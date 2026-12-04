@@ -154,7 +154,7 @@ export function JsonEditor({
               type="button"
               onClick={handleApply}
               disabled={!!parseError}
-              className="brand-gradient rounded-full px-4 py-1 text-xs font-semibold text-on-primary shadow-lg shadow-primary/20 transition-transform hover:scale-105 active:scale-95 disabled:opacity-40 disabled:shadow-none disabled:hover:scale-100"
+              className="bg-primary rounded-full px-4 py-1 text-xs font-semibold text-on-primary shadow-lg shadow-primary/20 transition-transform hover:scale-105 active:scale-95 disabled:opacity-40 disabled:shadow-none disabled:hover:scale-100"
             >
               Apply
             </button>
