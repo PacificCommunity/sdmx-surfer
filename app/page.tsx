@@ -97,7 +97,7 @@ export default function WelcomePage() {
                     identity. */}
                 <Florin className="text-[var(--color-accent-on-dark)]" />
                 {" the "}
-                <span className="bg-gradient-to-r from-accent-light to-secondary-fixed-dim bg-clip-text text-transparent">
+                <span className="text-accent-light">
                   Data
                 </span>
               </h2>
@@ -219,7 +219,7 @@ export default function WelcomePage() {
                 onClick={() => { window.location.href = "/builder?new=1&prompt=" + encodeURIComponent(topic.prompt); }}
                 className="group rounded-[var(--radius-xl)] bg-surface-card p-6 text-left shadow-ambient transition-all hover:shadow-lg hover:shadow-primary/5"
               >
-                <div className={"mb-4 flex h-12 w-12 items-center justify-center rounded-[var(--radius-lg)] transition-colors group-hover:brand-gradient group-hover:text-white " + topic.bg}>
+                <div className={"mb-4 flex h-12 w-12 items-center justify-center rounded-[var(--radius-lg)] transition-colors group-hover:bg-primary group-hover:text-white " + topic.bg}>
                   <svg
                     className={"h-6 w-6 transition-colors group-hover:text-white " + (topic.iconColor || "")}
                     fill="none"

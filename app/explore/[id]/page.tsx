@@ -5,6 +5,8 @@ import { BRAND_THEME } from "@/lib/brand-theme";
 import { primaryCategoryIcon } from "@/lib/category-icons";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import { AppHeader } from "@/components/app-header";
+import { AppFooter } from "@/components/app-footer";
 import { IndicatorCoverage } from "./indicator-coverage";
 
 interface Dimension {
@@ -72,14 +74,14 @@ const DEV_FRAMEWORK_SHORT: Record<string, string> = {
 function CategoryBadge({ category }: { category: Category }) {
   if (category.scheme === "CAS_COM_DEV") {
     return (
-      <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary ring-1 ring-inset ring-primary/20">
+      <span className="inline-flex items-center rounded-[var(--radius-sm)] bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary ring-1 ring-inset ring-primary/20">
         {DEV_FRAMEWORK_SHORT[category.id] || category.name}
       </span>
     );
   }
   const colors = TOPIC_COLORS[category.id] || { bg: "bg-gray-50", text: "text-gray-700", ring: "ring-gray-200" };
   return (
-    <span className={"inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset " + colors.bg + " " + colors.text + " " + colors.ring}>
+    <span className={"inline-flex items-center rounded-[var(--radius-sm)] px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset " + colors.bg + " " + colors.text + " " + colors.ring}>
       {category.name}
     </span>
   );
@@ -150,9 +152,9 @@ export default function DataflowDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen">
-        <Header dataflowId={dataflowId} />
-        <main className="mx-auto max-w-4xl px-6 py-8">
+      <div className="flex min-h-screen flex-col">
+        <AppHeader sticky active="/explore" />
+        <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-8">
           <div className="space-y-6">
             <div className="shimmer h-8 w-96 rounded-[var(--radius-md)]" />
             <div className="shimmer h-4 w-full rounded-[var(--radius-sm)]" />
@@ -170,15 +172,19 @@ export default function DataflowDetailPage() {
 
   if (error || !structure) {
     return (
-      <div className="min-h-screen">
-        <Header dataflowId={dataflowId} />
-        <main className="mx-auto max-w-4xl px-6 py-8">
+      <div className="flex min-h-screen flex-col">
+        <AppHeader sticky active="/explore" />
+        <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-8">
+          <h1 className="mb-6 font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-primary">
+            {dataflowId}
+          </h1>
           <div className="submerged-overlay rounded-[var(--radius-2xl)] bg-surface-low p-12 text-center">
             <p className="text-sm text-on-surface-variant">
               {error || "Dataflow not found"}
             </p>
           </div>
         </main>
+        <AppFooter />
       </div>
     );
   }
@@ -191,10 +197,10 @@ export default function DataflowDetailPage() {
   );
 
   return (
-    <div className="min-h-screen">
-      <Header dataflowId={dataflowId} name={structure.dataflow.name} />
+    <div className="flex min-h-screen flex-col">
+      <AppHeader sticky active="/explore" />
 
-      <main className="mx-auto max-w-4xl px-6 py-8">
+      <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-8">
         {/* Title + description + categories */}
         <div className="mb-8">
           {categories.length > 0 && (
@@ -216,12 +222,12 @@ export default function DataflowDetailPage() {
             </div>
           )}
 
-          <p className="type-label-md mb-1 text-on-tertiary-fixed-variant">
+          <h1 className="font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-primary">
+            {structure.dataflow.name}
+          </h1>
+          <p className="type-label-md mt-1 text-on-tertiary-fixed-variant">
             {dataflowId}
           </p>
-          <h2 className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight text-on-surface">
-            {structure.dataflow.name}
-          </h2>
           {structure.dataflow.description && (
             <p className="mt-3 max-w-3xl text-sm leading-relaxed text-on-surface-variant">
               {structure.dataflow.description}
@@ -316,13 +322,13 @@ export default function DataflowDetailPage() {
                   "&prompt=" + encodeURIComponent(prompt) +
                   "&dfContext=" + encodeURIComponent(dfContext);
               }}
-              className="brand-gradient rounded-full px-5 py-2 text-sm font-semibold text-white shadow-lg shadow-primary/20 transition-transform hover:scale-105 active:scale-95"
+              className="bg-primary rounded-[var(--radius-md)] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-dark"
             >
               Explore in Builder
             </button>
             <Link
               href="/explore"
-              className="ghost-border rounded-full bg-surface-card px-4 py-2 text-sm font-semibold text-on-surface-variant transition-transform hover:scale-105 active:scale-95"
+              className="ghost-border rounded-[var(--radius-md)] bg-surface-card px-4 py-2 text-sm font-semibold text-on-surface-variant transition-colors hover:bg-surface-low hover:text-on-surface"
             >
               Back to Catalogue
             </Link>
@@ -509,7 +515,7 @@ export default function DataflowDetailPage() {
                 <span className="text-sm font-semibold text-on-surface">
                   {timeDim.id}
                 </span>
-                <span className="rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-semibold text-on-secondary-container">
+                <span className="rounded-[var(--radius-sm)] bg-secondary-container px-2 py-0.5 text-[10px] font-semibold text-on-secondary-container">
                   Time
                 </span>
               </div>
@@ -590,7 +596,7 @@ export default function DataflowDetailPage() {
                       <span className="text-xs font-semibold text-on-surface">
                         {attr.id}
                       </span>
-                      <span className="rounded-full bg-surface-high px-2 py-0.5 text-[10px] text-on-surface-variant">
+                      <span className="rounded-[var(--radius-sm)] bg-surface-high px-2 py-0.5 text-[10px] text-on-surface-variant">
                         {attr.assignment_status}
                       </span>
                     </div>
@@ -599,7 +605,7 @@ export default function DataflowDetailPage() {
                     <span className="text-xs font-semibold text-on-surface">
                       {structure.structure.measure}
                     </span>
-                    <span className="ml-2 rounded-full bg-tertiary-fixed px-2 py-0.5 text-[10px] font-semibold text-on-tertiary-fixed-variant">
+                    <span className="ml-2 rounded-[var(--radius-sm)] bg-tertiary-fixed px-2 py-0.5 text-[10px] font-semibold text-on-tertiary-fixed-variant">
                       Measure
                     </span>
                   </div>
@@ -617,55 +623,12 @@ export default function DataflowDetailPage() {
           )}
         </section>
       </main>
+      <AppFooter />
     </div>
   );
 }
 
 // ── Sub-components ──
-
-function Header({
-  dataflowId,
-  name,
-}: {
-  dataflowId: string;
-  name?: string;
-}) {
-  return (
-    <header className="glass-panel shadow-ambient sticky top-0 z-50 px-6 py-3">
-      <div className="mx-auto flex max-w-4xl items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/explore"
-            className="rounded-full p-1.5 text-on-surface-variant transition-colors hover:text-primary"
-            title="Back to catalogue"
-          >
-            <svg
-              className="h-5 w-5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"
-              />
-            </svg>
-          </Link>
-          <div>
-            <h1 className="font-[family-name:var(--font-display)] text-base font-bold tracking-tight text-primary">
-              {name || dataflowId}
-            </h1>
-            <p className="type-label-md text-on-tertiary-fixed-variant">
-              Dataflow Explorer
-            </p>
-          </div>
-        </div>
-      </div>
-    </header>
-  );
-}
 
 function MermaidDiagram({ code }: { code: string }) {
   const [svg, setSvg] = useState<string | null>(null);
@@ -740,9 +703,9 @@ function MermaidDiagram({ code }: { code: string }) {
     return (
       <div className="flex h-48 items-center justify-center">
         <div className="flex gap-1">
-          <span className="h-2 w-2 animate-bounce rounded-full bg-secondary [animation-delay:0ms]" />
-          <span className="h-2 w-2 animate-bounce rounded-full bg-secondary [animation-delay:150ms]" />
-          <span className="h-2 w-2 animate-bounce rounded-full bg-secondary [animation-delay:300ms]" />
+          <span className="h-2 w-2 motion-safe:animate-pulse rounded-full bg-secondary [animation-delay:0ms]" />
+          <span className="h-2 w-2 motion-safe:animate-pulse rounded-full bg-secondary [animation-delay:150ms]" />
+          <span className="h-2 w-2 motion-safe:animate-pulse rounded-full bg-secondary [animation-delay:300ms]" />
         </div>
       </div>
     );

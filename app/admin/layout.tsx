@@ -14,7 +14,7 @@ export default async function AdminLayout({
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="ghost-border shadow-ambient rounded-[var(--radius-xl)] bg-surface-card p-10 text-center">
-          <div className="brand-gradient mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full opacity-60">
+          <div className="bg-primary mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full opacity-60">
             <svg
               className="h-7 w-7 text-white"
               fill="none"
@@ -35,7 +35,7 @@ export default async function AdminLayout({
           </p>
           <Link
             href="/"
-            className="brand-gradient inline-block rounded-full px-6 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+            className="bg-primary inline-block rounded-full px-6 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
           >
             Go home
           </Link>

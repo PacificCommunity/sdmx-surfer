@@ -99,11 +99,11 @@ export function DashboardExportMenu({
         type="button"
         onClick={() => setOpen((v) => !v)}
         disabled={exporting}
-        className="brand-gradient flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white shadow-lg shadow-primary/20 transition-transform hover:scale-105 active:scale-95 disabled:opacity-50"
+        className="flex items-center gap-1.5 rounded-[var(--radius-md)] bg-white px-3 py-1 text-sm font-medium text-primary transition-colors hover:bg-white/90 disabled:opacity-50"
       >
         {exporting ? (
           <>
-            <span className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
+            <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
             Exporting...
           </>
         ) : (

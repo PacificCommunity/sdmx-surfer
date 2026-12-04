@@ -103,6 +103,31 @@ the logo and a newsletter signup. Social icons sit in a fixed right rail.
 Copyright line reads "Copyright Pacific Community *year* | Privacy policy |
 Terms of use".
 
+### What the live sites do (surveyed December 2026)
+
+The live PDH family differs from the guideline PDF in places, and Surfer
+follows the live sites (pacificdata.org, .Stat, Microdata, Pacific Map, Blue
+Pacific 2050):
+
+- **Header:** a gradient `#0d3f91 → #1b7bbc`, top to bottom, not a solid bar;
+  64px on the tools. The pattern (`#1ab4cf`) sits in a band about 420px wide,
+  80px in from the right edge, not full width. Surfer draws it at 20% so white
+  text crossing it keeps at least 4.9:1.
+- **Active nav item:** brand orange with a 4px radius. The live site puts
+  light text on it (2.5:1); Surfer uses dark text (5.6:1) to meet WCAG 2.2 AA.
+- **Footer:** `#222222`, the pattern in the same right band, Information and
+  PDH Tools columns plus the logo. No countries column and no social rail.
+- **Components:** 6px radii on buttons, cards and inputs, 4px on tags; flat
+  cards with a 2px `#e9ecef` edge; solid primary buttons without shadows;
+  links `#0066a1`; Inter headings at 500–600; no pattern on the page body.
+- **Headings:** pacificdata.org's own headings are Roboto Flex. Surfer stays on
+  Inter, as Blue Pacific 2050, Pacific Map and Microdata do.
+
+Surfer keeps more of the pattern than the live sites do, always around
+content: in the side gutters of wide screens (`body` in `app/globals.css`), on
+the right of page heading panels (gallery, explore, about), framing the empty
+dashboard canvas, and in the home hero, login and 404 fields.
+
 ## Pictograms
 
 Fifteen domain pictograms (p21, p22): Fisheries & Aquaculture, Agriculture &

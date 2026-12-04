@@ -96,7 +96,8 @@ Do not run any of these without being asked.
 - **Prompt caching:** `cacheControl` must sit on message-level `providerOptions`, because on the `streamText` call it is silently ignored. `lib/country-snapshots/chat-assembly.ts` is the single source of the snapshot cache prefix, and chat and warm must stay byte-identical.
 - **Module boundary:** nothing outside `app/countrysnapshots`, `app/api/countrysnapshots`, `components/country-snapshots`, `lib/country-snapshots`, `tests/country-snapshots` and a few listed `scripts/*` may import `country-snapshots` code. This is enforced by `no-restricted-imports` in `eslint.config.mjs` and by `tests/country-snapshots/module-boundary.test.ts`. A new allowed path must be added in both places.
 - **Generated files:** do not hand-edit `lib/country-snapshots/catalogue.generated.ts`, `chart-types.generated.ts` or `models/*.json`. Change the generating script instead.
-- **Design tokens:** Tailwind v4 CSS-first `@theme` in `app/globals.css` (PDH identity: navy `#223b83`, turquoise `#00a6c8`, orange `#e37b0a`; Inter weights 400–800; minimum radius 0.5rem). There is no `tailwind.config.*`.
+- **Design tokens:** Tailwind v4 CSS-first `@theme` in `app/globals.css` (PDH identity: navy `#223b83`, turquoise `#00a6c8`, orange `#e37b0a`; Inter, headings at 600; small radii as on the live PDH sites: 4px tags and nav, 6px buttons, cards and inputs; flat cards with a `#e9ecef` edge; link `#0066a1`). There is no `tailwind.config.*`.
+  - Chrome follows the live PDH tool bars and footer (`docs/pdh-visual-alignment.md`, "What the live sites do"): `AppHeader` and `AppFooter` on every user-facing page; text buttons are not pills.
   - `lib/brand-theme.ts` mirrors the tokens for charts and export. Change both together.
   - Keep the contrast variants (`accent-on-dark`, `brand-icon`, `brand-pattern`) as they are.
   - The pattern goes around content, never under it (`brand-field.tsx` `patternArea`).

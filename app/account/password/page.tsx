@@ -24,7 +24,7 @@ export default async function AccountPasswordPage() {
             </svg>
           </Link>
           <div className="flex items-center gap-3">
-            <div className="brand-gradient flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)]">
+            <div className="bg-primary flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)]">
               <SurferLogo className="h-5 w-5 text-white" />
             </div>
             <div>

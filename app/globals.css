@@ -44,7 +44,14 @@
 
   /* ── Outline ── */
   --color-outline: #c4c4c4;
-  --color-outline-variant: #eeeeee;
+  /* Card and divider edge, as pacificdata.org's .pdh-card (2px #e9ecef). */
+  --color-outline-variant: #e9ecef;
+  /* Control edge (inputs, secondary buttons), Bootstrap's #ced4da. */
+  --color-outline-control: #ced4da;
+
+  /* ── Links (pacificdata.org --color-links / --bs-link-hover-color) ── */
+  --color-link: #0066a1;       /* 5.9:1 on surface */
+  --color-link-hover: #0e557e;
 
   /* ── Semantic aliases (role-based, not color-named) ── */
   --color-accent: #11a2dc;
@@ -75,44 +82,49 @@
   --color-chart-6: #03689a;
   --color-chart-7: #668aad;
 
-  /* ── Radius ── */
-  --radius-sm: 0.5rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1rem;
-  --radius-xl: 1.5rem;
-  --radius-2xl: 2rem;
+  /* ── Radius ──
+     The live PDH family keeps corners small: 6px on buttons, cards and inputs
+     (pacificdata.org, Blue Pacific 2050), 4px on nav items and tags (.Stat,
+     Microdata, Pacific Map). Larger steps are for chat bubbles and dialogs. */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.75rem;
 
-  /* ── Shadows (blue-tinted, from pacificdata.org) ── */
-  --shadow-ambient: 0 2px 50px rgba(0, 5, 160, 0.10);
-  --shadow-lift: 0 2px 25px rgba(0, 18, 181, 0.10);
+  /* ── Elevation ──
+     PDH cards are flat with an edge. `ambient` is that edge plus the least
+     depth that still separates a card from the page; `lift` is for menus and
+     dialogs that float over content. */
+  --shadow-ambient: 0 0 0 1px var(--color-outline-variant), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --shadow-lift: 0 0 0 1px var(--color-outline-variant), 0 8px 24px rgba(16, 24, 40, 0.12);
 }
 
 /* ── Base styles ── */
 
-/* The app surface carries the Pacific pattern very faintly.
-   This is the page background, so every card, panel and chart sits on top of
-   it opaquely and nothing is read through it; the pattern only shows in the
-   gutters. Colour and opacity are baked into the asset, which lets it be a
-   plain background-image: masking would need a stacking context on <body>,
-   which is a lot of risk for a texture.
-
-   At 12% on the darkest point of a pattern line the surface reads #e0e4ee,
-   where the section headings hold 8.0:1 and body text 12.9:1, so this stays
-   above AAA even where a heading crosses a line. That headroom is why it can
-   be visible rather than subliminal. Fixed attachment so it stays put while
-   content scrolls, which reads calmer than a moving field. */
+/* The page carries the Pacific pattern in its side gutters only: a solid
+   band of surface colour covers the central column where content sits, and
+   fades out towards the edges, so on wide screens the pattern frames the page
+   and on narrow ones it is not there at all. Around content, never under it.
+   The asset bakes in a faint tint (12%), and fixed attachment keeps it still
+   while content scrolls. */
 body {
   background-color: var(--color-surface);
-  background-image: url("/brand/patterns/pattern-surface.svg");
-  background-repeat: repeat;
-  background-size: auto 34rem;
-  background-attachment: fixed;
+  background-image:
+    linear-gradient(
+      90deg,
+      transparent calc(50% - 720px),
+      var(--color-surface) calc(50% - 600px),
+      var(--color-surface) calc(50% + 600px),
+      transparent calc(50% + 720px)
+    ),
+    url("/brand/patterns/pattern-surface.svg");
+  background-size: 100% 100%, auto 34rem;
+  background-repeat: no-repeat, repeat;
+  background-attachment: fixed, fixed;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* Fixed attachment can shimmer against scrolling content. */
-  body { background-attachment: scroll; }
-
   /* The app uses 26 animate-* utilities: pulses on loading states, spinners,
      shimmer placeholders. Someone who has asked for reduced motion should get
      the end state rather than the movement, not a page that merely moves less. */
@@ -141,27 +153,28 @@ h1, h2, h3, h4, h5, h6 {
 
 /* ── Typography scale ── */
 
+/* Headings at 600, not 800: the PDH sites set Inter headings at 500 (Blue
+   Pacific 2050) and the website's own title face at 500–600. */
 .type-display-lg {
   font-family: var(--font-display, "Inter"), system-ui, sans-serif;
   font-size: 3.5rem;
-  font-weight: 800;
+  font-weight: 600;
   line-height: 1.1;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 
 .type-headline-sm {
   font-family: var(--font-display, "Inter"), system-ui, sans-serif;
   font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-weight: 600;
 }
 
+/* A small label in sentence case. No sibling site uses spaced uppercase
+   eyebrows, and 11px was below a readable floor. */
 .type-label-md {
   font-family: var(--font-body, "Inter"), system-ui, sans-serif;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .type-body-sm {
@@ -197,10 +210,6 @@ h1, h2, h3, h4, h5, h6 {
   -webkit-backdrop-filter: blur(20px);
 }
 
-.brand-gradient {
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-container) 100%);
-}
-
 .shadow-ambient {
   box-shadow: var(--shadow-ambient);
 }
@@ -210,7 +219,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .ghost-border {
-  border: 1px solid rgba(192, 199, 208, 0.2);
+  border: 1px solid var(--color-outline-control);
 }
 
 /* ── Focus state: architectural bottom-border ── */

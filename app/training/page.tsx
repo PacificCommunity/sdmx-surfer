@@ -100,7 +100,7 @@ export default function TrainingPage() {
               type="button"
               onClick={start}
               disabled={busy}
-              className="brand-gradient mt-6 w-full rounded-full py-3 text-sm font-semibold text-white shadow-lg shadow-primary/20 transition-all hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              className="bg-primary mt-6 w-full rounded-full py-3 text-sm font-semibold text-white shadow-lg shadow-primary/20 transition-all hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? "Signing in..." : "Start building"}
             </button>
@@ -133,7 +133,7 @@ export default function TrainingPage() {
             <button
               type="submit"
               disabled={busy || code.trim() === ""}
-              className="brand-gradient mt-6 w-full rounded-full py-3 text-sm font-semibold text-white shadow-lg shadow-primary/20 transition-all hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              className="bg-primary mt-6 w-full rounded-full py-3 text-sm font-semibold text-white shadow-lg shadow-primary/20 transition-all hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? "Getting your account..." : "Get my account"}
             </button>

@@ -3,7 +3,9 @@
 import { useEffect, useState, useMemo } from "react";
 import { primaryCategoryIcon } from "@/lib/category-icons";
 import Link from "next/link";
+import { AppHeader } from "@/components/app-header";
 import { AppFooter } from "@/components/app-footer";
+import { BrandField } from "@/components/brand-field";
 
 interface Category {
   scheme: string;
@@ -81,14 +83,14 @@ function CategoryBadge({ category }: { category: Category }) {
   if (category.scheme === "CAS_COM_DEV") {
     const fw = DEV_FRAMEWORK_LABELS[category.id];
     return (
-      <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary ring-1 ring-inset ring-primary/20">
+      <span className="inline-flex items-center rounded-[var(--radius-sm)] bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary ring-1 ring-inset ring-primary/20">
         {fw?.short || category.name}
       </span>
     );
   }
   const colors = getTopicColor(category.id);
   return (
-    <span className={"inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset " + colors.bg + " " + colors.text + " " + colors.ring}>
+    <span className={"inline-flex items-center rounded-[var(--radius-sm)] px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset " + colors.bg + " " + colors.text + " " + colors.ring}>
       {category.name}
     </span>
   );
@@ -334,49 +336,19 @@ export default function ExplorePage() {
   const showGrouped = !searchText.trim() && !semanticResults;
 
   return (
-    <div className="min-h-screen">
-      {/* Header */}
-      <header className="glass-panel shadow-ambient sticky top-0 z-50 px-6 py-3">
-        <div className="mx-auto flex max-w-6xl items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="brand-gradient flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] transition-transform hover:scale-105"
-              title="Back to home"
-            >
-              <svg
-                className="h-5 w-5 text-white"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M3.75 3v11.25A2.25 2.25 0 006 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m0 0h1.5m-1.5 0v11.25A2.25 2.25 0 0118 16.5h-2.25m-7.5 0h7.5m-7.5 0l-1 3m8.5-3l1 3m0 0l.5 1.5m-.5-1.5h-9.5m0 0l-.5 1.5"
-                />
-              </svg>
-            </Link>
-            <div>
-              <h1 className="font-[family-name:var(--font-display)] text-base font-bold tracking-tight text-primary">
-                Data Catalogue
-              </h1>
-              <p className="type-label-md text-on-tertiary-fixed-variant">
-                {dataflows.length} dataflows on Pacific Data Hub
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/"
-            className="ghost-border rounded-full bg-surface-card px-4 py-1.5 text-xs font-semibold text-primary transition-transform hover:scale-105 active:scale-95"
-          >
-            Home
-          </Link>
-        </div>
-      </header>
+    <div className="flex min-h-screen flex-col">
+      <AppHeader sticky active="/explore" />
 
-      <main className="mx-auto max-w-6xl px-6 py-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
+        <BrandField variant="panel" patternArea="right" className="mb-6 rounded-[var(--radius-md)] px-8 py-8">
+          <h1 className="font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-primary">
+            Data Catalogue
+          </h1>
+          <p className="mt-2 text-sm text-on-surface-variant">
+            {dataflows.length} dataflows on Pacific Data Hub
+          </p>
+        </BrandField>
+
         {/* Search + filter bar */}
         <div className="mb-4 flex flex-col gap-4 sm:flex-row">
           {/* Text search */}
@@ -423,7 +395,7 @@ export default function ExplorePage() {
           <div className="mb-4 flex flex-wrap gap-1.5">
             <button
               onClick={() => setSelectedTopic(null)}
-              className={"rounded-full px-3 py-1 text-xs font-medium transition-colors " +
+              className={"rounded-[var(--radius-md)] px-3 py-1 text-xs font-medium transition-colors " +
                 (selectedTopic === null
                   ? "bg-primary text-white"
                   : "bg-surface-card text-on-surface-variant shadow-ambient hover:text-on-surface")}
@@ -437,7 +409,7 @@ export default function ExplorePage() {
                 <button
                   key={t.id}
                   onClick={() => setSelectedTopic(active ? null : t.id)}
-                  className={"rounded-full px-3 py-1 text-xs font-medium transition-colors ring-1 ring-inset " +
+                  className={"rounded-[var(--radius-md)] px-3 py-1 text-xs font-medium transition-colors ring-1 ring-inset " +
                     (active
                       ? colors.bg + " " + colors.text + " " + colors.ring + " ring-2"
                       : "bg-surface-card text-on-surface-variant ring-transparent shadow-ambient hover:text-on-surface hover:" + colors.ring)}
@@ -459,7 +431,7 @@ export default function ExplorePage() {
             </span>
           )}
           {semanticResults && !semanticLoading && (
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+            <span className="rounded-[var(--radius-sm)] bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
               Semantic search
             </span>
           )}
@@ -471,7 +443,7 @@ export default function ExplorePage() {
             </span>
           )}
           {selectedCountry && countryDataflows && (
-            <span className="rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-semibold text-on-secondary-container">
+            <span className="rounded-[var(--radius-sm)] bg-secondary-container px-2 py-0.5 text-[10px] font-semibold text-on-secondary-container">
               {COUNTRIES.find((c) => c.code === selectedCountry)?.name || selectedCountry}: {countryDataflows.size} dataflows with data
             </span>
           )}
@@ -485,7 +457,7 @@ export default function ExplorePage() {
                 key={i}
                 className="rounded-[var(--radius-xl)] bg-surface-card p-6 shadow-ambient"
               >
-                <div className="shimmer mb-3 h-4 w-20 rounded-full" />
+                <div className="shimmer mb-3 h-4 w-20 rounded-[var(--radius-sm)]" />
                 <div className="shimmer mb-2 h-4 w-48 rounded-[var(--radius-sm)]" />
                 <div className="shimmer mb-2 h-3 w-full rounded-[var(--radius-sm)]" />
                 <div className="shimmer h-3 w-2/3 rounded-[var(--radius-sm)]" />
@@ -537,7 +509,7 @@ export default function ExplorePage() {
                     <h2 className="font-[family-name:var(--font-display)] text-sm font-bold text-on-surface">
                       {group.label}
                     </h2>
-                    <span className="rounded-full bg-surface-high px-2 py-0.5 text-[10px] font-medium text-on-surface-variant">
+                    <span className="rounded-[var(--radius-sm)] bg-surface-high px-2 py-0.5 text-[10px] font-medium text-on-surface-variant">
                       {group.dataflows.length}
                     </span>
                   </button>
@@ -585,8 +557,8 @@ export default function ExplorePage() {
             )}
           </div>
         )}
-        <AppFooter />
       </main>
+      <AppFooter />
     </div>
   );
 }

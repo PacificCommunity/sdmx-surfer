@@ -324,7 +324,7 @@ export default function InvitesPage() {
                   setPasswordReveal(null);
                   setPasswordCopied(false);
                 }}
-                className="brand-gradient rounded-full px-5 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+                className="bg-primary rounded-full px-5 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
               >
                 Done
               </button>
@@ -356,7 +356,7 @@ export default function InvitesPage() {
             type="button"
             onClick={() => void handleInvite()}
             disabled={inviting || !inviteEmail.trim()}
-            className="brand-gradient rounded-[var(--radius-sm)] px-5 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            className="bg-primary rounded-[var(--radius-sm)] px-5 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {inviting ? "Inviting..." : "Invite"}
           </button>

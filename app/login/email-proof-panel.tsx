@@ -31,7 +31,7 @@ const POLL_MS = 3000;
 const INPUT_CLASS =
   "focus-architectural w-full rounded-[var(--radius-md)] border border-outline-variant bg-surface-low px-4 py-3 text-sm text-on-surface placeholder:text-text-muted transition-colors";
 const PRIMARY_BUTTON_CLASS =
-  "brand-gradient flex w-full items-center justify-center rounded-full py-3 text-sm font-semibold text-white shadow-lg shadow-primary/20 transition-all hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50";
+  "bg-primary flex w-full items-center justify-center rounded-full py-3 text-sm font-semibold text-white shadow-lg shadow-primary/20 transition-all hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50";
 const LINK_BUTTON_CLASS =
   "mt-4 w-full text-center text-xs text-on-surface-variant transition-colors hover:text-primary hover:underline";
 
