@@ -443,13 +443,23 @@ export default function BuilderPage() {
 
   useEffect(() => clearScheduledSave, [clearScheduledSave]);
 
+  const saveStateRef = useRef(saveState);
+  saveStateRef.current = saveState;
+
   useEffect(() => {
     if (sessionLoaded && sessionId) {
       if (autosaveSessionRef.current !== sessionId) {
         autosaveSessionRef.current = sessionId;
         return;
       }
-      setSaveState("idle");
+      // Only on a real change: this runs on every streamed chunk, and React
+      // queues a same-value setState right after a render instead of
+      // dropping it. Each chunk's render would then end with an update
+      // already pending, and React counts that as a nested update: once a
+      // render outlasts CHAT_UI_THROTTLE_MS (a long restored transcript),
+      // a burst of chunks passes its limit (error #185) and useChat aborts
+      // the reply.
+      if (saveStateRef.current !== "idle") setSaveState("idle");
       debouncedSave();
     }
   }, [messages, configHistory.current, sessionLoaded, sessionId, debouncedSave]);
