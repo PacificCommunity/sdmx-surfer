@@ -113,7 +113,7 @@ function guardDataUrl(tool: unknown): unknown {
           isError: true,
           content: [{
             type: "text",
-            text: "Refused: " + refusal + ". Probe only URLs from build_data_url for a registered endpoint.",
+            text: "Refused: " + refusal + ". Probe only URLs from the gateway (probe_data_url, build_data_url) for a registered endpoint.",
           }],
         };
       }

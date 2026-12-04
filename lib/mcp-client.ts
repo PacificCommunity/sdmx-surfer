@@ -36,6 +36,23 @@ export async function withMCPClient<T>(
 /** Exported for the chat route which needs to manage its own client lifecycle. */
 export { mcpTransportConfig };
 
+// tools() costs a tools/list round trip; callers such as the reference
+// metadata route call several tools on one client, so list them once.
+/** The tool map `MCPClient.tools()` resolves to; @ai-sdk/mcp does not export its type. */
+type McpTools = Awaited<ReturnType<MCPClient["tools"]>>;
+const toolMaps = new WeakMap<MCPClient, Promise<McpTools>>();
+
+function toolsOf(client: MCPClient): Promise<McpTools> {
+  let tools = toolMaps.get(client);
+  if (!tools) {
+    tools = client.tools();
+    toolMaps.set(client, tools);
+    // A failed listing must not stick to the client for later calls.
+    tools.catch(() => toolMaps.delete(client));
+  }
+  return tools;
+}
+
 /**
  * Call a single MCP tool and unwrap the response envelope.
  */
@@ -44,7 +61,7 @@ export async function callMcpTool(
   toolName: string,
   args: Record<string, unknown>,
 ): Promise<unknown> {
-  const tools = await client.tools();
+  const tools = await toolsOf(client);
   const tool = tools[toolName];
   if (!tool?.execute) {
     throw new Error("MCP tool not found: " + toolName);

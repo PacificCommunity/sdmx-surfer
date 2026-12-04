@@ -633,7 +633,7 @@ export default function BuilderPage() {
             "[SYSTEM: The dashboard preview reported a problem. " +
             error +
             " Apply the fix and call update_dashboard again with the corrected config." +
-            (hasTargetedFix ? "" : " Every data URL MUST come from build_data_url.") +
+            (hasTargetedFix ? "" : " Every data URL MUST come from probe_data_url (or build_data_url).") +
             "]",
         });
       } catch {

@@ -14,7 +14,7 @@ import {
   compileDashboardToolConfig,
   dashboardToolConfigSchema,
 } from "@/lib/dashboard-authoring";
-import { getSystemPrompt } from "@/lib/system-prompt";
+import { DASHBOARD_PACING_STEPS, getSystemPrompt } from "@/lib/system-prompt";
 import {
   extractKnowledgeFromMessages,
   formatKnowledgeSummary,
@@ -72,23 +72,19 @@ function quarantine(content: string, source: string): string {
   );
 }
 
-// Step budget sizing:
-//   - Single-panel discovery is 4-6 steps (list → structure → build → probe →
-//     recover-if-empty → update). Multi-panel dashboards add one recover-step
-//     per empty probe, which is the new recovery path per the 2026-04-22 MCP
-//     update (suggest_nonempty_queries replaces hand-rolled relaxations).
-//   - Cross-provider work used to cost 15-20 steps because every provider
-//     switch tore down an HTTP client; with per-call `endpoint=` it's ~8 steps.
-//   - NUDGE_AT fires the "emit a draft now" override before the hard cap, so
-//     the user never sees a silent budget exhaustion. Sizing it at 20/25 keeps
-//     ~5 steps of grace for the recovery path + final update.
+// Step budget. The prompt's pacing rule asks for a dashboard (or a message to
+// the user) within DASHBOARD_PACING_STEPS steps; typical turns take 4-6
+// (list → structure+availability → probe → recover-if-empty → update). If a
+// turn reaches that point with nothing shown, NUDGE_AT tells the model to
+// emit a draft now. STEP_LIMIT is the hard cap for the whole turn, sized for
+// a draft plus repairs and follow-up panels after the nudge.
 const STEP_LIMIT = 25;
-const NUDGE_AT = 20;
+const NUDGE_AT = DASHBOARD_PACING_STEPS;
 
 const NUDGE_MESSAGE =
-  "URGENT: You are running low on tool-call budget. " +
+  "URGENT: You have spent " + DASHBOARD_PACING_STEPS + " tool-call steps without showing a dashboard. " +
   "You MUST call update_dashboard NOW with a draft dashboard using the data URLs " +
-  "you have built so far. Use what you have discovered — do not make more discovery calls. " +
+  "you have probed so far. Use what you have discovered — do not make more discovery calls. " +
   "After emitting the dashboard, tell the user this is a first draft and offer to refine it.";
 
 export const maxDuration = 300;
@@ -237,7 +233,7 @@ export async function POST(req: Request) {
                 success: false,
                 error:
                   "Not applied: " + problems.join("; ") +
-                  ". Data URLs must come from build_data_url for a registered endpoint.",
+                  ". Data URLs must come from probe_data_url or build_data_url for a registered endpoint.",
               };
             }
             const { config: dashboard, droppedOptions } = sanitizeDashboard(compiledConfig);

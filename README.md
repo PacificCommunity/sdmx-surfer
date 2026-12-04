@@ -52,6 +52,9 @@ npx tsx scripts/add-pilot-user.ts you@example.com --admin
 npm run dev
 
 # 6. Open http://localhost:3000 — sign in via magic link, then open /builder
+#    NEXTAUTH_URL must be exactly the origin you open, port included
+#    (http://localhost:3000 here). On another port, or with no port, every
+#    chat fails with "CSRF check failed: origin mismatch".
 ```
 
 ### Build the semantic search index (optional but recommended)

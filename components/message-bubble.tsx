@@ -11,6 +11,8 @@ const TOOL_LABELS: Record<string, string> = {
   check_time_availability: "Checking time range",
   get_data_availability: "Checking data availability",
   build_data_url: "Building data query",
+  probe_data_url: "Checking data query",
+  suggest_nonempty_queries: "Finding a query with data",
   get_codelist: "Reading codelist",
   validate_query: "Validating query",
   compare_structures: "Comparing structures",

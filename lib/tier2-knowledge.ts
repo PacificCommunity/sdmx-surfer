@@ -6,9 +6,66 @@ export interface DataflowInfo {
 }
 
 export interface Tier2Knowledge {
+  /** Dataflows whose structure has been fetched, with their dimension ids. */
   dataflows: Map<string, DataflowInfo>;
   dimensionCodes: Map<string, Map<string, number>>; // dataflow -> dim -> code count
-  builtUrls: Array<{ dataflow: string; url: string }>;
+  /** Data URLs the gateway built or probed with data, oldest first. */
+  dataUrls: Array<{ dataflow: string; url: string }>;
+}
+
+/** Most recent data URLs kept in the summary, so long sessions stay compact. */
+const MAX_DATA_URLS = 20;
+
+type JsonObject = Record<string, unknown>;
+
+function isObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseJsonObject(text: unknown): JsonObject | null {
+  if (typeof text !== "string") return null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return isObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function firstText(content: unknown): string | null {
+  if (!Array.isArray(content)) return null;
+  for (const item of content) {
+    if (isObject(item) && item.type === "text" && typeof item.text === "string") return item.text;
+  }
+  return null;
+}
+
+/**
+ * The payload a tool returned, read from an AI SDK v6 tool-result part's
+ * `output`. MCP tools return the raw CallToolResult, which
+ * convertToModelMessages (called without tools) wraps as
+ * `{ type: "json", value }`; the gateway's JSON sits in `structuredContent`
+ * or `content[0].text`. App tools return their object directly.
+ */
+export function toolResultPayload(output: unknown): JsonObject | null {
+  if (!isObject(output)) return null;
+  if (output.type === "text") return parseJsonObject(output.value);
+  if (output.type === "content") return parseJsonObject(firstText(output.value));
+  if (output.type !== "json") return null;
+
+  const value = output.value;
+  if (!isObject(value) || value.isError === true) return null;
+  if (isObject(value.structuredContent)) return value.structuredContent;
+  if ("content" in value) return parseJsonObject(firstText(value.content));
+  return value;
+}
+
+/** Dataflow id from an SDMX REST data URL (`/data/AGENCY,FLOW,VERSION/KEY` or `/data/FLOW/KEY`). */
+function dataflowOfUrl(url: string): string {
+  const match = /\/data\/([^/?]+)/.exec(url);
+  if (!match) return "";
+  const parts = match[1].split(",");
+  return parts.length >= 2 ? parts[1] : parts[0];
 }
 
 /**
@@ -21,82 +78,80 @@ export function extractKnowledgeFromMessages(
   const knowledge: Tier2Knowledge = {
     dataflows: new Map(),
     dimensionCodes: new Map(),
-    builtUrls: [],
+    dataUrls: [],
   };
+  const listedNames = new Map<string, string>();
 
   for (const msg of messages) {
     if (msg.role !== "tool") continue;
-    const content = msg.content;
-    if (!Array.isArray(content)) continue;
 
-    for (const part of content) {
+    for (const part of msg.content) {
       if (part.type !== "tool-result") continue;
-      const toolName = (part as { toolName?: string }).toolName || "";
-      const result = (part as { result?: unknown }).result;
-      if (!result || typeof result !== "object") continue;
-
-      try {
-        processToolResult(knowledge, toolName, result as Record<string, unknown>);
-      } catch {
-        // Defensive — never crash on unexpected result shapes
-      }
+      const result = toolResultPayload(part.output);
+      if (result) processToolResult(knowledge, listedNames, part.toolName, result);
     }
   }
 
+  for (const [id, info] of knowledge.dataflows) {
+    if (info.name === id) info.name = listedNames.get(id) ?? id;
+  }
   return knowledge;
+}
+
+function addDataUrl(knowledge: Tier2Knowledge, url: unknown, dataflow: unknown): void {
+  if (typeof url !== "string" || url === "") return;
+  const urls = knowledge.dataUrls;
+  const existing = urls.findIndex((entry) => entry.url === url);
+  if (existing !== -1) urls.splice(existing, 1);
+  urls.push({ dataflow: typeof dataflow === "string" && dataflow ? dataflow : dataflowOfUrl(url), url });
+  if (urls.length > MAX_DATA_URLS) urls.shift();
 }
 
 function processToolResult(
   knowledge: Tier2Knowledge,
+  listedNames: Map<string, string>,
   toolName: string,
-  result: Record<string, unknown>,
+  result: JsonObject,
 ): void {
-  if (toolName === "list_dataflows") {
-    const dataflows = result.dataflows as Array<{ id: string; name: string }> | undefined;
-    if (Array.isArray(dataflows)) {
-      for (const df of dataflows) {
-        if (df.id && !knowledge.dataflows.has(df.id)) {
-          knowledge.dataflows.set(df.id, { name: df.name || df.id, dimensions: [] });
+  switch (toolName) {
+    case "list_dataflows": {
+      if (!Array.isArray(result.dataflows)) return;
+      for (const df of result.dataflows) {
+        if (isObject(df) && typeof df.id === "string" && typeof df.name === "string") {
+          listedNames.set(df.id, df.name);
         }
       }
+      return;
     }
-  }
-
-  if (toolName === "get_dataflow_structure") {
-    const structure = result.structure as {
-      id?: string;
-      dimensions?: Array<{ id: string }>;
-    } | undefined;
-    const dfId = (result.dataflow as { id?: string })?.id;
-    if (dfId && structure?.dimensions) {
-      const dims = structure.dimensions.map((d) => d.id);
-      const existing = knowledge.dataflows.get(dfId);
-      if (existing) {
-        existing.dimensions = dims;
-      } else {
-        knowledge.dataflows.set(dfId, { name: dfId, dimensions: dims });
+    case "get_dataflow_structure": {
+      const dataflow = isObject(result.dataflow) ? result.dataflow : null;
+      const structure = isObject(result.structure) ? result.structure : null;
+      const dfId = typeof dataflow?.id === "string" ? dataflow.id : "";
+      if (!dfId || !Array.isArray(structure?.dimensions) || structure.dimensions.length === 0) return;
+      const dims = structure.dimensions
+        .map((d) => (isObject(d) && typeof d.id === "string" ? d.id : ""))
+        .filter(Boolean);
+      const name = typeof dataflow?.name === "string" && dataflow.name ? dataflow.name : dfId;
+      knowledge.dataflows.set(dfId, { name, dimensions: dims });
+      return;
+    }
+    case "get_dimension_codes": {
+      const { dataflow_id: dfId, dimension_id: dimId, codes } = result;
+      if (typeof dfId !== "string" || typeof dimId !== "string" || !Array.isArray(codes)) return;
+      let byDim = knowledge.dimensionCodes.get(dfId);
+      if (!byDim) {
+        byDim = new Map();
+        knowledge.dimensionCodes.set(dfId, byDim);
       }
+      byDim.set(dimId, codes.length);
+      return;
     }
-  }
-
-  if (toolName === "get_dimension_codes") {
-    const dfId = result.dataflow_id as string | undefined;
-    const dimId = result.dimension_id as string | undefined;
-    const codes = result.codes as Array<unknown> | undefined;
-    if (dfId && dimId && Array.isArray(codes)) {
-      if (!knowledge.dimensionCodes.has(dfId)) {
-        knowledge.dimensionCodes.set(dfId, new Map());
-      }
-      knowledge.dimensionCodes.get(dfId)!.set(dimId, codes.length);
-    }
-  }
-
-  if (toolName === "build_data_url") {
-    const url = result.url as string | undefined;
-    const dfId = result.dataflow_id as string | undefined;
-    if (url && dfId) {
-      knowledge.builtUrls.push({ dataflow: dfId, url });
-    }
+    case "build_data_url":
+      addDataUrl(knowledge, result.url, result.dataflow_id);
+      return;
+    case "probe_data_url":
+      if (result.status === "nonempty") addDataUrl(knowledge, result.data_url, null);
+      return;
   }
 }
 
@@ -105,9 +160,9 @@ function processToolResult(
  * Stays under ~1500 tokens even for complex sessions.
  */
 export function formatKnowledgeSummary(knowledge: Tier2Knowledge): string {
-  const { dataflows, dimensionCodes, builtUrls } = knowledge;
+  const { dataflows, dimensionCodes, dataUrls } = knowledge;
 
-  if (dataflows.size === 0 && builtUrls.length === 0) {
+  if (dataflows.size === 0 && dataUrls.length === 0) {
     return "";
   }
 
@@ -137,9 +192,9 @@ export function formatKnowledgeSummary(knowledge: Tier2Knowledge): string {
     lines.push("");
   }
 
-  if (builtUrls.length > 0) {
-    lines.push("### Data URLs already built:");
-    for (const { dataflow, url } of builtUrls) {
+  if (dataUrls.length > 0) {
+    lines.push("### Data URLs already built or probed with data:");
+    for (const { dataflow, url } of dataUrls) {
       // Truncate long URLs
       const shortUrl = url.length > 120 ? url.slice(0, 120) + "..." : url;
       lines.push("- " + dataflow + ": " + shortUrl);
