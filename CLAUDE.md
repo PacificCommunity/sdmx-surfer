@@ -21,7 +21,7 @@ Documentation staleness has bitten this repo before, so the split is explicit.
 - `docs/pdh-visual-alignment.md`: the visual identity, with page references into the PDH guidelines.
 - `docs/prototype-to-production.md`: the path from alpha to a public service, including the governance questions that gate it.
 - `docs/sdmx-dashboard-components-improvements.md`: the library fixes written up for upstreaming.
-- `docs/spc-it-review.md`: the security and responsible-AI briefing for SPC IT, with the list of fixed and open gaps.
+- `internal/spc-it-review.md` (gitignored, SPC-internal): the security and responsible-AI briefing for SPC IT, with the list of fixed and open gaps. Never commit `internal/`.
 - `SECURITY_AUDIT.md`: dependency audit history; `npm audit --omit=dev` must stay clean.
 - `README.md`: setup and running.
 

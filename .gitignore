@@ -53,3 +53,7 @@ next-env.d.ts
 # Local dev logs from this worktree.
 .tmp-dev.log
 .npm-install.log
+
+# SPC-internal material (IT review, risk annex, their PDFs and build, handoff
+# notes). The repository is public; keep these local or in SharePoint.
+/internal/

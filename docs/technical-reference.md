@@ -1042,7 +1042,7 @@ Public dashboards and the public gallery itself are no longer Phase 3 items — 
 
 ## 19. Deployment Architecture
 
-This section matches §2.1 of `docs/spc-it-review.md`; keep the two in step.
+This section matches §2.1 of the SPC IT review (kept outside the public repository); keep the two in step.
 
 ### Services
 

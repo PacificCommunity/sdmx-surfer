@@ -49,6 +49,7 @@ flowchart LR
 - `scripts/`: ops and data tooling. Run with `npx tsx`. Excluded from `tsconfig` and from Vercel uploads (`.vercelignore`). `tests/` is excluded from Vercel uploads too, because `next build` type-checks every included file and some tests import `scripts/`.
 - `tests/`: all Vitest suites.
 - `docs/`: see "Important Files" for which docs to trust.
+- `internal/`: gitignored, SPC-internal material (the SPC IT review and risk annex, their PDF build in `internal/review-pdf/`, handoff notes). The repository is public: never commit it, and never move it under a tracked path.
 
 ## Development Commands
 ```bash
