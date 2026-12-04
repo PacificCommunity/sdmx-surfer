@@ -19,6 +19,7 @@ import {
   formatKnowledgeSummary,
 } from "@/lib/tier2-knowledge";
 import { createRequestLogger } from "@/lib/logger";
+import { createTurnTimer } from "@/lib/turn-timings";
 import { getDataflowName, resolveDataflowNamesFromConfig } from "@/lib/dataflow-names";
 import { dashboardReferenceProblems, droppedOptionsNotice, sanitizeDashboard } from "@/lib/dashboard-safety";
 import { loadCoverage } from "@/lib/coverage/load";
@@ -112,6 +113,7 @@ export async function POST(req: Request) {
 
   const sessionId = req.headers.get("x-session-id") || "anonymous";
   const logger = createRequestLogger(userId, sessionId);
+  const timer = createTurnTimer();
 
   try {
     const { messages, previewError, modelOverride, dataflowContext, currentConfig } =
@@ -296,10 +298,15 @@ export async function POST(req: Request) {
         // to override on ordinary steps.
         return {};
       },
+      experimental_onStepStart: ({ stepNumber }) => timer.stepStarted(stepNumber),
+      onChunk: ({ chunk }) => timer.chunk(chunk.type),
+      experimental_onToolCallFinish: ({ stepNumber, toolCall, durationMs, success }) =>
+        timer.toolFinished(stepNumber, toolCall.toolName, durationMs, success),
       // Cost is summed as each step finishes, so a turn that ends in onError
       // or onAbort (stream timeout) still records what the gateway already
       // billed. onFinish's own usage/providerMetadata cover the final step only.
       onStepFinish: ({ providerMetadata }) => {
+        timer.stepFinished();
         const cost = providerMetadata?.gateway?.cost;
         const parsed = typeof cost === "string" || typeof cost === "number" ? Number(cost) : NaN;
         if (!Number.isFinite(parsed)) return;
@@ -308,6 +315,7 @@ export async function POST(req: Request) {
       },
       onFinish: async ({ text, totalUsage, steps }) => {
         logger.setAiResponse(text);
+        logger.setStepTimings(timer.summary());
         // MCP tool calls are recorded here, from `steps[]`, rather than from
         // onStepFinish's `dynamicToolCalls`: in production the latter path
         // recorded nothing (turns with 15 steps logged only the single
@@ -372,11 +380,13 @@ export async function POST(req: Request) {
       onError: async ({ error }) => {
         console.error("[api/chat] streamText error", error);
         logger.recordError(error instanceof Error ? error.message : String(error));
+        logger.setStepTimings(timer.summary());
         await logger.flush().catch(() => {});
       },
       // Client disconnected mid-stream (tab closed, navigation). onFinish
       // does not fire in that case; persist the turn here too.
       onAbort: async () => {
+        logger.setStepTimings(timer.summary());
         await logger.flush().catch(() => {});
       },
     });

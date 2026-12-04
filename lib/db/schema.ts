@@ -191,6 +191,9 @@ export const usageLogs = pgTable(
     // Authoritative per-request USD cost from the AI Gateway. Null for
     // direct-SDK paths (where cost must be estimated from a pricing table).
     cost_usd: numeric("cost_usd", { precision: 12, scale: 6 }),
+    // Per-step timing of the turn (lib/turn-timings.ts): model time and tool
+    // time per step. No message text, so retention keeps it with the costs.
+    step_timings: jsonb("step_timings"),
     created_at: timestamp("created_at").defaultNow(),
   },
   (table) => [

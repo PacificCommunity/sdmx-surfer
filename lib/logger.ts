@@ -1,5 +1,6 @@
 import { db, usageLogs } from "@/lib/db";
 import type { KeySource } from "@/lib/model-router";
+import type { TurnTimings } from "@/lib/turn-timings";
 
 export interface ChatLogEntry {
   timestamp: string;
@@ -55,6 +56,7 @@ export function createRequestLogger(userId: string, sessionId: string) {
   let provider: string | undefined;
   let keySource: KeySource | undefined;
   let costUsd: number | null = null;
+  let stepTimings: TurnTimings | null = null;
 
   return {
     requestId,
@@ -71,6 +73,10 @@ export function createRequestLogger(userId: string, sessionId: string) {
 
     setCostUsd(cost: number | null) {
       costUsd = cost;
+    },
+
+    setStepTimings(timings: TurnTimings) {
+      stepTimings = timings;
     },
 
     recordToolCall(
@@ -124,6 +130,7 @@ export function createRequestLogger(userId: string, sessionId: string) {
           provider: provider ?? null,
           key_source: keySource ?? null,
           cost_usd: costUsd === null ? null : costUsd.toString(),
+          step_timings: stepTimings,
         });
       } catch (err) {
         // Never let logging failures affect the request

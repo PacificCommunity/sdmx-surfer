@@ -1,0 +1,1 @@
+ALTER TABLE "usage_logs" ADD COLUMN "step_timings" jsonb;
