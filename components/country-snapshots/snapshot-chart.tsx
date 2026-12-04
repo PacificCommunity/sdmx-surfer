@@ -3,12 +3,14 @@
 import type { ComponentProps } from "react";
 import dynamic from "next/dynamic";
 import { BRAND_CHART_THEME } from "@/lib/brand-theme";
+import { applyTimeAxisDefaults } from "@/lib/time-axis";
 
 /**
  * Dynamic wrappers for the library components so ECharts and OpenLayers
  * (browser-only) don't run during SSR. Mirrors the pattern used by
  * components/sdmx-dashboard-dynamic.tsx, including the `.sdmx-scope` wrapper
- * for the Bootstrap utility shim and the brand chart palette.
+ * for the Bootstrap utility shim, the brand chart palette and the time axis
+ * preprocessor.
  */
 
 export const SnapshotValue = dynamic(
@@ -34,7 +36,11 @@ function ValueSkeleton() {
 
 export const SnapshotChart = dynamic(
   () =>
-    import("sdmx-dashboard-components").then((mod) => {
+    Promise.all([
+      import("sdmx-dashboard-components"),
+      import("echarts/core"),
+    ]).then(([mod, echarts]) => {
+      echarts.registerPreprocessor(applyTimeAxisDefaults);
       const { SDMXChart } = mod;
       return function ScopedSDMXChart(props: ComponentProps<typeof SDMXChart>) {
         return (

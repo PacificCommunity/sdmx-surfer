@@ -31,6 +31,7 @@ Both consumers of the library at SPC (the Surfer builder and the Country Snapsho
 | Direct `highcharts` import to call `chart.reflow()` on container resize | `lib/use-highcharts-viewport-reflow.ts` | no resize handling (§4) |
 | Global `window.fetch` wrapper rewriting SDMx hosts to a server-side proxy | `app/sdmx-proxy-boot.tsx` | no fetch injection (§9) |
 | Every component wrapped in `dynamic(ssr: false)` | `components/sdmx-dashboard-dynamic.tsx`, `components/country-snapshots/snapshot-chart.tsx` | browser globals touched at import time (§12) |
+| ECharts option preprocessor setting `useUTC` and the x axis `minInterval` of every time axis | `lib/time-axis.ts`, registered in `components/sdmx-dashboard-dynamic.tsx` and `components/country-snapshots/snapshot-chart.tsx` | year labels repeated on annual line charts, wrong year ticks off UTC (§17) |
 
 Binary patches anchor on exact strings in the minified bundle. Every upstream release invalidates them and breaks the consumer's build until the patch is re-derived. The point of this document is to delete that table.
 
@@ -522,6 +523,53 @@ Auto-scaling beats extending the map with `D`, `B`, `W` and `H` under a forced u
 - A daily (`D`) or business-daily (`B`) series spanning several years shows year labels on the x axis.
 - Annual and monthly series keep the tick positions and labels they have today, unchanged.
 - A dataflow with no `FREQ` dimension renders on an auto-scaled datetime axis instead of failing the panel.
+
+---
+
+## 17. One tick per period on time axes, in UTC (P1)
+
+Applies to 1.0.0-rc.2 (ECharts).
+
+### Problem
+
+`buildLine` (`lib/components/chart/line.ts:54-61`) puts `TIME_PERIOD` on an ECharts `time` axis and sets only the label format for the frequency (`{yyyy}` for `A`, `{MMM} {yyyy}` for `S`, `T`, `Q`, `M`). Tick spacing is left to ECharts, which divides the span into about ten intervals (`calcNiceForTimeScale` in `echarts/lib/scale/Time.js`). Over a short span that is finer than the data: four years of annual data get half-year ticks, three months of monthly data get ticks every few days, and every tick prints its year or month. `hideOverlap` drops only labels that touch, so on a chart of normal width the repeats stay.
+
+A second fault compounds it. `parseDate` (`lib/utils/parseDate.tsx:22-27`) returns UTC midnight of the period's first day, and the tooltip formats in UTC (`formatTimeValue`, `lib/utils/chartHelpers.ts:523`), but the option never sets `useUTC`, so ECharts places and formats ticks in the browser's local time. West of UTC each period's tick falls after its point and the last period loses its label; east of UTC the first one does.
+
+Axis labels from an ECharts SSR render (`renderToSVGString`, 500 px wide) of the library's axis over annual points:
+
+| Series | Time zone | Labels |
+|---|---|---|
+| `A`, 2020–2023 | Pacific/Fiji | `2020 2021 2021 2022 2022 2023` |
+| `A`, 2020–2023 | America/New_York | `2020 2020 2021 2021 2022 2022` |
+| `A`, 2021–2022 | America/New_York | `2021 2021 2021 2021 2021 2021` |
+| `M`, Jan–Mar 2023 | Pacific/Fiji | `Jan 2023 Jan 2023 Feb 2023 Feb 2023 Mar 2023` |
+
+### Proposal
+
+In `buildLine`, set `minInterval` on the time axis to the data's own period, and in `buildOptionFromParts` (`lib/components/chart/options.ts:199`) set `useUTC: true` when the x axis is a time axis:
+
+```ts
+const DAY = 24 * 60 * 60 * 1000;
+// ECharts' year unit is 365 days, its month unit 31
+const MIN_INTERVAL: Record<string, number> = {
+  A: 365 * DAY, S: 181 * DAY, T: 120 * DAY, Q: 90 * DAY, M: 28 * DAY, W: 7 * DAY, D: DAY, B: DAY,
+};
+xAxis = {
+  type: 'time',
+  ...(frequency && MIN_INTERVAL[frequency] ? { minInterval: MIN_INTERVAL[frequency] } : {}),
+  axisLabel: dateFormat ? { formatter: dateFormat, hideOverlap: true } : { hideOverlap: true },
+};
+```
+
+Merged `extraOptions` still override `minInterval`. Data Surfer's preprocessor derives the interval from the smallest gap between points (capped at a year) because it cannot see `FREQ`; the library can.
+
+### Acceptance criteria
+
+- An annual series over two to eight years labels each year once, first and last included, in every browser time zone.
+- A monthly series over three months labels each month once.
+- Quarterly and monthly series over several years keep year-start labels.
+- An `extraOptions.xAxis.minInterval` still wins.
 
 ---
 
