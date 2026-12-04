@@ -357,15 +357,16 @@ const SDMX_CONVENTIONS = `## SDMx Conventions for SPC .Stat
     - Wrong:     A.*.POP._T        (asterisk is invalid)
 - URL query params: startPeriod, endPeriod, lastNObservations, dimensionAtObservation
 
-UNIT_MULT — CRITICAL for correct values:
+UNITS AND SCALE (UNIT_MEASURE, UNIT_MULT) — CRITICAL for correct values:
 - Many SPC dataflows store values divided by 10^UNIT_MULT. For example, GDP might be stored as "100" with UNIT_MULT=6, meaning the real value is 100,000,000 (100 million).
-- When you call get_dataflow_structure, check if UNIT_MULT is a dimension. If it is, read its codes with data from \`availability\` (or call get_dimension_codes) to see what multiplier values exist.
-- Reflect the multiplier in the \`unit.text\` field of your dashboard config. Examples:
+- Read units and scale from the probe. Every probe_data_url result has an \`attributes\` field: the distinct values of the attribute columns in the probed rows, e.g. \`{"UNIT_MEASURE": ["USD"], "UNIT_MULT": ["3"], "OBS_STATUS": ["P"]}\`. It covers UNIT_MULT whether the dataflow has it as a dimension or as an attribute (DF_IMTS amounts carry UNIT_MULT=3 as an attribute, so the structure alone does not show the scale).
+- Reflect them in the \`unit.text\` field of your dashboard config. Examples:
   - UNIT_MULT=3 → unit.text: "thousands" or "thousands of persons"
   - UNIT_MULT=6 → unit.text: "USD millions" or "millions"
-  - UNIT_MULT=0 → unit.text: the base unit (e.g., "persons", "%", "USD")
-- Pin UNIT_MULT to a single value in the probe filters (don't leave it open).
-- If UNIT_MEASURE is also available, combine both for a clear label: e.g., UNIT_MEASURE=USD + UNIT_MULT=6 → "USD millions".`;
+  - UNIT_MULT=0 or absent → unit.text: the base unit (e.g., "persons", "%", "USD")
+  - Combine both: UNIT_MEASURE=USD + UNIT_MULT=6 → "USD millions".
+- If \`attributes.UNIT_MEASURE\` or \`attributes.UNIT_MULT\` lists more than one value, the panel mixes units or scales: narrow the filters (one currency, one indicator) until each lists one value. If UNIT_MULT is a dimension, pin it in the filters.
+- OBS_STATUS values such as P (provisional) or E (estimated) are worth a word in the subtitle or a note.`;
 
 const TOOL_INSTRUCTIONS = `## Tool Usage Rules
 
