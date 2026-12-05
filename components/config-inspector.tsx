@@ -97,7 +97,7 @@ function InspectorKey({ name }: { name: string }) {
   return (
     <span
       className={
-        "inline-flex rounded-full px-2 py-0.5 font-[family-name:var(--font-body)] text-[10px] font-bold uppercase tracking-[0.08em] " +
+        "inline-flex rounded-[var(--radius-sm)] px-1.5 py-0.5 font-mono text-xs font-medium " +
         getKeyTone(name)
       }
     >
@@ -142,9 +142,15 @@ function InspectorPrimitive({
 
   if (/^https?:\/\//.test(value)) {
     return (
-      <span className="block break-all rounded-[var(--radius-md)] bg-primary/6 px-3 py-2 font-mono text-[11px] text-primary-container">
+      <a
+        href={value}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="block break-all rounded-[var(--radius-sm)] bg-primary/6 px-3 py-2 font-mono text-xs text-link underline decoration-link/40 underline-offset-2 hover:text-link-hover"
+      >
         {value}
-      </span>
+        <span className="sr-only"> (opens in a new tab)</span>
+      </a>
     );
   }
 
@@ -299,7 +305,7 @@ function VisualCard({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <span className="type-label-md text-on-surface-variant">
-              Plot {index + 1}
+              Panel {index + 1}
             </span>
             <span className="inline-flex rounded-full bg-surface-card px-2.5 py-0.5 font-mono text-xs font-semibold text-on-secondary-container shadow-sm">
               {visual.type}
@@ -312,7 +318,7 @@ function VisualCard({
             <p className="text-sm text-on-surface-variant">{subtitle}</p>
           )}
         </div>
-        <span className="inline-flex rounded-full bg-surface-card px-2 py-1 font-mono text-[11px] text-primary-container shadow-sm">
+        <span className="inline-flex rounded-full bg-surface-card px-2 py-1 font-mono text-xs text-primary-container shadow-sm">
           {dataValues.length} data source{dataValues.length === 1 ? "" : "s"}
         </span>
       </div>
@@ -371,7 +377,7 @@ export function ConfigInspector({ config }: { config: SDMXDashboardConfig }) {
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
             <span className="type-label-md text-on-surface-variant">
-              Dashboard Config
+              Dashboard
             </span>
             <h3 className="font-[family-name:var(--font-display)] text-lg font-semibold text-on-surface">
               {getDashboardTitle(config)}

@@ -15,7 +15,6 @@ import { DataSourcesPanel } from "@/components/data-sources-panel";
 import { BrandField } from "@/components/brand-field";
 import { useDashboardExport, type ExportAction } from "@/components/dashboard-export-menu";
 import {
-  getDashboardTitle,
   getTextConfigValue,
 } from "@/lib/dashboard-text";
 import type { SDMXDashboardConfig } from "@/lib/types";
@@ -78,6 +77,14 @@ export const DashboardPreview = memo(function DashboardPreview({
   publicUrl,
 }: DashboardPreviewProps) {
   const [tab, setTab] = useState<"preview" | "json">("preview");
+  // The JSON view stays mounted once opened, so edits that have not been
+  // applied survive a look back at the dashboard.
+  const [jsonOpened, setJsonOpened] = useState(false);
+  const [jsonDirty, setJsonDirty] = useState(false);
+  const showTab = useCallback((next: "preview" | "json") => {
+    if (next === "json") setJsonOpened(true);
+    setTab(next);
+  }, []);
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [animateDashboardEnter, setAnimateDashboardEnter] = useState(false);
   const [exportMenu, setExportMenu] = useState(false);
@@ -194,8 +201,6 @@ export const DashboardPreview = memo(function DashboardPreview({
       }
     };
   }, []);
-
-  const title = config ? getDashboardTitle(config) : null;
 
   const hasValidRows = Boolean(
     config?.id &&
@@ -317,25 +322,7 @@ export const DashboardPreview = memo(function DashboardPreview({
       <h2 className="sr-only">Dashboard</h2>
       {/* Toolbar */}
       <div className="flex shrink-0 items-center justify-between gap-3 bg-surface px-6 py-3">
-        <div className="flex min-w-0 items-center gap-3">
-          {tab === "json" && (
-            <>
-              <button
-                type="button"
-                onClick={() => setTab("preview")}
-                className="ghost-border flex items-center gap-1.5 rounded-[var(--radius-md)] bg-surface-card px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-surface-low"
-              >
-                <svg aria-hidden className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
-                </svg>
-                Back to dashboard
-              </button>
-              <span className="truncate text-sm font-semibold text-on-surface">
-                Editing the dashboard definition{title ? ": " + title : ""}
-              </span>
-            </>
-          )}
-        </div>
+        <ViewTabs tab={tab} onChange={showTab} jsonDirty={jsonDirty} />
 
         <div className="flex items-center gap-2">
           {/* Undo / Redo */}
@@ -453,21 +440,32 @@ export const DashboardPreview = memo(function DashboardPreview({
             setOpen={setExportMenu}
             exporting={exporting}
             actions={config ? exportActions : []}
-            onEditJson={() => setTab("json")}
           />
         </div>
       </div>
 
-      {/* Tab content */}
-      {tab === "json" ? (
-        <div className="flex-1 min-h-0">
+      {jsonOpened && (
+        <div
+          id="dashboard-view-json"
+          role="tabpanel"
+          aria-labelledby="dashboard-tab-json"
+          hidden={tab !== "json"}
+          className="min-h-0 flex-1"
+        >
           <JsonEditor
             config={config}
             onApply={(edited) => onConfigEdit?.(edited)}
+            onDirtyChange={setJsonDirty}
           />
         </div>
-      ) : !hasValidRows ? (
-        <div className="flex flex-1 items-center justify-center p-8">
+      )}
+      {tab === "json" ? null : !hasValidRows ? (
+        <div
+          id="dashboard-view-preview"
+          role="tabpanel"
+          aria-labelledby="dashboard-tab-preview"
+          className="flex flex-1 items-center justify-center p-8"
+        >
           <div className="max-w-lg rounded-[var(--radius-xl)] bg-surface-low p-8 text-center">
             <p className="type-label-md text-on-surface-variant">
               Config received but rows are malformed
@@ -477,7 +475,7 @@ export const DashboardPreview = memo(function DashboardPreview({
             </pre>
             <button
               type="button"
-              onClick={() => setTab("json")}
+              onClick={() => showTab("json")}
               className="mt-3 rounded-[var(--radius-md)] bg-surface-card px-4 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-surface-low"
             >
               Edit JSON
@@ -485,7 +483,12 @@ export const DashboardPreview = memo(function DashboardPreview({
           </div>
         </div>
       ) : (
-        <div className="relative flex-1 min-w-0 overflow-auto p-6">
+        <div
+          id="dashboard-view-preview"
+          role="tabpanel"
+          aria-labelledby="dashboard-tab-preview"
+          className="relative flex-1 min-w-0 overflow-auto p-6"
+        >
           {/* Dashboard renders on top */}
           <div className={PREVIEW_DASHBOARD_SCROLL_CLASS}>
             <div
@@ -521,6 +524,75 @@ export const DashboardPreview = memo(function DashboardPreview({
   );
 });
 
+// ── Dashboard / JSON switch ──
+
+const VIEW_TABS = [
+  { key: "preview", label: "Dashboard" },
+  { key: "json", label: "JSON" },
+] as const;
+
+function ViewTabs({
+  tab,
+  onChange,
+  jsonDirty,
+}: {
+  tab: "preview" | "json";
+  onChange: (tab: "preview" | "json") => void;
+  jsonDirty: boolean;
+}) {
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next = tab === "preview" ? "json" : "preview";
+    onChange(next);
+    tabRefs.current[next]?.focus();
+  };
+
+  return (
+    <div
+      role="tablist"
+      aria-label="Dashboard view"
+      onKeyDown={onKeyDown}
+      className="flex rounded-[var(--radius-md)] bg-surface-low p-0.5"
+    >
+      {VIEW_TABS.map(({ key, label }) => {
+        const selected = tab === key;
+        return (
+          <button
+            key={key}
+            ref={(node) => {
+              tabRefs.current[key] = node;
+            }}
+            type="button"
+            role="tab"
+            id={"dashboard-tab-" + key}
+            aria-selected={selected}
+            aria-controls={"dashboard-view-" + key}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onChange(key)}
+            className={
+              "flex items-center gap-1.5 rounded-[var(--radius-sm)] px-3 py-1 text-xs font-semibold transition-colors " +
+              (selected
+                ? "bg-surface-card text-primary shadow-[0_0_0_1px_var(--color-outline-control)]"
+                : "text-on-surface-variant hover:text-primary")
+            }
+          >
+            {label}
+            {key === "json" && jsonDirty && (
+              <>
+                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-tertiary" />
+                <span className="sr-only">(changes not applied)</span>
+              </>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // ── Export dropdown (builder-styled) ──
 
 const BUILDER_EXPORT_ICONS: Record<ExportAction["key"], string> = {
@@ -542,13 +614,11 @@ function BuilderExportDropdown({
   setOpen,
   exporting,
   actions,
-  onEditJson,
 }: {
   open: boolean;
   setOpen: (open: boolean) => void;
   exporting: boolean;
   actions: ExportAction[];
-  onEditJson: () => void;
 }) {
   const disabled = exporting || actions.length === 0;
 
@@ -610,24 +680,6 @@ function BuilderExportDropdown({
                 </span>
               </button>
             ))}
-            <div className="my-1 h-px bg-surface-high" />
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onEditJson();
-              }}
-              className="flex w-full items-start gap-2 rounded-[var(--radius-md)] px-3 py-2 text-left text-sm font-medium text-on-surface transition-colors hover:bg-surface-low"
-            >
-              <svg aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-on-surface-variant" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" />
-              </svg>
-              <span>
-                <span className="block">Edit JSON</span>
-                <span className="block text-xs font-normal text-on-surface-variant">For advanced changes to the definition</span>
-              </span>
-            </button>
           </div>
         </>
       )}
