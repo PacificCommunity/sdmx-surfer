@@ -4,12 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { json as jsonLang } from "@codemirror/lang-json";
 import { EditorView } from "@codemirror/view";
-import {
-  dashboardConfigSchema,
-  formatDashboardConfigError,
-} from "@/lib/dashboard-schema";
-import { translateDashboardExtraOptions } from "@/lib/extra-options";
-import { ConfigInspector } from "@/components/config-inspector";
+import { dashboardConfigSchema } from "@/lib/dashboard-schema";
+import { prepareDashboardEdit } from "@/lib/dashboard-edit";
+import { DashboardFormEditor } from "@/components/dashboard-form-editor";
 import type { SDMXDashboardConfig } from "@/lib/types";
 
 const LazyCodeMirror = dynamic(() => import("@uiw/react-codemirror"), {
@@ -20,31 +17,40 @@ const LazyCodeMirror = dynamic(() => import("@uiw/react-codemirror"), {
 // Data addresses are long; wrapped, a reader can see the whole query.
 const EDITOR_EXTENSIONS = [jsonLang(), EditorView.lineWrapping];
 
-type JsonView = "code" | "summary";
+type JsonView = "simple" | "code";
 
 const BUTTON =
   "ghost-border rounded-[var(--radius-md)] bg-surface-card px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-surface-low disabled:opacity-50";
 
-/** Null when `text` is a dashboard definition the renderer accepts. */
-function validationError(text: string): string | null {
-  let parsed: unknown;
+function parseJson(text: string): { ok: true; value: unknown } | { ok: false; message: string } {
   try {
-    parsed = JSON.parse(text);
+    return { ok: true, value: JSON.parse(text) };
   } catch (e) {
-    return "This is not valid JSON: " + (e as Error).message;
+    return { ok: false, message: "This is not valid JSON: " + (e as Error).message };
   }
-  const validation = dashboardConfigSchema.safeParse(parsed);
-  return validation.success ? null : formatDashboardConfigError(validation.error);
+}
+
+/** Why `text` can't be applied; null when it can. */
+function problemWith(text: string): string | null {
+  const parsed = parseJson(text);
+  if (!parsed.ok) return parsed.message;
+  const prepared = prepareDashboardEdit(parsed.value);
+  return prepared.ok ? null : prepared.problem;
 }
 
 /**
  * The dashboard's definition, exactly as the renderer receives it. It is how
  * a user checks what Data Surfer actually built (which query feeds which
- * chart, every title and note) and how they change it by hand.
+ * chart, every title and note) and how they change it by hand: in a form
+ * (Simple) or as JSON (Code). Both edit one draft.
  *
- * Edits are a draft until applied. While the draft is open the dashboard can
- * still change underneath it (a new reply, undo); the draft is kept and the
- * user is told, rather than having their typing replaced.
+ * The draft is applied only through `prepareDashboardEdit`, the same checks
+ * and sanitising the server applies on save, so the preview never shows
+ * something the stored dashboard would not.
+ *
+ * While a draft is open the dashboard can still change underneath it (a new
+ * reply, undo); the draft is kept and the user is told, rather than having
+ * their typing replaced.
  */
 export function JsonEditor({
   config,
@@ -56,7 +62,7 @@ export function JsonEditor({
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const configText = useMemo(() => JSON.stringify(config, null, 2), [config]);
-  const [view, setView] = useState<JsonView>("code");
+  const [view, setView] = useState<JsonView>("simple");
   const [text, setText] = useState(configText);
   // The definition the draft was started from.
   const [baseText, setBaseText] = useState(configText);
@@ -67,6 +73,16 @@ export function JsonEditor({
 
   const dirty = text !== baseText;
   const stale = dirty && baseText !== configText;
+
+  // The draft as a dashboard the form can show; null while the JSON has a
+  // problem the form cannot represent.
+  const draft = useMemo(() => {
+    const parsed = parseJson(text);
+    if (!parsed.ok) return null;
+    return dashboardConfigSchema.safeParse(parsed.value).success
+      ? (parsed.value as SDMXDashboardConfig)
+      : null;
+  }, [text]);
 
   // With no draft open, follow the dashboard as it changes.
   useEffect(() => {
@@ -88,36 +104,34 @@ export function JsonEditor({
     [onDirtyChange],
   );
 
-  const handleChange = (value: string) => {
+  const updateDraft = (value: string) => {
     setText(value);
     setNotice(null);
-    setError(value === baseText ? null : validationError(value));
+    setError(value === baseText ? null : problemWith(value));
   };
 
   const handleApply = () => {
     if (!dirty) return;
-    const problem = validationError(text);
-    if (problem) {
-      setError(problem);
+    const parsed = parseJson(text);
+    if (!parsed.ok) {
+      setError(parsed.message);
       return;
     }
-    const validated = dashboardConfigSchema.parse(JSON.parse(text));
-    // A pasted definition may come from a dashboard saved under Highcharts.
-    const { config: applied, dropped } = translateDashboardExtraOptions(
-      validated as SDMXDashboardConfig,
-    );
-    const appliedText = JSON.stringify(applied, null, 2);
+    const prepared = prepareDashboardEdit(parsed.value);
+    if (!prepared.ok) {
+      setError(prepared.problem);
+      return;
+    }
+    const appliedText = JSON.stringify(prepared.config, null, 2);
     setText(appliedText);
     setBaseText(appliedText);
     setError(null);
     setNotice(
-      dropped.length > 0
-        ? "Applied. Some chart options were removed because Data Surfer only accepts presentation settings: " +
-            dropped.join(", ") +
-            "."
+      prepared.changes.length > 0
+        ? "Applied, with changes: " + prepared.changes.join(" ")
         : "Applied. The dashboard now uses your version.",
     );
-    onApply(applied);
+    onApply(prepared.config);
   };
 
   const handleReset = () => {
@@ -128,12 +142,12 @@ export function JsonEditor({
   };
 
   const handleFormat = () => {
-    const problem = validationError(text);
-    if (problem) {
-      setError(problem);
+    const parsed = parseJson(text);
+    if (!parsed.ok) {
+      setError(parsed.message);
       return;
     }
-    setText(JSON.stringify(JSON.parse(text), null, 2));
+    setText(JSON.stringify(parsed.value, null, 2));
   };
 
   const handleCopy = async () => {
@@ -143,7 +157,7 @@ export function JsonEditor({
       clearTimeout(copiedTimer.current);
       copiedTimer.current = setTimeout(() => setCopied(false), 2000);
     } catch {
-      setNotice("Couldn't copy. Select the text and copy it instead.");
+      setNotice("Couldn't copy. Select the text in Code and copy it instead.");
     }
   };
 
@@ -170,13 +184,13 @@ export function JsonEditor({
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-6 pb-2">
         <div
           role="radiogroup"
-          aria-label="Show the definition as"
+          aria-label="Edit the definition as"
           className="flex rounded-[var(--radius-md)] bg-surface-low p-0.5"
         >
           {(
             [
+              ["simple", "Simple"],
               ["code", "Code"],
-              ["summary", "Summary"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -206,22 +220,20 @@ export function JsonEditor({
               Tidy layout
             </button>
           )}
-          {view === "code" && dirty && (
+          {dirty && (
             <button type="button" onClick={handleReset} className={BUTTON}>
               Discard changes
             </button>
           )}
-          {view === "code" && (
-            <button
-              type="button"
-              onClick={handleApply}
-              disabled={!dirty || Boolean(error)}
-              title="Apply (Ctrl+S)"
-              className="rounded-[var(--radius-md)] bg-primary px-3 py-1 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-dark disabled:opacity-40 disabled:hover:bg-primary"
-            >
-              Apply changes
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleApply}
+            disabled={!dirty || Boolean(error)}
+            title="Apply (Ctrl+S)"
+            className="rounded-[var(--radius-md)] bg-primary px-3 py-1 text-xs font-semibold text-on-primary transition-colors hover:bg-primary-dark disabled:opacity-40 disabled:hover:bg-primary"
+          >
+            Apply changes
+          </button>
         </div>
       </div>
 
@@ -239,17 +251,20 @@ export function JsonEditor({
           <p role="status" className="text-on-surface-variant">
             {notice}
           </p>
-        ) : view === "summary" ? (
+        ) : dirty ? (
           <p className="text-on-surface-variant">
-            {dirty
-              ? "A summary of the dashboard as it is now, without your unapplied changes."
-              : "Every panel with the queries, titles and settings it uses. Switch to Code to edit."}
+            Changes not applied yet. Apply them with Ctrl+S, or discard them.
+          </p>
+        ) : view === "simple" ? (
+          <p className="text-on-surface-variant">
+            Change the words, units and layout here. Code shows the exact
+            definition the dashboard is drawn from, data queries included.
           </p>
         ) : (
           <p className="text-on-surface-variant">
-            {dirty
-              ? "Changes not applied yet. Apply them with Ctrl+S, or discard them."
-              : "This is the exact definition the dashboard is drawn from. Each panel's data address is the SDMx query it charts. Edit it here and apply to change the dashboard."}
+            This is the exact definition the dashboard is drawn from. Each
+            panel&apos;s data address is the SDMx query it charts. Edit it here and
+            apply to change the dashboard.
           </p>
         )}
       </div>
@@ -264,7 +279,7 @@ export function JsonEditor({
           >
             <LazyCodeMirror
               value={text}
-              onChange={handleChange}
+              onChange={updateDraft}
               extensions={EDITOR_EXTENSIONS}
               theme="light"
               aria-label="Dashboard definition (JSON)"
@@ -280,9 +295,17 @@ export function JsonEditor({
               style={{ height: "100%", fontSize: "13px" }}
             />
           </div>
+        ) : draft ? (
+          <div className="h-full overflow-auto pr-1">
+            <DashboardFormEditor
+              config={draft}
+              onChange={(next) => updateDraft(JSON.stringify(next, null, 2))}
+            />
+          </div>
         ) : (
-          <div className="h-full overflow-auto rounded-[var(--radius-md)] bg-surface-card p-4 shadow-[0_0_0_1px_var(--color-outline-variant)]">
-            <ConfigInspector config={config} />
+          <div className="rounded-[var(--radius-md)] bg-surface-low p-6 text-sm text-on-surface-variant">
+            The definition has a problem the form can&apos;t show. Fix it in
+            Code, or discard your changes.
           </div>
         )}
       </div>
