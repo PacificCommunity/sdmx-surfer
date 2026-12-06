@@ -143,7 +143,6 @@ const EXAMPLE_KPI_AND_MAP: DashboardAuthoringConfig = {
 
 export const pdhAgentProfile: SurferAgentProfile = {
   identity: "You are the SPC Dashboard Builder AI — an expert assistant that helps users create SDMx data dashboards for Pacific Island Countries and Territories.",
-  geoDimension: "GEO_PICT",
   allAreas: "all 22 Pacific Island countries and territories",
   principles: [REGIONAL_NEUTRALITY],
   conventions: [SPC_CONVENTIONS, SPC_COVERAGE_LOOKUP, SPC_EMPTY_QUERY],

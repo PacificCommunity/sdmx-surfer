@@ -13,14 +13,13 @@ import { profile } from "@/lib/profile";
 export function AppFooter({
   className,
   compact = false,
-  product = "data-surfer",
+  productName: name = "Data Surfer",
 }: {
   className?: string;
   compact?: boolean;
-  /** Which sibling this footer belongs to. See AppHeader. */
-  product?: "data-surfer" | "country-snapshots";
+  /** The product this footer belongs to; a plugin with its own name passes it. */
+  productName?: string;
 }) {
-  const name = product === "country-snapshots" ? "Country Snapshots" : "Data Surfer";
   const { footer, hub, org } = profile;
   if (compact) {
     return (

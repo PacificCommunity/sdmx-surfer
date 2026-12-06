@@ -7,6 +7,13 @@ import { AppHeader } from "@/components/app-header";
 import { AppFooter } from "@/components/app-footer";
 import { BrandField } from "@/components/brand-field";
 import { profile } from "@/lib/profile";
+import {
+  FRAMEWORKS,
+  frameworkEntry,
+  isFramework,
+  isTopic,
+  topicBadgeColors,
+} from "@/lib/catalogue-taxonomy";
 
 interface Category {
   scheme: string;
@@ -29,67 +36,16 @@ interface CountryResult {
   dataflow_version: string;
 }
 
-// All 22 Pacific Island countries and territories that SPC serves, listed
-// alphabetically by display name so the dropdown doesn't imply any
-// prominence ordering. Keep the full enumeration here; it mirrors the
-// GEO_PICT codelist members used by SPC .Stat.
-const COUNTRIES = [
-  { code: "AS", name: "American Samoa" },
-  { code: "CK", name: "Cook Islands" },
-  { code: "FJ", name: "Fiji" },
-  { code: "PF", name: "French Polynesia" },
-  { code: "GU", name: "Guam" },
-  { code: "KI", name: "Kiribati" },
-  { code: "MH", name: "Marshall Islands" },
-  { code: "FM", name: "Micronesia" },
-  { code: "NR", name: "Nauru" },
-  { code: "NC", name: "New Caledonia" },
-  { code: "NU", name: "Niue" },
-  { code: "MP", name: "Northern Mariana Islands" },
-  { code: "PW", name: "Palau" },
-  { code: "PG", name: "Papua New Guinea" },
-  { code: "PN", name: "Pitcairn Islands" },
-  { code: "WS", name: "Samoa" },
-  { code: "SB", name: "Solomon Islands" },
-  { code: "TK", name: "Tokelau" },
-  { code: "TO", name: "Tonga" },
-  { code: "TV", name: "Tuvalu" },
-  { code: "VU", name: "Vanuatu" },
-  { code: "WF", name: "Wallis and Futuna" },
-];
-
-// Color palette for topic categories (CAS_COM_TOPIC)
-const TOPIC_COLORS: Record<string, { bg: string; text: string; ring: string }> = {
-  ECO: { bg: "bg-amber-50",  text: "text-amber-700",   ring: "ring-amber-200" },
-  ENV: { bg: "bg-emerald-50", text: "text-emerald-700", ring: "ring-emerald-200" },
-  HEA: { bg: "bg-rose-50",   text: "text-rose-700",    ring: "ring-rose-200" },
-  IND: { bg: "bg-slate-50",  text: "text-slate-700",   ring: "ring-slate-200" },
-  POP: { bg: "bg-blue-50",   text: "text-blue-700",    ring: "ring-blue-200" },
-  SOC: { bg: "bg-violet-50", text: "text-violet-700",  ring: "ring-violet-200" },
-  XDO: { bg: "bg-teal-50",   text: "text-teal-700",    ring: "ring-teal-200" },
-};
-
-// Development framework grouping labels (CAS_COM_DEV)
-const DEV_FRAMEWORK_LABELS: Record<string, { label: string; short: string }> = {
-  SDG:  { label: "Sustainable Development Goals", short: "SDGs" },
-  NMDI: { label: "National Minimum Development Indicators", short: "NMDI" },
-  BP50: { label: "Blue Pacific 2050 Indicators", short: "BP2050" },
-};
-
-function getTopicColor(id: string) {
-  return TOPIC_COLORS[id] || { bg: "bg-gray-50", text: "text-gray-700", ring: "ring-gray-200" };
-}
-
 function CategoryBadge({ category }: { category: Category }) {
-  if (category.scheme === "CAS_COM_DEV") {
-    const fw = DEV_FRAMEWORK_LABELS[category.id];
+  if (isFramework(category)) {
+    const fw = frameworkEntry(category.id);
     return (
       <span className="inline-flex items-center rounded-[var(--radius-sm)] bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary ring-1 ring-inset ring-primary/20">
         {fw?.short || category.name}
       </span>
     );
   }
-  const colors = getTopicColor(category.id);
+  const colors = topicBadgeColors(category.id);
   return (
     <span className={"inline-flex items-center rounded-[var(--radius-sm)] px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset " + colors.bg + " " + colors.text + " " + colors.ring}>
       {category.name}
@@ -98,8 +54,8 @@ function CategoryBadge({ category }: { category: Category }) {
 }
 
 function DataflowCard({ df }: { df: Dataflow }) {
-  const topics = (df.categories || []).filter((c) => c.scheme === "CAS_COM_TOPIC");
-  const devFrameworks = (df.categories || []).filter((c) => c.scheme === "CAS_COM_DEV");
+  const topics = (df.categories || []).filter(isTopic);
+  const devFrameworks = (df.categories || []).filter(isFramework);
   const icon = primaryCategoryIcon(df.categories);
 
   return (
@@ -258,7 +214,7 @@ export default function ExplorePage() {
     const counts = new Map<string, { name: string; count: number }>();
     for (const df of dataflows) {
       for (const c of df.categories || []) {
-        if (c.scheme === "CAS_COM_TOPIC") {
+        if (isTopic(c)) {
           const existing = counts.get(c.id);
           if (existing) {
             existing.count++;
@@ -300,7 +256,7 @@ export default function ExplorePage() {
     if (selectedTopic) {
       result = result.filter((df) =>
         (df.categories || []).some(
-          (c) => c.scheme === "CAS_COM_TOPIC" && c.id === selectedTopic,
+          (c) => isTopic(c) && c.id === selectedTopic,
         ),
       );
     }
@@ -308,21 +264,20 @@ export default function ExplorePage() {
     return result;
   }, [dataflows, searchText, countryDataflows, semanticResults, semanticLoading, isSemanticQuery, selectedTopic]);
 
-  // Group filtered dataflows by development framework (CAS_COM_DEV)
+  // Group filtered dataflows by reporting framework
   const grouped = useMemo(() => {
     const groups: Array<{ key: string; label: string; dataflows: Dataflow[] }> = [];
     const used = new Set<string>();
 
     // Group by each dev framework in order
-    for (const fwId of ["SDG", "NMDI", "BP50"]) {
-      const fw = DEV_FRAMEWORK_LABELS[fwId];
+    for (const fw of FRAMEWORKS) {
       const members = filtered.filter((df) =>
         (df.categories || []).some(
-          (c) => c.scheme === "CAS_COM_DEV" && c.id === fwId,
+          (c) => isFramework(c) && c.id === fw.id,
         ),
       );
       if (members.length > 0) {
-        groups.push({ key: fwId, label: fw.label, dataflows: members });
+        groups.push({ key: fw.id, label: fw.label, dataflows: members });
         for (const df of members) used.add(df.id);
       }
     }
@@ -373,7 +328,7 @@ export default function ExplorePage() {
               className="ghost-border appearance-none rounded-[var(--radius-xl)] bg-surface-card px-4 py-3 pr-10 text-sm text-on-surface shadow-ambient"
             >
               <option value="">All countries</option>
-              {COUNTRIES.map((c) => (
+              {profile.catalogue.areas.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.name} ({c.code})
                 </option>
@@ -404,7 +359,7 @@ export default function ExplorePage() {
               All
             </button>
             {availableTopics.map((t) => {
-              const colors = getTopicColor(t.id);
+              const colors = topicBadgeColors(t.id);
               const active = selectedTopic === t.id;
               return (
                 <button
@@ -445,7 +400,7 @@ export default function ExplorePage() {
           )}
           {selectedCountry && countryDataflows && (
             <span className="rounded-[var(--radius-sm)] bg-secondary-container px-2 py-0.5 text-[10px] font-semibold text-on-secondary-container">
-              {COUNTRIES.find((c) => c.code === selectedCountry)?.name || selectedCountry}: {countryDataflows.size} dataflows with data
+              {profile.catalogue.areas.find((c) => c.code === selectedCountry)?.name || selectedCountry}: {countryDataflows.size} dataflows with data
             </span>
           )}
         </div>

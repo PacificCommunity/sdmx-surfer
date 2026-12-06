@@ -4,6 +4,7 @@ import { useRef, useEffect, useState } from "react";
 import type { UIMessage, ChatStatus } from "ai";
 import { MessageBubble } from "./message-bubble";
 import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@/lib/chat-availability";
+import { profile } from "@/lib/profile";
 
 interface ChatPanelProps {
   messages: UIMessage[];
@@ -15,12 +16,8 @@ interface ChatPanelProps {
   error: string | null;
 }
 
-// Regionally neutral starting points; none singles out a country.
-const SUGGESTIONS = [
-  "What population data is there for Pacific Island countries?",
-  "Compare trade across Pacific Island countries as a bar chart",
-  "How has GDP changed across the Pacific since 2010?",
-];
+// Starting points from the organisation profile, regionally neutral.
+const SUGGESTIONS = profile.copy.chatSuggestions;
 
 export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard, error }: ChatPanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null);

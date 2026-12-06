@@ -3,7 +3,6 @@ import { existsSync } from "node:fs";
 import {
   categoryIconPath,
   primaryCategoryIcon,
-  UNMAPPED_CATEGORIES,
 } from "@/lib/category-icons";
 
 describe("category pictograms", () => {
@@ -25,7 +24,7 @@ describe("category pictograms", () => {
   it("returns null rather than a near-miss for domains with no pictogram", () => {
     // Multi-domain and Industry & Services have no pictogram that means them.
     // A wrong domain label is worse than no label.
-    for (const key of UNMAPPED_CATEGORIES) {
+    for (const key of ["CAS_COM_TOPIC:XDO", "CAS_COM_TOPIC:IND"]) {
       const [scheme, id] = key.split(":");
       expect(categoryIconPath({ scheme, id }), key).toBeNull();
     }

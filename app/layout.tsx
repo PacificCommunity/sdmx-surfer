@@ -5,11 +5,11 @@ import "./globals.css";
 import { BRAND_GOOGLE_FONTS_HREF } from "@/lib/brand-theme";
 import { SdmxProxyBoot } from "./sdmx-proxy-boot";
 import { DevHostBanner } from "@/components/dev-host-banner";
+import { profile } from "@/lib/profile";
 
 export const metadata: Metadata = {
   title: "Data Surfer",
-  description:
-    "Surf Pacific data — explore SDMx statistics through conversation",
+  description: profile.copy.metaDescription,
 };
 
 export default function RootLayout({

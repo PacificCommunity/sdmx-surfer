@@ -2,13 +2,28 @@ import Link from "next/link";
 import { BrandField } from "@/components/brand-field";
 import { profile } from "@/lib/profile";
 
+export interface Wordmark {
+  /** The product's name, as the wordmark's alt text. */
+  name: string;
+  /** White wordmark for the dark bar. */
+  src: string;
+  /** Tailwind height class; a long name is set smaller to keep the bar balanced. */
+  heightClass: string;
+}
+
+const DATA_SURFER_WORDMARK: Wordmark = {
+  name: "Data Surfer",
+  src: "/brand/wordmark/data-surfer-white.svg",
+  heightClass: "h-11",
+};
+
 /**
- * The Pacific Data Hub tool header.
+ * The tool header: the hub's logo (profile.hub), then the product's wordmark.
  *
  * Every PDH tool wears the same bar with its own name: `.STAT EXPL⊙RER`,
- * `MICR⊙DATA LIBRΛRY`, `PACIFIC MΛP`. Two of ours do too, so the bar takes the
- * wordmark as a prop rather than being forked per product: Data Surfer and
- * Country Snapshots are siblings under PDH, not one inside the other.
+ * `MICR⊙DATA LIBRΛRY`, `PACIFIC MΛP`. So the bar takes the wordmark as a
+ * prop rather than being forked per product; a plugin with its own name
+ * (Country Snapshots) passes its own.
  *
  * Sized and coloured like the live tool bars (.Stat, Microdata): 64px, the
  * navy-to-blue gradient, the pattern in a band at the right. The active nav
@@ -16,7 +31,7 @@ import { profile } from "@/lib/profile";
  * AA at this size, and dark text holds 5.6:1.
  */
 export function AppHeader({
-  product = "data-surfer",
+  wordmark = DATA_SURFER_WORDMARK,
   home = "/",
   active,
   items = [
@@ -29,8 +44,8 @@ export function AppHeader({
   sticky = false,
   wide = false,
 }: {
-  /** Which sibling this is. Picks the wordmark and where the logo links. */
-  product?: "data-surfer" | "country-snapshots";
+  wordmark?: Wordmark;
+  /** Where the logo links: the product's own home. */
   home?: string;
   active?: string;
   items?: Array<{ href: string; label: string }>;
@@ -66,13 +81,7 @@ export function AppHeader({
               bounding-box centre, which the florin's descender would otherwise
               pull off. So items-center is correct here and no nudge is needed.
               Caps are 49% of the image height, hence the larger h. */}
-          <img
-            src={"/brand/wordmark/" + product + "-white.svg"}
-            alt={product === "country-snapshots" ? "Country Snapshots" : "Data Surfer"}
-            /* Country Snapshots is a much longer word at the same cap height,
-               so it is set smaller to keep the bar from being all wordmark. */
-            className={product === "country-snapshots" ? "h-6 w-auto" : "h-11 w-auto"}
-          />
+          <img src={wordmark.src} alt={wordmark.name} className={wordmark.heightClass + " w-auto"} />
         </Link>
 
         <div className="flex min-w-0 items-center gap-3">

@@ -41,6 +41,84 @@ export const pdhProfile: SurferProfile = {
         joinProperty: "iso_ter1",
       },
     ],
+    coverageIndex: true,
+    geoDimension: "GEO_PICT",
+  },
+
+  copy: {
+    metaDescription: "Surf Pacific data — explore SDMx statistics through conversation",
+    tagline:
+      "Explore Pacific statistics by asking for them. Every figure traces back to the source it came from.",
+    // Regionally neutral starting points; none singles out a country.
+    chatSuggestions: [
+      "What population data is there for Pacific Island countries?",
+      "Compare trade across Pacific Island countries as a bar chart",
+      "How has GDP changed across the Pacific since 2010?",
+    ],
+    publicTitleExample: "Population change across the Pacific",
+  },
+
+  catalogue: {
+    // All 22 Pacific Island countries and territories SPC serves, the members
+    // of SPC .Stat's GEO_PICT codelist, alphabetical by name.
+    areas: [
+      { code: "AS", name: "American Samoa" },
+      { code: "CK", name: "Cook Islands" },
+      { code: "FJ", name: "Fiji" },
+      { code: "PF", name: "French Polynesia" },
+      { code: "GU", name: "Guam" },
+      { code: "KI", name: "Kiribati" },
+      { code: "MH", name: "Marshall Islands" },
+      { code: "FM", name: "Micronesia" },
+      { code: "NR", name: "Nauru" },
+      { code: "NC", name: "New Caledonia" },
+      { code: "NU", name: "Niue" },
+      { code: "MP", name: "Northern Mariana Islands" },
+      { code: "PW", name: "Palau" },
+      { code: "PG", name: "Papua New Guinea" },
+      { code: "PN", name: "Pitcairn Islands" },
+      { code: "WS", name: "Samoa" },
+      { code: "SB", name: "Solomon Islands" },
+      { code: "TK", name: "Tokelau" },
+      { code: "TO", name: "Tonga" },
+      { code: "TV", name: "Tuvalu" },
+      { code: "VU", name: "Vanuatu" },
+      { code: "WF", name: "Wallis and Futuna" },
+    ],
+    topics: {
+      scheme: "CAS_COM_TOPIC",
+      colors: {
+        ECO: { bg: "bg-amber-50", text: "text-amber-700", ring: "ring-amber-200" },
+        ENV: { bg: "bg-emerald-50", text: "text-emerald-700", ring: "ring-emerald-200" },
+        HEA: { bg: "bg-rose-50", text: "text-rose-700", ring: "ring-rose-200" },
+        IND: { bg: "bg-slate-50", text: "text-slate-700", ring: "ring-slate-200" },
+        POP: { bg: "bg-blue-50", text: "text-blue-700", ring: "ring-blue-200" },
+        SOC: { bg: "bg-violet-50", text: "text-violet-700", ring: "ring-violet-200" },
+        XDO: { bg: "bg-teal-50", text: "text-teal-700", ring: "ring-teal-200" },
+      },
+    },
+    frameworks: {
+      scheme: "CAS_COM_DEV",
+      list: [
+        { id: "SDG", label: "Sustainable Development Goals", short: "SDGs" },
+        { id: "NMDI", label: "National Minimum Development Indicators", short: "NMDI" },
+        { id: "BP50", label: "Blue Pacific 2050 Indicators", short: "BP2050" },
+      ],
+    },
+    // PDH pictograms (visual identity guidelines p21, p22) for SPC's own
+    // subject categories: both sides of the mapping already exist. Left out
+    // on purpose: XDO (Multi-domain) and IND (Industry and Services) have no
+    // pictogram that means them, and a near-miss would label a dataflow with
+    // the wrong domain; SDG, BP50 and NMDI are reporting frameworks, not
+    // subjects. The guidelines also say the pictograms are not subject or
+    // secondary logos (p21).
+    icons: {
+      "CAS_COM_TOPIC:ECO": "/brand/icons/icon_economy.svg",
+      "CAS_COM_TOPIC:ENV": "/brand/icons/icon_environment.svg",
+      "CAS_COM_TOPIC:HEA": "/brand/icons/icon_health.svg",
+      "CAS_COM_TOPIC:POP": "/brand/icons/icon_population.svg",
+      "CAS_COM_TOPIC:SOC": "/brand/icons/icon_social.svg",
+    },
   },
 
   footer: {

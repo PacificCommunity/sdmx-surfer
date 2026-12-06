@@ -415,10 +415,7 @@ export function LoginView(props: LoginProps) {
             alt="Data Surfer"
             className="h-16 w-auto"
           />
-          <p className="text-base leading-relaxed text-white/90">
-            Explore Pacific statistics by asking for them. Every figure traces
-            back to the source it came from.
-          </p>
+          <p className="text-base leading-relaxed text-white/90">{profile.copy.tagline}</p>
         </div>
       </BrandField>
 

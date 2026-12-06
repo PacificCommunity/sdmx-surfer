@@ -19,6 +19,20 @@ vi.mock("@/lib/profile", () => {
       portal: { name: "ESO Data", url: "https://data.example.org" },
       mapLayerHosts: [],
       mapPresets: [],
+      coverageIndex: false,
+      geoDimension: "REF_AREA",
+    },
+    copy: {
+      metaDescription: "Explore ESO statistics through conversation",
+      tagline: "Ask for the statistics you need.",
+      chatSuggestions: ["What population data is there?"],
+      publicTitleExample: "Population change since 2000",
+    },
+    catalogue: {
+      areas: [],
+      topics: { scheme: "TOPICS", colors: {} },
+      frameworks: { scheme: "FRAMEWORKS", list: [] },
+      icons: {},
     },
     footer: { informationLinks: [], sections: [], copyright: (year) => "© " + year + " ESO" },
     embed: { frameAncestors: [] },
@@ -28,7 +42,6 @@ vi.mock("@/lib/profile", () => {
 vi.mock("@/lib/profile/agent", () => {
   const agent: SurferAgentProfile = {
     identity: "You are the ESO data assistant.",
-    geoDimension: "REF_AREA",
     allAreas: "every reporting country",
     principles: [],
     conventions: [],

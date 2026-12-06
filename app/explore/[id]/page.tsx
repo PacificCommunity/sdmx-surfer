@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { BRAND_THEME } from "@/lib/brand-theme";
 import { primaryCategoryIcon } from "@/lib/category-icons";
+import { frameworkEntry, isFramework, isTopic, topicBadgeColors } from "@/lib/catalogue-taxonomy";
+import { profile } from "@/lib/profile";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
@@ -54,32 +56,15 @@ interface DimensionCode {
   description?: string;
 }
 
-// Topic badge colors (same as explore page)
-const TOPIC_COLORS: Record<string, { bg: string; text: string; ring: string }> = {
-  ECO: { bg: "bg-amber-50",  text: "text-amber-700",   ring: "ring-amber-200" },
-  ENV: { bg: "bg-emerald-50", text: "text-emerald-700", ring: "ring-emerald-200" },
-  HEA: { bg: "bg-rose-50",   text: "text-rose-700",    ring: "ring-rose-200" },
-  IND: { bg: "bg-slate-50",  text: "text-slate-700",   ring: "ring-slate-200" },
-  POP: { bg: "bg-blue-50",   text: "text-blue-700",    ring: "ring-blue-200" },
-  SOC: { bg: "bg-violet-50", text: "text-violet-700",  ring: "ring-violet-200" },
-  XDO: { bg: "bg-teal-50",   text: "text-teal-700",    ring: "ring-teal-200" },
-};
-
-const DEV_FRAMEWORK_SHORT: Record<string, string> = {
-  SDG: "SDGs",
-  NMDI: "NMDI",
-  BP50: "BP2050",
-};
-
 function CategoryBadge({ category }: { category: Category }) {
-  if (category.scheme === "CAS_COM_DEV") {
+  if (isFramework(category)) {
     return (
       <span className="inline-flex items-center rounded-[var(--radius-sm)] bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary ring-1 ring-inset ring-primary/20">
-        {DEV_FRAMEWORK_SHORT[category.id] || category.name}
+        {frameworkEntry(category.id)?.short || category.name}
       </span>
     );
   }
-  const colors = TOPIC_COLORS[category.id] || { bg: "bg-gray-50", text: "text-gray-700", ring: "ring-gray-200" };
+  const colors = topicBadgeColors(category.id);
   return (
     <span className={"inline-flex items-center rounded-[var(--radius-sm)] px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset " + colors.bg + " " + colors.text + " " + colors.ring}>
       {category.name}
@@ -244,10 +229,10 @@ export default function DataflowDetailPage() {
 
                 // Structured context injected into system prompt (user doesn't see this)
                 const topicCats = categories
-                  .filter((c) => c.scheme === "CAS_COM_TOPIC")
+                  .filter(isTopic)
                   .map((c) => c.name);
                 const devCats = categories
-                  .filter((c) => c.scheme === "CAS_COM_DEV")
+                  .filter(isFramework)
                   .map((c) => c.name);
 
                 const codelistHints = dims
@@ -359,7 +344,7 @@ export default function DataflowDetailPage() {
                 <p className="mt-1 font-[family-name:var(--font-display)] text-2xl font-extrabold text-on-surface">
                   {availability.countries.length > 0
                     ? availability.countries.filter((c) => c.obsCount > 0).length
-                    : availability.dimensions.find((d) => d.id === "GEO_PICT" || d.id === "REF_AREA")?.values.length || "-"}
+                    : availability.dimensions.find((d) => d.id === profile.data.geoDimension || d.id === "REF_AREA")?.values.length || "-"}
                 </p>
               </div>
               <div className="rounded-[var(--radius-xl)] bg-surface-card p-4 shadow-ambient">

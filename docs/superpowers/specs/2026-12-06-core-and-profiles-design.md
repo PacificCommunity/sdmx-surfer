@@ -85,6 +85,40 @@ thin route files that call them.
 Each phase leaves production working. B is the test that A is complete;
 C only moves code that A and B have already separated.
 
+### Phase A status (2026-12-06)
+
+Done, on `dev`. Core code (`lib/`, `components/`, `app/` outside the
+PDH-owned pages below) reads organisation values through `lib/profile` and
+`lib/profile/agent`; `profiles/pdh/` holds them; only `surfer.config.ts`
+imports a profile (lint rule and `tests/profile-boundary.test.ts`).
+`tests/core-neutrality.test.ts` runs the prompt and the map compiler with a
+neutral profile.
+
+- **Profile (`SurferProfile`, client-safe):** org and contacts, hub logo,
+  default endpoint and portal, map layer hosts and map presets, coverage
+  index flag, geography dimension, short copy (meta description, sign-in
+  tagline, chat suggestions, publish example), catalogue taxonomy (areas,
+  topic and framework schemes, badge colours, pictograms), footer, embed
+  frame-ancestors.
+- **Agent profile (`SurferAgentProfile`, server only):** identity, regional
+  scope, principles (regional neutrality), provider conventions, closing
+  rules, example dashboards. Client bundles carry no prompt text.
+- **Plugins:** Country Snapshots passes its own wordmark and name to the
+  shared header and footer; the chrome no longer knows it exists.
+
+Still PDH-owned and left in place, to be handled in phase B (a neutral
+profile needs its own versions) or moved with the repository split:
+
+- pages whose content is PDH's: `app/page.tsx` (home), `app/about/page.tsx`,
+  `app/pdh-preview`;
+- brand tokens and surfaces: `app/globals.css` `@theme`, `lib/brand-theme.ts`,
+  the gradients in `components/brand-field.tsx`, `public/brand/`;
+- the SPC coverage module (`lib/coverage/`, offered only when
+  `profile.data.coverageIndex`), the index and coverage build scripts, and the
+  daily refresh workflow;
+- partner domain seeds (`scripts/seed-allowed-domains.mts`), `LICENSE`,
+  `AUTHORS`.
+
 ## Open questions
 
 - Package granularity in core (one package, or core plus UI) and versioning policy across the three repositories.

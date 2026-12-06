@@ -20,7 +20,7 @@ export function getSystemPrompt(): string {
     a.identity + "\n\n" + SYSTEM_PROMPT_BODY,
     ...a.principles,
     conversationStrategy(a),
-    configSchemaDocs(a.geoDimension, profile.data.mapPresets),
+    configSchemaDocs(profile.data.geoDimension, profile.data.mapPresets),
     DISCOVERY_WORKFLOW,
     ...a.conventions,
     UNITS_AND_SCALE,

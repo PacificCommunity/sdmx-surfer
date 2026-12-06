@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { PUBLISHED_DASHBOARD_NOTICE } from "@/lib/published-notice";
+import { profile } from "@/lib/profile";
 
 interface PublishDialogProps {
   open: boolean;
@@ -258,7 +259,7 @@ export function PublishDialog({
                   type="text"
                   value={publicTitle}
                   onChange={(event) => setPublicTitle(event.target.value)}
-                  placeholder="For example: Population change across the Pacific"
+                  placeholder={"For example: " + profile.copy.publicTitleExample}
                   maxLength={140}
                   className={fieldClass}
                 />

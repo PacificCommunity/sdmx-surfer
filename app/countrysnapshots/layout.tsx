@@ -1,7 +1,15 @@
 import { notFound } from "next/navigation";
 import { countrySnapshotsEnabled } from "@/lib/country-snapshots/feature-flag";
-import { AppHeader } from "@/components/app-header";
+import { AppHeader, type Wordmark } from "@/components/app-header";
 import { AppFooter } from "@/components/app-footer";
+
+// Country Snapshots is a much longer word at the same cap height as Data
+// Surfer, so it is set smaller to keep the bar from being all wordmark.
+const COUNTRY_SNAPSHOTS_WORDMARK: Wordmark = {
+  name: "Country Snapshots",
+  src: "/brand/wordmark/country-snapshots-white.svg",
+  heightClass: "h-6",
+};
 
 /**
  * Outer Country Snapshots layout: checks the build-time feature flag and
@@ -23,12 +31,12 @@ export default function CountrySnapshotsLayout({
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader
-        product="country-snapshots"
+        wordmark={COUNTRY_SNAPSHOTS_WORDMARK}
         home="/countrysnapshots"
         items={[]}
       />
       <div className="flex-1">{children}</div>
-      <AppFooter product="country-snapshots" />
+      <AppFooter productName="Country Snapshots" />
     </div>
   );
 }

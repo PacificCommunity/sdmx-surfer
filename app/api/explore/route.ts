@@ -2,6 +2,7 @@ import { callSharedMcpTool } from "@/lib/mcp-client";
 import { loadIndex, semanticSearch } from "@/lib/embeddings";
 import { loadCoverage } from "@/lib/coverage/load";
 import { formatFlowSummary, summarizeFlow } from "@/lib/coverage/query";
+import { profile } from "@/lib/profile";
 
 // The country lookup is a multi-second gateway call (measured 3.5-4.1s) and
 // the default listing is the whole catalogue. Neither is per-user, and neither
@@ -77,7 +78,7 @@ export async function GET(req: Request) {
     if (country) {
       const result = await callSharedMcpTool("find_code_usage_across_dataflows", {
         code: country.toUpperCase(),
-        dimension_id: "GEO_PICT",
+        dimension_id: profile.data.geoDimension,
       });
       return Response.json(result, { headers: REFERENCE_CACHE });
     }

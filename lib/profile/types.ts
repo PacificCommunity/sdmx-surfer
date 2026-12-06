@@ -31,6 +31,13 @@ export interface MapPreset {
   joinProperty: string;
 }
 
+/** Tailwind classes for a category badge. */
+export interface BadgeColors {
+  bg: string;
+  text: string;
+  ring: string;
+}
+
 export interface SurferProfile {
   org: {
     /** e.g. "Pacific Community". */
@@ -61,6 +68,37 @@ export interface SurferProfile {
     mapLayerHosts: readonly string[];
     /** Boundary layers maps can use by name. The first is the default. */
     mapPresets: readonly MapPreset[];
+    /**
+     * The deployment ships models/dataflow-coverage.json (built from SPC .Stat
+     * by scripts/build-coverage.ts), so the agent gets get_indicator_coverage.
+     */
+    coverageIndex: boolean;
+    /** The geography dimension of the default provider, e.g. "GEO_PICT". */
+    geoDimension: string;
+  };
+
+  /** Short texts that name the organisation's region or audience. */
+  copy: {
+    /** Page metadata description. */
+    metaDescription: string;
+    /** One or two sentences beside the sign-in form. */
+    tagline: string;
+    /** Starting questions in the empty chat; regionally neutral, none singling out a country. */
+    chatSuggestions: readonly string[];
+    /** Example public title in the publish dialog. */
+    publicTitleExample: string;
+  };
+
+  /** How the catalogue (/explore) groups and labels the organisation's dataflows. */
+  catalogue: {
+    /** Areas offered as a filter, alphabetical by name so none looks favoured. */
+    areas: ReadonlyArray<{ code: string; name: string }>;
+    /** Category scheme of subject domains, with a badge colour per category id. */
+    topics: { scheme: string; colors: Readonly<Record<string, BadgeColors>> };
+    /** Category scheme of indicator frameworks, in the order they are grouped. */
+    frameworks: { scheme: string; list: ReadonlyArray<{ id: string; label: string; short: string }> };
+    /** Pictogram path per "SCHEME:ID". Categories without one get no icon. */
+    icons: Readonly<Record<string, string>>;
   };
 
   footer: {
@@ -84,8 +122,6 @@ export interface SurferProfile {
 export interface SurferAgentProfile {
   /** Opening line: who the assistant is and whom it serves. */
   identity: string;
-  /** The geography dimension of the default provider, used in the prompt's examples. */
-  geoDimension: string;
   /** What a query without a country filter covers, e.g. "all 22 Pacific Island countries and territories". */
   allAreas: string;
   /** Sections placed right after the scope, e.g. regional neutrality. */
