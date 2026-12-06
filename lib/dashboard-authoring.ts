@@ -6,15 +6,12 @@ import {
   textConfigSchema,
   visualConfigSchema,
 } from "./dashboard-schema";
+import { profile } from "./profile";
 
-// EPSG:3832 is Mercator centred on 150°E, so the Pacific sits in the middle of
-// the map instead of split across the antimeridian at its edges. The library
-// registers the projection and the tile grid geonode serves it with.
-const PACIFIC_EEZ_GEOJSON_URL =
-  "https://geonode.pacificdata.org/geoserver/gwc/service/tms/1.0.0/geonode%3Aglobal_eez_200nm_split@EPSG%3A3832@pbf/{z}/{x}/{-y}.pbf";
-const PACIFIC_EEZ_PROJECTION = "EPSG:3832";
-const PACIFIC_EEZ_JOIN_PROPERTY = "iso_ter1";
 const DEFAULT_VALUE_CONCEPT = "OBS_VALUE";
+
+// Map boundary layers the organisation offers by name (profile.data.mapPresets).
+const MAP_PRESET_IDS = profile.data.mapPresets.map((preset) => preset.id);
 
 const authoringTextSchema = z.union([localizedStringSchema, textConfigSchema]);
 
@@ -116,7 +113,12 @@ const mapIntentSchema = commonVisualSchema.extend({
   kind: z.literal("map"),
   dataUrl: z.string().min(1),
   geoDimension: z.string(),
-  geoPreset: z.enum(["pacific-eez"]).optional(),
+  // A preset name the profile offers, as an enum so the tool's JSON schema
+  // lists them; without one, the map names its own layer.
+  geoPreset: (MAP_PRESET_IDS.length > 0
+    ? z.enum(MAP_PRESET_IDS as [string, ...string[]])
+    : z.never()
+  ).optional(),
   geoJsonUrl: z.string().url().optional(),
   projection: z.string().optional(),
   joinProperty: z.string().optional(),
@@ -350,9 +352,17 @@ function compileChart(intent: ChartIntent): NativeVisualConfig {
 }
 
 function compileMap(intent: MapIntent): NativeVisualConfig {
-  const geoJsonUrl = intent.geoJsonUrl ?? PACIFIC_EEZ_GEOJSON_URL;
-  const projection = intent.projection ?? PACIFIC_EEZ_PROJECTION;
-  const joinProperty = intent.joinProperty ?? PACIFIC_EEZ_JOIN_PROPERTY;
+  const preset =
+    profile.data.mapPresets.find((p) => p.id === intent.geoPreset) ??
+    (intent.geoJsonUrl ? undefined : profile.data.mapPresets[0]);
+  const geoJsonUrl = intent.geoJsonUrl ?? preset?.layerUrl;
+  const projection = intent.projection ?? preset?.projection;
+  const joinProperty = intent.joinProperty ?? preset?.joinProperty;
+  if (!geoJsonUrl || !projection || !joinProperty) {
+    throw new Error(
+      "Map " + intent.id + " needs geoJsonUrl, projection and joinProperty: no map preset covers it.",
+    );
+  }
   const mapData =
     ensureAllDimensions(intent.dataUrl) +
     ", {" +

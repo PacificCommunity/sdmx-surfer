@@ -25,6 +25,22 @@ export const pdhProfile: SurferProfile = {
     defaultEndpoint: "SPC",
     portal: { name: "Pacific Data Hub", url: "https://stats.pacificdata.org" },
     mapLayerHosts: ["geonode.pacificdata.org", "www.spc.int"],
+    mapPresets: [
+      {
+        id: "pacific-eez",
+        use: "Pacific maps",
+        layerDescription:
+          "the EEZ vector tiles (from geonode.pacificdata.org), the Pacific-centred EPSG:3832 projection, `iso_ter1` join property",
+        // EPSG:3832 is Mercator centred on 150°E, so the Pacific sits in the
+        // middle of the map instead of split across the antimeridian at its
+        // edges. The library registers the projection and the tile grid
+        // geonode serves it with.
+        layerUrl:
+          "https://geonode.pacificdata.org/geoserver/gwc/service/tms/1.0.0/geonode%3Aglobal_eez_200nm_split@EPSG%3A3832@pbf/{z}/{x}/{-y}.pbf",
+        projection: "EPSG:3832",
+        joinProperty: "iso_ter1",
+      },
+    ],
   },
 
   footer: {

@@ -12,6 +12,25 @@ export interface ProfileLink {
   label: string;
 }
 
+/**
+ * A boundary layer a map intent can name instead of spelling out its layer,
+ * projection and join property.
+ */
+export interface MapPreset {
+  /** The `geoPreset` value the agent writes, e.g. "pacific-eez". */
+  id: string;
+  /** For the prompt: which maps it suits, e.g. "Pacific maps". */
+  use: string;
+  /** For the prompt: what the compiler injects. */
+  layerDescription: string;
+  /** Vector tile or GeoJSON URL; its host must be in mapLayerHosts. */
+  layerUrl: string;
+  /** e.g. "EPSG:3832". */
+  projection: string;
+  /** Feature property holding the codes of the geography dimension. */
+  joinProperty: string;
+}
+
 export interface SurferProfile {
   org: {
     /** e.g. "Pacific Community". */
@@ -40,6 +59,8 @@ export interface SurferProfile {
     portal: { name: string; url: string };
     /** Hosts map layers may load from, besides the SDMx providers. */
     mapLayerHosts: readonly string[];
+    /** Boundary layers maps can use by name. The first is the default. */
+    mapPresets: readonly MapPreset[];
   };
 
   footer: {
@@ -52,4 +73,27 @@ export interface SurferProfile {
 
   /** Origins, besides this site, allowed to frame published dashboards (/p/[id]). */
   embed: { frameAncestors: readonly string[] };
+}
+
+/**
+ * The organisation's part of the agent's system prompt (lib/system-prompt.ts
+ * supplies the rest). Kept apart from SurferProfile because only the server
+ * builds prompts: client components read SurferProfile and should not carry
+ * prompt text.
+ */
+export interface SurferAgentProfile {
+  /** Opening line: who the assistant is and whom it serves. */
+  identity: string;
+  /** The geography dimension of the default provider, used in the prompt's examples. */
+  geoDimension: string;
+  /** What a query without a country filter covers, e.g. "all 22 Pacific Island countries and territories". */
+  allAreas: string;
+  /** Sections placed right after the scope, e.g. regional neutrality. */
+  principles: readonly string[];
+  /** Conventions of the organisation's providers, placed after the discovery workflow. */
+  conventions: readonly string[];
+  /** Rules appended after the tool rules. */
+  closingRules: readonly string[];
+  /** Example dashboards in the authoring schema, with a one-line label each. */
+  examples: ReadonlyArray<{ label: string; config: object }>;
 }

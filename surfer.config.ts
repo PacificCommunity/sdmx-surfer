@@ -6,6 +6,10 @@
 // "@/", so relative paths only.
 
 import { pdhProfile } from "./profiles/pdh";
-import type { SurferProfile } from "./lib/profile/types";
+import { pdhAgentProfile } from "./profiles/pdh/agent";
+import type { SurferAgentProfile, SurferProfile } from "./lib/profile/types";
 
 export const surferProfile: SurferProfile = pdhProfile;
+
+/** Server only: the organisation's part of the agent's system prompt. */
+export const surferAgentProfile: SurferAgentProfile = pdhAgentProfile;
