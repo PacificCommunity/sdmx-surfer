@@ -117,6 +117,9 @@ tags, installed straight from GitHub with no registry:
 - Upgrading is a one-line change in the app, trialled on `dev` before
   production.
 - Exact tags only, no version ranges: pinning is intended.
+- npm 12 refuses git dependencies by default (`allow-git` is `none`), so each
+  app commits an `.npmrc` with `allow-git=root`: git dependencies are allowed
+  only where the app's own `package.json` names them.
 - Core and plugins ship TypeScript source, compiled by the app
   (`transpilePackages`), so the dependency has no build step.
 - Working on core and an app together uses `npm link` or a local `file:`
@@ -143,9 +146,11 @@ A throwaway npm-workspaces monorepo with core as a package and two apps
 | 6 | Tailwind classes used only inside the package | Generated, through `@source` in the package's own stylesheet |
 | 7 | Static asset imported from the package | Served from `/_next/static/media/` |
 | 8 | Token override from the profile on `<html>` | Applies (computed colour checked in the browser) |
+| 9 | Core installed from a git tag into a standalone app (`git+file:…#v0.1.0`) | Fails under npm 12 until `.npmrc` sets `allow-git=root`; then installs, the lockfile pins the commit, and 1–8 hold with both bundlers |
 
 Not yet tested: a Vercel build with a non-root Root Directory in a workspace
-repo, and installing core from a registry rather than a workspace link.
+repo, and a `github:` dependency on Vercel (which npm version its build image
+runs, and whether it reads the app's `.npmrc`).
 
 ## Plan
 
