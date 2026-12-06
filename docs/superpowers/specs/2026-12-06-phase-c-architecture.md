@@ -8,11 +8,11 @@ mechanisms this design depends on.
 
 Three repositories, as decided:
 
-| Repository | Contains | Published as |
+| Repository | Contains | Versioned as |
 |---|---|---|
-| core | everything an adopter runs unchanged: `lib/`, `components/`, page and route handler modules, proxy, schema and migrations, CLI scripts, base styles, tests | package `@sdmx-surfer/core` |
-| plugins | Country Snapshots now, others later | package per plugin, e.g. `@sdmx-surfer/country-snapshots` |
-| PDH | the PDH app: its profile and agent profile, brand assets, indexes (`models/`), `vercel.json`, env, the thin `app/` files | not published; deployed |
+| core | everything an adopter runs unchanged: `lib/`, `components/`, page and route handler modules, proxy, schema and migrations, CLI scripts, base styles, tests | git tags, `v1.4.0`; package name `@sdmx-surfer/core` |
+| plugins | Country Snapshots now, others later | git tags per plugin; e.g. `@sdmx-surfer/country-snapshots` |
+| PDH | the PDH app: its profile and agent profile, brand assets, indexes (`models/`), `vercel.json`, env, the thin `app/` files | its own tags; deployed, not installed by anyone |
 
 An adopter starts from a template app (a copy of the reference app) and edits
 its profile.
@@ -99,13 +99,34 @@ aliases for both bundlers, `transpilePackages` for core and plugins,
   Snapshots has no tables of its own today. A plugin that needs tables later
   ships its own migrations, run after core's.
 
-### Distribution
+### Distribution: git-tag dependencies (decided 2026-12-06)
 
-Core and plugins ship TypeScript source, compiled by the app
-(`transpilePackages`), so there is no separate build step and source maps
-point at real files. Where they are published (npm under an SPC scope, or
-GitHub Packages) and how versions are pinned across the three repositories
-are open (see below).
+Each repository has its own version, as git tags. An app depends on exact
+tags, installed straight from GitHub with no registry:
+
+```json
+"@sdmx-surfer/core": "github:PacificCommunity/sdmx-surfer-core#v1.4.0",
+"@sdmx-surfer/country-snapshots": "github:PacificCommunity/sdmx-surfer-country-snapshots#v0.3.0"
+```
+
+- A release is a tag (plus a changelog entry); there is no publish step and no
+  registry account. The package names are import labels, never registered.
+- The repositories are public, so Vercel installs them without a token.
+- The lockfile records the commit each tag resolved to, so a build stays on
+  the commit it was tested with even if a tag moves.
+- Upgrading is a one-line change in the app, trialled on `dev` before
+  production.
+- Exact tags only, no version ranges: pinning is intended.
+- Core and plugins ship TypeScript source, compiled by the app
+  (`transpilePackages`), so the dependency has no build step.
+- Working on core and an app together uses `npm link` or a local `file:`
+  override, never a committed one.
+
+Options weighed: a registry package (npm or GitHub Packages; needs an
+account, a publish step, and for GitHub Packages a token on every install), a
+git submodule (pointer drift, edits to core inside the app, Vercel fetches
+public submodules only), a git subtree or a fork (no boundary; upgrades are
+merges). A registry stays possible later: only the version strings change.
 
 ## Spike (2026-12-06)
 
@@ -139,15 +160,17 @@ repo, and installing core from a registry rather than a workspace link.
   commands, `withSurfer()`.
 - **C3. Split repositories.** Move `packages/core` and the plugins into their
   repositories with history (`git subtree split` or `git filter-repo`); the PDH
-  repository keeps the app. Publish; switch the apps from workspace links to
-  versioned dependencies; add the template app and an adopter's guide.
+  repository keeps the app. Tag `v1.0.0` in each; switch the apps from
+  workspace links to `github:…#v1.0.0`; add the template app and an adopter's
+  guide.
 
 Production moves only when `dev` has been trialled; nothing in C1 requires it.
 
 ## Open questions
 
-- Registry (npm public under an SPC scope, or GitHub Packages) and versioning
-  across repositories (lockstep releases, or semver with a compatibility table).
+- How a plugin declares which core versions it works with: `peerDependencies`
+  on core's `package.json` version (to be tested with git dependencies), a
+  compatibility table in its README, or a check at startup.
 - One core package, or core plus UI split.
 - Whether the gateway gets an adopter-facing config (default endpoint, allowed
   providers), now that the app sends its default endpoint on every call.
