@@ -6,6 +6,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { dataflowIdOfUrl } from "@/lib/sdmx-data-url";
+import { profile } from "@/lib/profile";
 
 const INDEX_PATH = join(process.cwd(), "models", "dataflow-index.json");
 
@@ -15,7 +16,7 @@ function loadNameMap(): Map<string, string> {
   if (nameMap) return nameMap;
 
   nameMap = new Map();
-  if (!existsSync(INDEX_PATH)) return nameMap;
+  if (!profile.data.catalogueIndex || !existsSync(INDEX_PATH)) return nameMap;
 
   try {
     const raw = JSON.parse(readFileSync(INDEX_PATH, "utf-8")) as {

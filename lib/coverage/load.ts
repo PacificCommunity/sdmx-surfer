@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildIndicatorIndex } from "@/lib/coverage/query";
 import type { CoverageArtifact } from "@/lib/coverage/types";
+import { profile } from "@/lib/profile";
 
 export const COVERAGE_PATH = join(process.cwd(), "models", "dataflow-coverage.json");
 
@@ -23,7 +24,7 @@ let cached: LoadedCoverage | null | undefined;
 export function loadCoverage(): LoadedCoverage | null {
   if (cached !== undefined) return cached;
   cached = null;
-  if (!existsSync(COVERAGE_PATH)) return cached;
+  if (!profile.data.coverageIndex || !existsSync(COVERAGE_PATH)) return cached;
   try {
     // Written by scripts/build-coverage.ts in exactly this shape.
     const artifact = JSON.parse(readFileSync(COVERAGE_PATH, "utf-8")) as CoverageArtifact;

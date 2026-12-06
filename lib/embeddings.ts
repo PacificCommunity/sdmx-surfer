@@ -120,7 +120,7 @@ export interface DataflowIndex {
  * Load the pre-built index from disk.
  */
 export function loadIndex(): DataflowIndex | null {
-  if (!existsSync(INDEX_PATH)) return null;
+  if (!profile.data.catalogueIndex || !existsSync(INDEX_PATH)) return null;
   try {
     const raw = readFileSync(INDEX_PATH, "utf-8");
     return JSON.parse(raw) as DataflowIndex;
