@@ -11,6 +11,30 @@ import { AppFooter } from "@/components/app-footer";
 import { AppHeader } from "@/components/app-header";
 import { BrandField } from "@/components/brand-field";
 import { Florin } from "@/components/florin";
+import { profile } from "@/lib/profile";
+import type { StarterIcon } from "@/lib/profile/types";
+
+// Backgrounds of the hero's cards, in order: two tinted, the rest glass.
+const STAT_TONES = ["bg-accent-light/20", "bg-secondary-fixed-dim/20", "bg-white/10", "bg-white/10"];
+
+// Tile and icon colours of the quick-start cards, in order.
+const STARTER_TONES = [
+  { bg: "bg-primary/5", iconColor: "text-primary" },
+  { bg: "bg-secondary/5", iconColor: "text-on-secondary-container" },
+  { bg: "bg-tertiary/5", iconColor: "text-tertiary" },
+  { bg: "bg-primary-fixed-dim/10", iconColor: "text-primary-container" },
+];
+
+// Heroicons outline paths.
+const STARTER_ICON_PATHS: Record<StarterIcon, string> = {
+  people: "M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z",
+  money: "M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z",
+  health: "M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z",
+  education: "M4.26 10.147a60.438 60.438 0 00-.491 6.347A48.62 48.62 0 0112 20.904a48.62 48.62 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.636 50.636 0 00-2.658-.813A59.906 59.906 0 0112 3.493a59.903 59.903 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.717 50.717 0 0112 13.489a50.702 50.702 0 017.74-3.342M6.75 15a.75.75 0 100-1.5.75.75 0 000 1.5zm0 0v-3.675A55.378 55.378 0 0112 8.443m-7.007 11.55A5.981 5.981 0 006.75 15.75v-1.5",
+  trend: "M2.25 18L9 11.25l4.306 4.307a11.95 11.95 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941",
+  building: "M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25",
+  exchange: "M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-9L21 7.5m0 0L16.5 12M21 7.5H7.5",
+};
 
 export default function WelcomePage() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
@@ -85,10 +109,12 @@ export default function WelcomePage() {
         >
           <div className="relative z-10 grid gap-8 lg:grid-cols-5">
             <div className="lg:col-span-3">
-              <span className="type-label-md mb-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 backdrop-blur-md">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-accent-light" />
-                Built in the Pacific
-              </span>
+              {profile.home.kicker && (
+                <span className="type-label-md mb-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 backdrop-blur-md">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-accent-light" />
+                  {profile.home.kicker}
+                </span>
+              )}
               <h2 className="font-[family-name:var(--font-display)] text-4xl font-extrabold leading-tight tracking-tight lg:text-5xl">
                 Sur
                 {/* The same florin as the wordmark, not Inter's. In running
@@ -102,9 +128,7 @@ export default function WelcomePage() {
                 </span>
               </h2>
               <p className="mt-4 max-w-lg text-lg leading-relaxed text-white/80">
-                Explore Pacific statistics through conversation.
-                Describe what you want to know, and the AI discovers data,
-                builds visualisations, and digs deeper with you.
+                {profile.home.lead}
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <button
@@ -131,14 +155,9 @@ export default function WelcomePage() {
 
             {/* Stat cards */}
             <div className="hidden gap-4 lg:col-span-2 lg:grid lg:grid-cols-2">
-              {[
-                { value: "121", label: "Dataflows", color: "bg-accent-light/20" },
-                { value: "22", label: "Pacific Nations", color: "bg-secondary-fixed-dim/20" },
-                { value: "Catalogue", label: "Pacific Data", color: "bg-white/10", href: "/explore" },
-                { value: "Gallery", label: "Published Explorations", color: "bg-white/10", href: "/gallery" },
-              ].map((stat) => {
-                const cls = "flex flex-col justify-end rounded-[var(--radius-xl)] border border-white/10 p-6 backdrop-blur-xl " + stat.color;
-                if ("href" in stat && stat.href) {
+              {profile.home.stats.map((stat, i) => {
+                const cls = "flex flex-col justify-end rounded-[var(--radius-xl)] border border-white/10 p-6 backdrop-blur-xl " + STAT_TONES[i % STAT_TONES.length];
+                if (stat.href) {
                   return (
                     <a key={stat.label} href={stat.href} className={cls + " transition-transform hover:scale-105 hover:border-white/30"}>
                       <span className="font-[family-name:var(--font-display)] text-3xl font-extrabold">
@@ -179,40 +198,11 @@ export default function WelcomePage() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              {
-                title: "Population",
-                description: "Demographics, projections, urbanization across Pacific Islands",
-                prompt: "Show me population data for Pacific Island countries",
-                icon: "M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z",
-                bg: "bg-primary/5",
-                iconColor: "text-primary",
-              },
-              {
-                title: "Trade",
-                description: "International merchandise trade, imports, exports, balance",
-                prompt: "Create a trade dashboard comparing imports and exports across Pacific Island countries",
-                icon: "M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z",
-                bg: "bg-secondary/5",
-                iconColor: "text-on-secondary-container",
-              },
-              {
-                title: "Health",
-                description: "Health facilities, SDG 3 indicators, maternal and child health",
-                prompt: "What health data is available for Pacific Islands?",
-                bg: "bg-tertiary/5",
-                iconColor: "text-tertiary",
-                icon: "M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z",
-              },
-              {
-                title: "Education",
-                description: "School enrollment, literacy, education spending",
-                prompt: "Show me education statistics across Pacific Islands",
-                bg: "bg-primary-fixed-dim/10",
-                iconColor: "text-primary-container",
-                icon: "M4.26 10.147a60.438 60.438 0 00-.491 6.347A48.62 48.62 0 0112 20.904a48.62 48.62 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.636 50.636 0 00-2.658-.813A59.906 59.906 0 0112 3.493a59.903 59.903 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.717 50.717 0 0112 13.489a50.702 50.702 0 017.74-3.342M6.75 15a.75.75 0 100-1.5.75.75 0 000 1.5zm0 0v-3.675A55.378 55.378 0 0112 8.443m-7.007 11.55A5.981 5.981 0 006.75 15.75v-1.5",
-              },
-            ].map((topic) => (
+            {profile.home.starters.map((starter, i) => ({
+              ...starter,
+              ...STARTER_TONES[i % STARTER_TONES.length],
+              icon: STARTER_ICON_PATHS[starter.icon],
+            })).map((topic) => (
               <button
                 key={topic.title}
                 type="button"

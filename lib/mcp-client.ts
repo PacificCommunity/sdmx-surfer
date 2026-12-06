@@ -1,4 +1,5 @@
 import { createMCPClient, type MCPClient } from "@ai-sdk/mcp";
+import { withDefaultEndpoint } from "@/lib/mcp-default-endpoint";
 
 const MCP_URL = process.env.MCP_GATEWAY_URL || "http://localhost:8000/mcp";
 const MCP_AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
@@ -144,7 +145,7 @@ async function executeTool(
     throw new Error("MCP tool not found: " + toolName);
   }
   return unwrapToolResult(
-    await tool.execute(args, { toolCallId: "mcp-" + Date.now(), messages: [] }),
+    await tool.execute(withDefaultEndpoint(tool, args), { toolCallId: "mcp-" + Date.now(), messages: [] }),
   );
 }
 

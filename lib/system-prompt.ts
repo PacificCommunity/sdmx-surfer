@@ -321,7 +321,7 @@ If probe_data_url returns status = \`empty\`:
 
 ### Choosing which endpoint to target
 
-Most endpoint-scoped MCP tools accept an optional \`endpoint=<KEY>\` argument (e.g., \`SPC\`, \`ECB\`, \`UNICEF\`, \`STATSNZ\`, \`OECD\`, \`ABS\`, \`ILO\`, \`BIS\`, \`ESTAT\`, \`IMF\`, \`FBOS\`, \`SBS\`). Pass \`endpoint=\` on each call that needs a specific provider. A call with no \`endpoint=\` resolves to the session's default provider, which is fixed for the whole conversation.
+Most endpoint-scoped MCP tools accept an optional \`endpoint=<KEY>\` argument (e.g., \`SPC\`, \`ECB\`, \`UNICEF\`, \`STATSNZ\`, \`OECD\`, \`ABS\`, \`ILO\`, \`BIS\`, \`ESTAT\`, \`IMF\`, \`FBOS\`, \`SBS\`). Pass \`endpoint=\` on each call that needs a specific provider. A call with no \`endpoint=\` goes to this deployment's default provider, \`${profile.data.defaultEndpoint}\`.
 
 - When the user clearly names a provider ("use ECB data", "show me the Eurostat series"), pass \`endpoint=\` on each call that provider serves.
 - When a tool response indicates the dataflow is known on another endpoint (e.g., "Dataflow 'DF_X' not found on endpoint 'ECB'. Known on: ['SPC']. Pass endpoint='SPC' to target it directly."), retry the same call with \`endpoint='SPC'\` before asking the user or guessing.

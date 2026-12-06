@@ -405,11 +405,13 @@ export function LoginView(props: LoginProps) {
             pattern still reads through. Dark rather than white, so the white
             wordmark above it keeps its contrast. */}
         <div className="flex max-w-sm flex-col items-start gap-6 rounded-[var(--radius-xl)] bg-black/35 p-8 backdrop-blur-[2px]">
-          <img
-            src={profile.hub.logo.src}
-            alt={profile.hub.logo.alt}
-            className="h-10 w-auto"
-          />
+          {profile.hub && (
+            <img
+              src={profile.hub.logo.src}
+              alt={profile.hub.logo.alt}
+              className="h-10 w-auto"
+            />
+          )}
           <img
             src="/brand/wordmark/data-surfer-white.svg"
             alt="Data Surfer"

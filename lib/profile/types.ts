@@ -38,6 +38,30 @@ export interface BadgeColors {
   ring: string;
 }
 
+/** Outline icons the home page's quick-start cards can use. */
+export type StarterIcon = "people" | "money" | "health" | "education" | "trend" | "building" | "exchange";
+
+/** Brand colours as values, for charts and export. */
+export interface BrandThemeColors {
+  colors: {
+    primary: string;
+    secondary: string;
+    secondaryContainer: string;
+    onSecondaryContainer: string;
+    tertiary: string;
+    tertiaryContainer: string;
+    primaryContainer: string;
+    surface: string;
+    surfaceLow: string;
+    surfaceHigh: string;
+    onSurface: string;
+    onSurfaceVariant: string;
+    textMuted: string;
+  };
+  /** Default chart series colours, in order. */
+  chartPalette: readonly string[];
+}
+
 export interface SurferProfile {
   org: {
     /** e.g. "Pacific Community". */
@@ -52,11 +76,28 @@ export interface SurferProfile {
     accessContact: string;
   };
 
-  /** The umbrella brand the product sits under, shown in the header and footer. */
+  /**
+   * The umbrella brand the product sits under, shown before the product's
+   * wordmark in the header, footer and sign-in page. Null when there is none.
+   */
   hub: {
     name: string;
     /** Logo for dark backgrounds (header, footer, sign-in). */
     logo: { src: string; alt: string };
+  } | null;
+
+  brand: {
+    /**
+     * CSS custom properties set on <html>, over the defaults in
+     * app/globals.css: `--color-*` tokens, `--page-pattern`.
+     */
+    cssVars: Readonly<Record<string, string>>;
+    /** Backgrounds (CSS `background`) of the branded fields. */
+    surfaces: { header: string; hero: string; footer: string };
+    /** Artwork masked onto branded fields, or null for plain fields. */
+    pattern: string | null;
+    /** Colour values for what cannot read CSS (chart theme, export); keep in step with the tokens. */
+    theme: BrandThemeColors;
   };
 
   data: {
@@ -73,6 +114,12 @@ export interface SurferProfile {
      * by scripts/build-coverage.ts), so the agent gets get_indicator_coverage.
      */
     coverageIndex: boolean;
+    /**
+     * The deployment ships models/dataflow-index.json (built from its
+     * provider by scripts/build-index.ts). Without it, Explore lists and
+     * searches the default endpoint through the gateway.
+     */
+    catalogueIndex: boolean;
     /** The geography dimension of the default provider, e.g. "GEO_PICT". */
     geoDimension: string;
   };
@@ -99,6 +146,26 @@ export interface SurferProfile {
     frameworks: { scheme: string; list: ReadonlyArray<{ id: string; label: string; short: string }> };
     /** Pictogram path per "SCHEME:ID". Categories without one get no icon. */
     icons: Readonly<Record<string, string>>;
+  };
+
+  /** The home page's organisation-specific content. */
+  home: {
+    /** Small label above the headline, or null for none. */
+    kicker: string | null;
+    /** The paragraph under the headline. */
+    lead: string;
+    /** Cards beside the hero; those with an href link there. */
+    stats: ReadonlyArray<{ value: string; label: string; href?: string }>;
+    /** Quick-start cards, each opening the builder with its prompt. */
+    starters: ReadonlyArray<{ title: string; description: string; prompt: string; icon: StarterIcon }>;
+  };
+
+  /** The About page's organisation-specific content; "What we record" is core. */
+  about: {
+    /** One or two sentences under the product name. */
+    intro: string;
+    /** The people who built the deployment, or null for none. */
+    credits: { people: ReadonlyArray<{ name: string; role: string }>; note: string } | null;
   };
 
   footer: {

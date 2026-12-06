@@ -106,18 +106,46 @@ neutral profile.
 - **Plugins:** Country Snapshots passes its own wordmark and name to the
   shared header and footer; the chrome no longer knows it exists.
 
-Still PDH-owned and left in place, to be handled in phase B (a neutral
-profile needs its own versions) or moved with the repository split:
+Left for later at the end of phase A: the home and About content, the brand
+tokens and surfaces, the SPC coverage module and index scripts, partner
+domain seeds, `LICENSE`, `AUTHORS`. Phase B took the first two.
 
-- pages whose content is PDH's: `app/page.tsx` (home), `app/about/page.tsx`,
-  `app/pdh-preview`;
-- brand tokens and surfaces: `app/globals.css` `@theme`, `lib/brand-theme.ts`,
-  the gradients in `components/brand-field.tsx`, `public/brand/`;
-- the SPC coverage module (`lib/coverage/`, offered only when
-  `profile.data.coverageIndex`), the index and coverage build scripts, and the
-  daily refresh workflow;
-- partner domain seeds (`scripts/seed-allowed-domains.mts`), `LICENSE`,
-  `AUTHORS`.
+### Phase B status (2026-12-06)
+
+`profiles/reference/` is an unbranded profile on BIS (about thirty
+dataflows, steady, CORS-open). `NEXT_PUBLIC_SURFER_PROFILE=reference` selects
+it at build time; `tests/core-neutrality.test.ts` builds the prompt and the
+browser profile with it and finds no Pacific value.
+
+What phase B added to the seams:
+
+- **Brand:** `profile.brand` holds CSS token overrides (set on `<html>`),
+  the header, hero and footer surfaces, the pattern (or none), and the colour
+  values charts and export use. `app/globals.css` keeps PDH's tokens as the
+  defaults; `--page-pattern` turns the page pattern off.
+- **Hub:** `profile.hub` may be null; header, footer and sign-in then show
+  the product wordmark alone.
+- **Pages:** the home page (kicker, lead, cards, quick starts) and About
+  (intro, credits or none) read `profile.home` and `profile.about`. "What we
+  record" stays core.
+- **Default provider:** every gateway call that can name a provider and
+  does not gets `profile.data.defaultEndpoint` (`lib/mcp-default-endpoint.ts`),
+  for the agent's tools and the app's own calls, so one gateway serves
+  deployments with different defaults. The prompt names the default.
+- **Indexes:** `profile.data.catalogueIndex` and `coverageIndex` gate the
+  committed SPC files; without them Explore lists and searches the default
+  provider through the gateway, and has no country filter or taxonomy.
+
+To deploy it: a second Vercel project on the same repository with
+`NEXT_PUBLIC_SURFER_PROFILE=reference` and `INCLUDE_COUNTRY_SNAPSHOTS=0`, its
+own `AUTH_SECRET` and database, and the usual model and gateway variables.
+
+Still PDH-owned: the product wordmark artwork (its florin is PDH orange), the
+default tokens in `app/globals.css`, `app/pdh-preview`, the SPC coverage
+module and the index and coverage scripts with their daily workflow, partner
+domain seeds (`scripts/seed-allowed-domains.mts`), `LICENSE`, `AUTHORS`.
+Generic SDMx key syntax still sits in each profile's conventions and could
+move to the core prompt.
 
 ## Open questions
 

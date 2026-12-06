@@ -1,46 +1,27 @@
 import type { SDMXTheme } from "sdmx-dashboard-components";
+import { profile } from "@/lib/profile";
 
 /**
- * Mirror of the CSS tokens in globals.css, for contexts that cannot read them:
- * the dashboard component theme and PDF/image export. Keep the two in step.
+ * The brand as values, for contexts that cannot read the CSS tokens: the
+ * dashboard component theme and PDF/image export. The values come from the
+ * organisation profile (profile.brand.theme), which keeps them in step with
+ * its tokens.
  *
  * Inter for display as well as body, because that is what the PDH website uses
- * (guidelines p26, p27). Trade Gothic is the logotype and print face and is a
- * licensed Linotype family, so it is not served here; the wordmark ships as
- * outlined SVG instead.
+ * (guidelines p26, p27) and it reads well for any organisation. Trade Gothic is
+ * PDH's logotype and print face and is a licensed Linotype family, so it is not
+ * served here; the wordmark ships as outlined SVG instead.
  */
 export const BRAND_THEME = {
   fonts: {
     body: "Inter",
     display: "Inter",
   },
-  colors: {
-    primary: "#223b83",
-    secondary: "#00a6c8",
-    secondaryContainer: "#bcecfc",
-    onSecondaryContainer: "#005e78",
-    tertiary: "#e37b0a",
-    tertiaryContainer: "#fbdab2",
-    primaryContainer: "#355a92",
-    surface: "#f9fafb",
-    surfaceLow: "#f2f3f5",
-    surfaceHigh: "#e8eaed",
-    onSurface: "#1a1d2e",
-    onSurfaceVariant: "#4c4c4c",
-    textMuted: "#6f6f6f",
-  },
+  colors: profile.brand.theme.colors,
 } as const;
 
-/** Mirror of the `--color-chart-*` tokens in globals.css, in order. */
-export const BRAND_CHART_PALETTE = [
-  "#031f79",
-  "#11a2dc",
-  "#e37019",
-  "#52c9d6",
-  "#ffc72e",
-  "#03689a",
-  "#668aad",
-] as const;
+/** Mirror of the `--color-chart-*` tokens, in order. */
+export const BRAND_CHART_PALETTE = profile.brand.theme.chartPalette;
 
 /**
  * Default theme for every library chart. A visual's own `colorPalette` still

@@ -1,58 +1,20 @@
-import { describe, expect, it, vi } from "vitest";
-import type { SurferAgentProfile, SurferProfile } from "@/lib/profile/types";
+import { describe, it, expect, vi, afterAll } from "vitest";
 
-// The core with a neutral organisation, as another adopter would run it: no
-// Pacific geography, no map presets. Whatever PDH wording is left in core
-// code shows up here.
-vi.mock("@/lib/profile", () => {
-  const neutral: SurferProfile = {
-    org: {
-      name: "Example Statistics Office",
-      shortName: "ESO",
-      builtAt: "Built at the Example Statistics Office",
-      emailSignature: { name: "The ESO team", affiliation: "Example Statistics Office" },
-      accessContact: "your ESO administrator",
-    },
-    hub: { name: "ESO Data", logo: { src: "/logo.svg", alt: "ESO Data" } },
-    data: {
-      defaultEndpoint: "ECB",
-      portal: { name: "ESO Data", url: "https://data.example.org" },
-      mapLayerHosts: [],
-      mapPresets: [],
-      coverageIndex: false,
-      geoDimension: "REF_AREA",
-    },
-    copy: {
-      metaDescription: "Explore ESO statistics through conversation",
-      tagline: "Ask for the statistics you need.",
-      chatSuggestions: ["What population data is there?"],
-      publicTitleExample: "Population change since 2000",
-    },
-    catalogue: {
-      areas: [],
-      topics: { scheme: "TOPICS", colors: {} },
-      frameworks: { scheme: "FRAMEWORKS", list: [] },
-      icons: {},
-    },
-    footer: { informationLinks: [], sections: [], copyright: (year) => "© " + year + " ESO" },
-    embed: { frameAncestors: [] },
-  };
-  return { profile: neutral };
+// Build the core with the reference profile (profiles/reference), chosen the
+// way a deployment chooses it. Hoisted so surfer.config.ts reads it on import.
+vi.hoisted(() => {
+  process.env.NEXT_PUBLIC_SURFER_PROFILE = "reference";
 });
-vi.mock("@/lib/profile/agent", () => {
-  const agent: SurferAgentProfile = {
-    identity: "You are the ESO data assistant.",
-    allAreas: "every reporting country",
-    principles: [],
-    conventions: [],
-    closingRules: [],
-    examples: [],
-  };
-  return { agentProfile: agent };
+afterAll(() => {
+  delete process.env.NEXT_PUBLIC_SURFER_PROFILE;
 });
 
+import { profile } from "@/lib/profile";
 import { getSystemPrompt } from "@/lib/system-prompt";
 import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@/lib/dashboard-authoring";
+import { withDefaultEndpoint } from "@/lib/mcp-default-endpoint";
+
+const PDH_SPECIFICS = /Pacific|GEO_PICT|pacificdata|EEZ|EPSG:3832|pacific-eez|Samoa|PICT/;
 
 const mapDashboard = (map: Record<string, unknown>) =>
   dashboardToolConfigSchema.parse({
@@ -63,7 +25,7 @@ const mapDashboard = (map: Record<string, unknown>) =>
           {
             kind: "map",
             id: "m",
-            dataUrl: "https://data-api.ecb.europa.eu/service/data/EXR/A..EUR.SP00.A",
+            dataUrl: "https://stats.bis.org/api/v1/data/WS_CBPOL/M.US+GB",
             geoDimension: "REF_AREA",
             ...map,
           },
@@ -72,13 +34,20 @@ const mapDashboard = (map: Record<string, unknown>) =>
     ],
   });
 
-describe("the core with a neutral profile", () => {
+describe("the core with the reference profile", () => {
   it("builds a prompt without Pacific or PDH specifics", () => {
     const prompt = getSystemPrompt();
-    expect(prompt.startsWith("You are the ESO data assistant.")).toBe(true);
-    expect(prompt).not.toMatch(/Pacific|GEO_PICT|pacificdata|EEZ|EPSG:3832|pacific-eez|Samoa/);
-    expect(prompt).toContain("every reporting country");
+    expect(prompt.startsWith("You are the SDMx Surfer assistant")).toBe(true);
+    expect(prompt).not.toMatch(PDH_SPECIFICS);
+    expect(prompt).toContain("every reporting country and aggregate");
     expect(prompt).toContain('"geoDimension": "REF_AREA"');
+    expect(prompt).toContain("this deployment's default provider, `BIS`");
+  });
+
+  it("carries no Pacific value in what the browser receives", () => {
+    // The source repository's address is the one Pacific name it may carry.
+    const values = JSON.stringify(profile).replaceAll("github.com/PacificCommunity/sdmx-surfer", "");
+    expect(values).not.toMatch(PDH_SPECIFICS);
   });
 
   it("asks maps for their own layer when the profile has no presets", () => {
@@ -93,5 +62,29 @@ describe("the core with a neutral profile", () => {
       }),
     );
     expect(compiled.rows[0].columns[0].data).toContain("| https://example.org/countries.json, EPSG:3857, {iso_a2}");
+  });
+});
+
+describe("gateway calls without endpoint=", () => {
+  const tool = (properties: Record<string, unknown>) => ({ inputSchema: { jsonSchema: { properties } } });
+  const scoped = tool({ dataflow_id: {}, endpoint: {} });
+
+  it("go to the profile's default provider, not the gateway's", () => {
+    expect(withDefaultEndpoint(scoped, { dataflow_id: "WS_CBPOL" })).toEqual({
+      dataflow_id: "WS_CBPOL",
+      endpoint: "BIS",
+    });
+  });
+
+  it("keep a provider the caller named, or the one a data URL names", () => {
+    expect(withDefaultEndpoint(scoped, { endpoint: "ECB" })).toEqual({ endpoint: "ECB" });
+    const byUrl = { data_url: "https://data-api.ecb.europa.eu/service/data/EXR/A..EUR.SP00.A" };
+    expect(withDefaultEndpoint(scoped, byUrl)).toEqual(byUrl);
+  });
+
+  it("leave tools that take no endpoint alone", () => {
+    expect(withDefaultEndpoint(tool({ dataflow_ids: {} }), { dataflow_ids: ["A", "B"] })).toEqual({
+      dataflow_ids: ["A", "B"],
+    });
   });
 });

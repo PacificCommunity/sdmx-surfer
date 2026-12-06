@@ -102,12 +102,17 @@
 
 /* ── Base styles ── */
 
-/* The page carries the Pacific pattern in its side gutters only: a solid
-   band of surface colour covers the central column where content sits, and
-   fades out towards the edges, so on wide screens the pattern frames the page
-   and on narrow ones it is not there at all. Around content, never under it.
-   The asset bakes in a faint tint (12%), and fixed attachment keeps it still
-   while content scrolls. */
+/* The page carries the organisation's pattern (PDH: the Pacific pattern) in
+   its side gutters only: a solid band of surface colour covers the central
+   column where content sits, and fades out towards the edges, so on wide
+   screens the pattern frames the page and on narrow ones it is not there at
+   all. Around content, never under it. The asset bakes in a faint tint
+   (12%), and fixed attachment keeps it still while content scrolls. A
+   profile without a pattern sets --page-pattern to none. */
+:root {
+  --page-pattern: url("/brand/patterns/pattern-surface.svg");
+}
+
 body {
   background-color: var(--color-surface);
   background-image:
@@ -118,7 +123,7 @@ body {
       var(--color-surface) calc(50% + 600px),
       transparent calc(50% + 720px)
     ),
-    url("/brand/patterns/pattern-surface.svg");
+    var(--page-pattern);
   background-size: 100% 100%, auto 34rem;
   background-repeat: no-repeat, repeat;
   background-attachment: fixed, fixed;

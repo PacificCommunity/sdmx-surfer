@@ -27,13 +27,13 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const country = url.searchParams.get("country");
     const query = url.searchParams.get("q");
+    const index = loadIndex();
 
     // Semantic search — embed query, compare against index
-    if (query) {
+    if (query && index) {
       try {
         const results = await semanticSearch(query, 20);
         // Enrich with categories from index
-        const index = loadIndex();
         const catMap = new Map(
           (index?.entries || []).map((e) => [e.id, e.categories || []]),
         );
@@ -53,24 +53,21 @@ export async function GET(req: Request) {
       } catch (err) {
         console.error("[api/explore] Semantic search failed, falling back to keyword:", err instanceof Error ? err.message : err, err instanceof Error ? err.stack : "");
         // Fallback: keyword filter against the index entries
-        const index = loadIndex();
-        if (index) {
-          const words = query.toLowerCase().split(/\s+/);
-          const filtered = index.entries.filter((e) => {
-            const text = (e.id + " " + e.name + " " + e.description).toLowerCase();
-            return words.some((w) => text.includes(w));
-          });
-          return Response.json({
-            dataflows: filtered.map((e) => ({
-              id: e.id, name: e.name, description: e.description,
-              endpoint: e.endpoint,
-              categories: e.categories || [],
-              coverage: coverageLine(e.id),
-            })),
-            total: filtered.length,
-            searchType: "keyword",
-          });
-        }
+        const words = query.toLowerCase().split(/\s+/);
+        const filtered = index.entries.filter((e) => {
+          const text = (e.id + " " + e.name + " " + e.description).toLowerCase();
+          return words.some((w) => text.includes(w));
+        });
+        return Response.json({
+          dataflows: filtered.map((e) => ({
+            id: e.id, name: e.name, description: e.description,
+            endpoint: e.endpoint,
+            categories: e.categories || [],
+            coverage: coverageLine(e.id),
+          })),
+          total: filtered.length,
+          searchType: "keyword",
+        });
       }
     }
 
@@ -84,7 +81,6 @@ export async function GET(req: Request) {
     }
 
     // Default: serve the full dataflow list from the pre-built index (instant, no MCP)
-    const index = loadIndex();
     if (index && index.entries.length > 0) {
       return Response.json({
         dataflows: index.entries.map((e) => ({
@@ -99,7 +95,7 @@ export async function GET(req: Request) {
       }, { headers: REFERENCE_CACHE });
     }
 
-    // Index unavailable — fall back to MCP
+    // No index: list (or keyword-search) the default endpoint through the gateway.
     const allDataflows: unknown[] = [];
     let offset = 0;
     const limit = 50;
@@ -108,6 +104,7 @@ export async function GET(req: Request) {
       const result = (await callSharedMcpTool("list_dataflows", {
         limit,
         offset,
+        ...(query ? { keywords: query } : {}),
       })) as {
         dataflows: unknown[];
         pagination: { has_more: boolean };
@@ -120,7 +117,8 @@ export async function GET(req: Request) {
     return Response.json({
       dataflows: allDataflows,
       total: allDataflows.length,
-    });
+      ...(query ? { searchType: "keyword" } : {}),
+    }, { headers: REFERENCE_CACHE });
   } catch (error) {
     console.error("[api/explore] Failed:", error);
     return Response.json(

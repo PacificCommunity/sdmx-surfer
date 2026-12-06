@@ -85,7 +85,7 @@ export function AppFooter({
         ))}
 
         <div className="lg:ml-auto lg:text-right">
-          <img src={hub.logo.src} alt={hub.logo.alt} className="mb-3 h-10 w-auto lg:ml-auto" />
+          {hub && <img src={hub.logo.src} alt={hub.logo.alt} className="mb-3 h-10 w-auto lg:ml-auto" />}
           <p className="text-white/80">
             {name} · {org.builtAt}
           </p>

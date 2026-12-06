@@ -67,16 +67,20 @@ export function AppHeader({
         }
       >
         <Link href={home} className="flex shrink-0 items-center gap-3">
-          <img
-            src={profile.hub.logo.src}
-            alt={profile.hub.logo.alt}
-            className="h-8 w-auto"
-          />
-          <span
-            aria-hidden
-            className="h-7 w-px"
-            style={{ background: "rgba(255,255,255,.35)" }}
-          />
+          {profile.hub && (
+            <>
+              <img
+                src={profile.hub.logo.src}
+                alt={profile.hub.logo.alt}
+                className="h-8 w-auto"
+              />
+              <span
+                aria-hidden
+                className="h-7 w-px"
+                style={{ background: "rgba(255,255,255,.35)" }}
+              />
+            </>
+          )}
           {/* The box is padded so its centre is the CAP centre, not the
               bounding-box centre, which the florin's descender would otherwise
               pull off. So items-center is correct here and no nudge is needed.

@@ -26,6 +26,7 @@
  */
 
 import { detectEndpoint } from "@/lib/endpoints-registry";
+import { withDefaultEndpoint } from "@/lib/mcp-default-endpoint";
 
 /** The progressive-discovery workflow documented in the system prompt. */
 export const DEFAULT_MODEL_FACING_MCP_TOOLS = [
@@ -66,8 +67,31 @@ export function filterMcpTools<T extends Record<string, unknown>>(
   return Object.fromEntries(
     Object.entries(tools)
       .filter(([name]) => !allow || allow.has(name))
-      .map(([name, tool]) => [name, URL_FETCHING_TOOLS.includes(name) ? guardDataUrl(tool) : tool]),
+      .map(([name, tool]) => [name, defaultingEndpoint(URL_FETCHING_TOOLS.includes(name) ? guardDataUrl(tool) : tool)]),
   ) as Partial<T>;
+}
+
+/** The tool, calling the deployment's default provider when the model names none. */
+function defaultingEndpoint(tool: unknown): unknown {
+  if (
+    typeof tool !== "object" ||
+    tool === null ||
+    !("execute" in tool) ||
+    typeof tool.execute !== "function"
+  ) {
+    return tool;
+  }
+  const execute = tool.execute;
+  return {
+    ...tool,
+    execute: (args: unknown, options: unknown) =>
+      execute(
+        typeof args === "object" && args !== null
+          ? withDefaultEndpoint(tool, args as Record<string, unknown>)
+          : args,
+        options,
+      ),
+  };
 }
 
 // The gateway fetches whatever `data_url` these tools are given, so a steered

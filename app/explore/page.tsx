@@ -318,32 +318,34 @@ export default function ExplorePage() {
             />
           </div>
 
-          {/* Country filter */}
-          <div className="relative">
-            <select
-              value={selectedCountry || ""}
-              onChange={(e) =>
-                setSelectedCountry(e.target.value || null)
-              }
-              className="ghost-border appearance-none rounded-[var(--radius-xl)] bg-surface-card px-4 py-3 pr-10 text-sm text-on-surface shadow-ambient"
-            >
-              <option value="">All countries</option>
-              {profile.catalogue.areas.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name} ({c.code})
-                </option>
-              ))}
-            </select>
-            <svg
-              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-            </svg>
-          </div>
+          {/* Country filter, when the profile lists areas */}
+          {profile.catalogue.areas.length > 0 && (
+            <div className="relative">
+              <select
+                value={selectedCountry || ""}
+                onChange={(e) =>
+                  setSelectedCountry(e.target.value || null)
+                }
+                className="ghost-border appearance-none rounded-[var(--radius-xl)] bg-surface-card px-4 py-3 pr-10 text-sm text-on-surface shadow-ambient"
+              >
+                <option value="">All countries</option>
+                {profile.catalogue.areas.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name} ({c.code})
+                  </option>
+                ))}
+              </select>
+              <svg
+                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+              </svg>
+            </div>
+          )}
         </div>
 
         {/* Topic filter chips */}

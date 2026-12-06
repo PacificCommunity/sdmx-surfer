@@ -9,6 +9,7 @@ import { embed as aiEmbed, embedMany as aiEmbedMany } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { profile } from "@/lib/profile";
 
 const INDEX_PATH = join(process.cwd(), "models", "dataflow-index.json");
 

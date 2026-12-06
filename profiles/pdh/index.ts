@@ -21,6 +21,43 @@ export const pdhProfile: SurferProfile = {
     logo: { src: "/brand/logos/logo_horizontal_white_orange.svg", alt: "Pacific Data Hub" },
   },
 
+  // The tokens themselves are app/globals.css's defaults, which are PDH's, so
+  // nothing is overridden here. The theme mirrors them for charts and export.
+  brand: {
+    cssVars: {},
+    surfaces: {
+      // The live PDH header (pacificdata.org inner pages, Blue Pacific 2050,
+      // .Stat, Microdata): navy into blue, top to bottom. White text holds
+      // 9.8:1 at the top and 5.9:1 at the lowest point text reaches.
+      header: "linear-gradient(180deg, #0d3f91 0%, #1b7bbc 100%)",
+      // The signature gradient, dark blue first: the copy sits on the dark
+      // end (white 10.4:1) and the turquoise (2.9:1) runs out to the right,
+      // behind the stat cards, which have their own surfaces.
+      hero: "linear-gradient(115deg, #223b83 0%, #1b4a94 45%, #00a6c8 140%)",
+      // The live PDH footer.
+      footer: "#222222",
+    },
+    pattern: "/brand/patterns/pattern.svg",
+    theme: {
+      colors: {
+        primary: "#223b83",
+        secondary: "#00a6c8",
+        secondaryContainer: "#bcecfc",
+        onSecondaryContainer: "#005e78",
+        tertiary: "#e37b0a",
+        tertiaryContainer: "#fbdab2",
+        primaryContainer: "#355a92",
+        surface: "#f9fafb",
+        surfaceLow: "#f2f3f5",
+        surfaceHigh: "#e8eaed",
+        onSurface: "#1a1d2e",
+        onSurfaceVariant: "#4c4c4c",
+        textMuted: "#5f5f5f",
+      },
+      chartPalette: ["#031f79", "#11a2dc", "#e37019", "#52c9d6", "#ffc72e", "#03689a", "#668aad"],
+    },
+  },
+
   data: {
     defaultEndpoint: "SPC",
     portal: { name: "Pacific Data Hub", url: "https://stats.pacificdata.org" },
@@ -42,6 +79,7 @@ export const pdhProfile: SurferProfile = {
       },
     ],
     coverageIndex: true,
+    catalogueIndex: true,
     geoDimension: "GEO_PICT",
   },
 
@@ -118,6 +156,62 @@ export const pdhProfile: SurferProfile = {
       "CAS_COM_TOPIC:HEA": "/brand/icons/icon_health.svg",
       "CAS_COM_TOPIC:POP": "/brand/icons/icon_population.svg",
       "CAS_COM_TOPIC:SOC": "/brand/icons/icon_social.svg",
+    },
+  },
+
+  home: {
+    kicker: "Built in the Pacific",
+    lead:
+      "Explore Pacific statistics through conversation. Describe what you want to know, and the AI discovers data, builds visualisations, and digs deeper with you.",
+    stats: [
+      { value: "121", label: "Dataflows" },
+      { value: "22", label: "Pacific Nations" },
+      { value: "Catalogue", label: "Pacific Data", href: "/explore" },
+      { value: "Gallery", label: "Published Explorations", href: "/gallery" },
+    ],
+    starters: [
+      {
+        title: "Population",
+        description: "Demographics, projections, urbanization across Pacific Islands",
+        prompt: "Show me population data for Pacific Island countries",
+        icon: "people",
+      },
+      {
+        title: "Trade",
+        description: "International merchandise trade, imports, exports, balance",
+        prompt: "Create a trade dashboard comparing imports and exports across Pacific Island countries",
+        icon: "money",
+      },
+      {
+        title: "Health",
+        description: "Health facilities, SDG 3 indicators, maternal and child health",
+        prompt: "What health data is available for Pacific Islands?",
+        icon: "health",
+      },
+      {
+        title: "Education",
+        description: "School enrollment, literacy, education spending",
+        prompt: "Show me education statistics across Pacific Islands",
+        icon: "education",
+      },
+    ],
+  },
+
+  about: {
+    intro:
+      "A conversational companion for SDMx statistical platforms. Built at the Pacific Community (SPC), open source, currently in alpha.",
+    credits: {
+      people: [
+        {
+          name: "Giulio Valentino Dalla Riva",
+          role: "Data Surfer application, and the SDMx MCP gateway behind it",
+        },
+        {
+          name: "Stanislas Ozier and Thomas Tilak",
+          role: "sdmx-dashboard-components, the open source library that renders every dashboard you see here",
+        },
+      ],
+      note: "All at the Pacific Community (SPC).",
     },
   },
 

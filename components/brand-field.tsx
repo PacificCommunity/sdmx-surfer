@@ -1,6 +1,7 @@
 /**
- * A Pacific Data Hub branded field: a coloured surface carrying the Pacific
- * pattern.
+ * A branded field: a coloured surface carrying the organisation's pattern
+ * (profile.brand; PDH's is the Pacific pattern). With no pattern in the
+ * profile the field is plain colour.
  *
  * The pattern is a structural element of the identity rather than a texture
  * (guidelines p16: it "illustrates the dissemination of information and
@@ -28,25 +29,15 @@
  * technology.
  */
 
+import { profile } from "@/lib/profile";
+
 export type BrandFieldVariant = "header" | "hero" | "footer" | "panel";
 
 /** Where the pattern is allowed to appear. */
 export type PatternArea = "full" | "frame" | "right" | "sides" | "band";
 
 const SURFACES: Record<BrandFieldVariant, string> = {
-  // The live PDH header (pacificdata.org inner pages, Blue Pacific 2050, .Stat,
-  // Microdata): navy into blue, top to bottom. White text holds 9.8:1 at the
-  // top and 5.9:1 at the lowest point text reaches.
-  header: "linear-gradient(180deg, #0d3f91 0%, #1b7bbc 100%)",
-  // The signature gradient. Dark blue FIRST, which is the opposite of the
-  // guidelines' section dividers and deliberate: their dividers carry a short
-  // centred title, ours carries a headline and a paragraph in the top-left.
-  // White on the turquoise end is 2.9:1, below AA for body text; on the dark
-  // end it is 10.4:1. So the copy sits on the dark end and the turquoise runs
-  // out to the right, behind the stat cards, which have their own surfaces.
-  hero: "linear-gradient(115deg, #223b83 0%, #1b4a94 45%, #00a6c8 140%)",
-  // The live PDH footer.
-  footer: "#222222",
+  ...profile.brand.surfaces,
   // A light surface, for empty states. The rule says the pattern belongs
   // where there is nothing to read, and an empty state is the clearest case
   // of that: the user is waiting rather than reading, and it is the one
@@ -132,23 +123,7 @@ export function BrandField({
         ? "var(--color-brand-pattern)"
         : "#ffffff");
   const areaMask = AREA_MASK[area];
-  const patternMask = "url(/brand/patterns/pattern.svg)";
-
-  const pattern = (
-    <div
-      className="absolute inset-0"
-      style={{
-        background: colour,
-        opacity: PATTERN_OPACITY[variant],
-        maskImage: patternMask,
-        WebkitMaskImage: patternMask,
-        maskRepeat: "repeat",
-        WebkitMaskRepeat: "repeat",
-        maskSize: PATTERN_SCALE[variant],
-        WebkitMaskSize: PATTERN_SCALE[variant],
-      }}
-    />
-  );
+  const patternMask = profile.brand.pattern ? "url(" + profile.brand.pattern + ")" : null;
 
   // Only the pattern is clipped (to the field's own corners), so content such
   // as a header menu can open past the field's edge.
@@ -157,20 +132,34 @@ export function BrandField({
       className={"relative " + className}
       style={{ background: SURFACES[variant] }}
     >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
-        style={
-          areaMask
-            ? {
-                maskImage: areaMask,
-                WebkitMaskImage: areaMask,
-              }
-            : undefined
-        }
-      >
-        {pattern}
-      </div>
+      {patternMask && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+          style={
+            areaMask
+              ? {
+                  maskImage: areaMask,
+                  WebkitMaskImage: areaMask,
+                }
+              : undefined
+          }
+        >
+          <div
+            className="absolute inset-0"
+            style={{
+              background: colour,
+              opacity: PATTERN_OPACITY[variant],
+              maskImage: patternMask,
+              WebkitMaskImage: patternMask,
+              maskRepeat: "repeat",
+              WebkitMaskRepeat: "repeat",
+              maskSize: PATTERN_SCALE[variant],
+              WebkitMaskSize: PATTERN_SCALE[variant],
+            }}
+          />
+        </div>
+      )}
       <div className="relative">{children}</div>
     </div>
   );

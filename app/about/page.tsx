@@ -1,10 +1,11 @@
 import { AppHeader } from "@/components/app-header";
 import { AppFooter } from "@/components/app-footer";
 import { BrandField } from "@/components/brand-field";
+import { profile } from "@/lib/profile";
 
 export const metadata = {
   title: "About · Data Surfer",
-  description: "About Data Surfer, the people who built it, and what it records.",
+  description: "About Data Surfer and what it records.",
 };
 
 export default async function AboutPage({
@@ -14,6 +15,7 @@ export default async function AboutPage({
 }) {
   // Where Settings lands someone who has just deleted their account.
   const { deleted } = await searchParams;
+  const { credits } = profile.about;
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader sticky active="/about" />
@@ -37,40 +39,28 @@ export default async function AboutPage({
             Data Surfer
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-on-surface-variant">
-            A conversational companion for SDMx statistical platforms.
-            Built at the Pacific Community (SPC), open source, currently in alpha.
+            {profile.about.intro}
           </p>
         </BrandField>
 
-        <section className="mt-8 rounded-[var(--radius-xl)] bg-surface-card p-8 shadow-ambient">
-          <h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold tracking-tight text-primary">
-            Built by
-          </h2>
+        {credits && (
+          <section className="mt-8 rounded-[var(--radius-xl)] bg-surface-card p-8 shadow-ambient">
+            <h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold tracking-tight text-primary">
+              Built by
+            </h2>
 
-          <dl className="mt-6 space-y-5 text-sm text-on-surface">
-            <div>
-              <dt className="font-semibold text-primary">
-                Giulio Valentino Dalla Riva
-              </dt>
-              <dd className="mt-1 text-on-surface-variant">
-                Data Surfer application, and the SDMx MCP gateway behind it
-              </dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-primary">
-                Stanislas Ozier and Thomas Tilak
-              </dt>
-              <dd className="mt-1 text-on-surface-variant">
-                sdmx-dashboard-components, the open source library that renders
-                every dashboard you see here
-              </dd>
-            </div>
-          </dl>
+            <dl className="mt-6 space-y-5 text-sm text-on-surface">
+              {credits.people.map((person) => (
+                <div key={person.name}>
+                  <dt className="font-semibold text-primary">{person.name}</dt>
+                  <dd className="mt-1 text-on-surface-variant">{person.role}</dd>
+                </div>
+              ))}
+            </dl>
 
-          <p className="mt-8 text-sm text-on-surface-variant">
-            All at the Pacific Community (SPC).
-          </p>
-        </section>
+            <p className="mt-8 text-sm text-on-surface-variant">{credits.note}</p>
+          </section>
+        )}
 
         <section
           id="what-we-record"

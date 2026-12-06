@@ -9,8 +9,9 @@ export const INVITATION_SUBJECT = "You're invited to Data Surfer";
 
 const { org } = profile;
 const ABOUT =
-  "an early-alpha tool built at the " + org.name + " (" + org.shortName + ") " +
-  "for exploring SDMx data through conversation";
+  "an early-alpha tool built at the " + org.name +
+  (org.shortName === org.name ? "" : " (" + org.shortName + ")") +
+  " for exploring SDMx data through conversation";
 const SIGN_OFF_HTML =
   "Happy surfing,<br>" + org.emailSignature.name + "<br>" + org.emailSignature.affiliation;
 const SIGN_OFF_TEXT =
