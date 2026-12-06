@@ -99,6 +99,15 @@ export default async function AboutPage({
               AI budget.
             </li>
             <li>
+              Records of how the assistant worked, without your words or your
+              account: which public datasets and queries it used, whether they
+              returned data, whether each chart drew, and what happened next
+              (published, exported, rated, changed or undone). For their first
+              30 days they can be matched to the dashboard they came from;
+              after that, to nothing. They are kept so the assistant can learn
+              what works.
+            </li>
+            <li>
               Sign-in and security events, such as a failed sign-in and the IP
               address it came from. They are kept for 3 months.
             </li>

@@ -5,6 +5,7 @@
 
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { dataflowIdOfUrl } from "@/lib/sdmx-data-url";
 
 const INDEX_PATH = join(process.cwd(), "models", "dataflow-index.json");
 
@@ -68,7 +69,7 @@ export function resolveDataflowNamesFromConfig(config: {
       if (!col.data) continue;
       const urls = Array.isArray(col.data) ? col.data : [col.data];
       for (const url of urls) {
-        const dfId = extractDataflowId(url);
+        const dfId = dataflowIdOfUrl(url);
         if (dfId && !existing[dfId]) {
           ids.add(dfId);
         }
@@ -77,25 +78,4 @@ export function resolveDataflowNamesFromConfig(config: {
   }
 
   return { ...resolveDataflowNames(Array.from(ids)), ...existing };
-}
-
-/**
- * Extract a dataflow ID from an SDMx REST data URL.
- * Handles: /rest/data/AGENCY,DF_ID,VERSION/KEY and /rest/data/DF_ID/KEY
- */
-function extractDataflowId(url: string): string | null {
-  try {
-    const pathParts = new URL(url).pathname.split("/");
-    const dataIdx = pathParts.indexOf("data");
-    if (dataIdx === -1 || dataIdx + 1 >= pathParts.length) return null;
-
-    const flowPart = pathParts[dataIdx + 1];
-    if (flowPart.includes(",")) {
-      const segments = flowPart.split(",");
-      return segments.length >= 2 ? segments[1] : flowPart;
-    }
-    return flowPart;
-  } catch {
-    return null;
-  }
 }

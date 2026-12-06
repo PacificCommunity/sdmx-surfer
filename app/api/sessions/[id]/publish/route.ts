@@ -6,6 +6,8 @@ import { db, dashboardSessions } from "@/lib/db";
 import { checkCsrf } from "@/lib/csrf";
 import { checkDashboardQuota } from "@/lib/usage-caps";
 import { dashboardReferenceProblems } from "@/lib/dashboard-safety";
+import { publishRow, recordAgentEvents } from "@/lib/agent-events";
+import type { SDMXDashboardConfig } from "@/lib/types";
 
 export const maxDuration = 25;
 
@@ -98,7 +100,8 @@ export async function POST(
       );
     }
 
-    const problems = dashboardReferenceProblems(history[Math.min(pointer, history.length - 1)]);
+    const current = history[Math.min(pointer, history.length - 1)];
+    const problems = dashboardReferenceProblems(current);
     if (problems.length > 0) {
       return NextResponse.json(
         { error: "Cannot publish: " + problems.join("; ") },
@@ -122,6 +125,8 @@ export async function POST(
           isNull(dashboardSessions.deleted_at),
         ),
       );
+
+    await recordAgentEvents(id, [publishRow("publish", current as SDMXDashboardConfig)]);
 
     return NextResponse.json({
       ok: true,
@@ -170,6 +175,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
+    await recordAgentEvents(id, [publishRow("unpublish")]);
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

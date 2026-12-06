@@ -27,6 +27,13 @@ import { queryCoverage } from "@/lib/coverage/query";
 import { sanitizeToolInputs } from "@/lib/sanitize-messages";
 import { filterMcpTools } from "@/lib/mcp-tool-policy";
 import { currentDashboardContext } from "@/lib/dashboard-messages";
+import {
+  createTurnEvents,
+  dashboardAppliedRow,
+  dashboardRejectedRow,
+  toolEventRow,
+} from "@/lib/agent-events";
+import type { SDMXDashboardConfig } from "@/lib/types";
 
 // Upper bounds on user-controlled strings before they touch the model.
 // The chat turn cap is generous — well above typical long sessions — while
@@ -114,6 +121,16 @@ export async function POST(req: Request) {
   const sessionId = req.headers.get("x-session-id") || "anonymous";
   const logger = createRequestLogger(userId, sessionId);
   const timer = createTurnTimer();
+  // De-identified tool and outcome records for agent memory (lib/agent-events.ts).
+  const events = createTurnEvents(sessionId);
+  const toolMs = new Map<string, number>();
+  let modelId: string | null = null;
+  let nudged = false;
+  const turnRow = (outcome: string, steps: number) => ({
+    kind: "turn",
+    outcome,
+    detail: { steps, model: modelId, nudged },
+  });
 
   try {
     const { messages, previewError, modelOverride, dataflowContext, currentConfig } =
@@ -199,8 +216,11 @@ export async function POST(req: Request) {
     let dashboardEmitted = false;
     let currentStep = 0;
     let turnCostUsd: number | null = null;
+    // What the preview showed before each update, to classify the change.
+    let previousDashboard = (currentConfig ?? null) as SDMXDashboardConfig | null;
 
     const modelConfig = await getModelForUser(userId, modelOverride);
+    modelId = modelConfig.modelId;
     logger.setModelInfo(modelConfig.modelId, modelConfig.providerId, modelConfig.keySource);
 
     const result = streamText({
@@ -226,6 +246,7 @@ export async function POST(req: Request) {
             const compiledConfig = compileDashboardToolConfig(config);
             const problems = dashboardReferenceProblems(compiledConfig);
             if (problems.length > 0) {
+              events.add(dashboardRejectedRow());
               return {
                 success: false,
                 error:
@@ -236,6 +257,8 @@ export async function POST(req: Request) {
             const { config: dashboard, droppedOptions } = sanitizeDashboard(compiledConfig);
             dashboard.dataflows = resolveDataflowNamesFromConfig(dashboard);
             dashboardEmitted = true;
+            events.add(dashboardAppliedRow(dashboard, previousDashboard));
+            previousDashboard = dashboard;
             const result = {
               success: true,
               dashboard,
@@ -291,6 +314,7 @@ export async function POST(req: Request) {
           // volatile. Cache note: the new leading block changes the prefix,
           // so nudge steps pay full prefill — acceptable for an emergency
           // path that fires at most a handful of times per conversation.
+          nudged = true;
           return { system: NUDGE_MESSAGE };
         }
 
@@ -300,8 +324,10 @@ export async function POST(req: Request) {
       },
       experimental_onStepStart: ({ stepNumber }) => timer.stepStarted(stepNumber),
       onChunk: ({ chunk }) => timer.chunk(chunk.type),
-      experimental_onToolCallFinish: ({ stepNumber, toolCall, durationMs, success }) =>
-        timer.toolFinished(stepNumber, toolCall.toolName, durationMs, success),
+      experimental_onToolCallFinish: ({ stepNumber, toolCall, durationMs, success }) => {
+        toolMs.set(toolCall.toolCallId, durationMs);
+        timer.toolFinished(stepNumber, toolCall.toolName, durationMs, success);
+      },
       // Cost is summed as each step finishes, so a turn that ends in onError
       // or onAbort (stream timeout) still records what the gateway already
       // billed. onFinish's own usage/providerMetadata cover the final step only.
@@ -333,8 +359,10 @@ export async function POST(req: Request) {
               if (call.toolName === "update_dashboard") continue;
               const result = step.toolResults.find((r) => r.toolCallId === call.toolCallId);
               logger.recordToolCall(call.toolName, call.input, result?.output, stepIndex);
+              events.add(toolEventRow(call.toolName, call.input, result?.output, toolMs.get(call.toolCallId)));
             }
           });
+          events.add(turnRow(steps.length >= STEP_LIMIT ? "step_limit" : "finished", steps.length));
           // Cache observability: read ≫ write on warm turns means the
           // system-message cache breakpoint is working (see systemMessages).
           const cacheDetails = (
@@ -365,14 +393,17 @@ export async function POST(req: Request) {
           console.error("[api/chat] usage analytics failed", err);
           logger.recordError("usage analytics: " + (err instanceof Error ? err.message : String(err)));
         }
-        await logger.flush(
-          totalUsage
-            ? {
-                input: totalUsage.inputTokens ?? 0,
-                output: totalUsage.outputTokens ?? 0,
-              }
-            : undefined,
-        );
+        await Promise.all([
+          logger.flush(
+            totalUsage
+              ? {
+                  input: totalUsage.inputTokens ?? 0,
+                  output: totalUsage.outputTokens ?? 0,
+                }
+              : undefined,
+          ),
+          events.flush(),
+        ]);
       },
       // Mid-stream gateway / provider / transport failures land here. onFinish
       // does NOT fire on error, so this is the only place to persist the
@@ -381,13 +412,15 @@ export async function POST(req: Request) {
         console.error("[api/chat] streamText error", error);
         logger.recordError(error instanceof Error ? error.message : String(error));
         logger.setStepTimings(timer.summary());
-        await logger.flush().catch(() => {});
+        events.add(turnRow("error", currentStep + 1));
+        await Promise.all([logger.flush().catch(() => {}), events.flush()]);
       },
       // Client disconnected mid-stream (tab closed, navigation). onFinish
       // does not fire in that case; persist the turn here too.
       onAbort: async () => {
         logger.setStepTimings(timer.summary());
-        await logger.flush().catch(() => {});
+        events.add(turnRow("aborted", currentStep + 1));
+        await Promise.all([logger.flush().catch(() => {}), events.flush()]);
       },
     });
 
@@ -399,7 +432,8 @@ export async function POST(req: Request) {
     // errors from the AI SDK / gateway / MCP.
     console.error("[api/chat] Request failed", error);
     logger.recordError(error instanceof Error ? error.message : String(error));
-    await logger.flush();
+    events.add(turnRow("error", 0));
+    await Promise.all([logger.flush(), events.flush()]);
 
     return Response.json(
       { error: "The chat request failed. Please try again." },

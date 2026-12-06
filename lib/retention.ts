@@ -11,6 +11,8 @@
  *     stays, anonymous, as the owner of its usage records
  *   - dashboard_sessions soft-deleted (deleted_at) more than 30 days ago
  *   - one-time sign-in artefacts once they can no longer be used
+ *   - agent_events: the session and turn references after 30 days; the rows
+ *     (de-identified tool use and outcomes) stay, then anonymous
  *
  * neon-http has no transactions, so every statement is idempotent and selects
  * its rows by their own state (age, expiry, deletion, content left): a run
@@ -22,6 +24,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { and, inArray, isNotNull, lt, or } from "drizzle-orm";
 import {
   db,
+  agentEvents,
   authEvents,
   authMagicLinkRefs,
   authUsers,
@@ -37,6 +40,7 @@ export const AUTH_EVENTS_RETENTION_DAYS = 90;
 export const DELETED_SESSIONS_RETENTION_DAYS = 30;
 export const USAGE_LOGS_RETENTION_MONTHS = 3;
 export const DELETED_ACCOUNT_EMAIL_RETENTION_MONTHS = 3;
+export const AGENT_EVENT_REFS_RETENTION_DAYS = 30;
 
 function monthsBefore(now: Date, months: number): Date {
   const date = new Date(now);
@@ -55,6 +59,7 @@ export interface RetentionCutoffs {
   emailProofs: Date;
   // Magic-link refs and verification tokens are worthless once expired.
   expiredTokens: Date;
+  agentEventRefs: Date;
 }
 
 export function retentionCutoffs(now: Date): RetentionCutoffs {
@@ -65,6 +70,7 @@ export function retentionCutoffs(now: Date): RetentionCutoffs {
     deletedSessions: new Date(now.getTime() - DELETED_SESSIONS_RETENTION_DAYS * DAY_MS),
     emailProofs: new Date(now.getTime() - DAY_MS),
     expiredTokens: new Date(now),
+    agentEventRefs: new Date(now.getTime() - AGENT_EVENT_REFS_RETENTION_DAYS * DAY_MS),
   };
 }
 
@@ -77,6 +83,7 @@ export interface RetentionCounts {
   usageLogsDetached: number;
   dashboardSessions: number;
   authEvents: number;
+  agentEventRefsCleared: number;
 }
 
 export async function runRetention(now: Date = new Date()): Promise<RetentionCounts> {
@@ -143,6 +150,19 @@ export async function runRetention(now: Date = new Date()): Promise<RetentionCou
 
   const events = await db.delete(authEvents).where(lt(authEvents.created_at, cutoff.authEvents));
 
+  // The references only group a session's events while they are fresh; once
+  // cleared, nothing ties a row to a session or a person. Only rows with a
+  // reference left match, so a re-run touches nothing.
+  const agentRefs = await db
+    .update(agentEvents)
+    .set({ session_ref: null, turn_ref: null })
+    .where(
+      and(
+        lt(agentEvents.created_at, cutoff.agentEventRefs),
+        or(isNotNull(agentEvents.session_ref), isNotNull(agentEvents.turn_ref)),
+      ),
+    );
+
   return {
     emailProofs: proofs.rowCount ?? 0,
     magicLinkRefs: refs.rowCount ?? 0,
@@ -152,6 +172,7 @@ export async function runRetention(now: Date = new Date()): Promise<RetentionCou
     usageLogsDetached: detached.rowCount ?? 0,
     dashboardSessions: sessions.rowCount ?? 0,
     authEvents: events.rowCount ?? 0,
+    agentEventRefsCleared: agentRefs.rowCount ?? 0,
   };
 }
 

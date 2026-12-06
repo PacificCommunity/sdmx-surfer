@@ -1,4 +1,5 @@
 import type { ModelMessage } from "ai";
+import { dataflowIdOfUrl } from "@/lib/sdmx-data-url";
 
 export interface DataflowInfo {
   name: string;
@@ -60,14 +61,6 @@ export function toolResultPayload(output: unknown): JsonObject | null {
   return value;
 }
 
-/** Dataflow id from an SDMX REST data URL (`/data/AGENCY,FLOW,VERSION/KEY` or `/data/FLOW/KEY`). */
-function dataflowOfUrl(url: string): string {
-  const match = /\/data\/([^/?]+)/.exec(url);
-  if (!match) return "";
-  const parts = match[1].split(",");
-  return parts.length >= 2 ? parts[1] : parts[0];
-}
-
 /**
  * Scan conversation messages for MCP tool results and extract
  * a compact knowledge summary of what's already been discovered.
@@ -103,7 +96,7 @@ function addDataUrl(knowledge: Tier2Knowledge, url: unknown, dataflow: unknown):
   const urls = knowledge.dataUrls;
   const existing = urls.findIndex((entry) => entry.url === url);
   if (existing !== -1) urls.splice(existing, 1);
-  urls.push({ dataflow: typeof dataflow === "string" && dataflow ? dataflow : dataflowOfUrl(url), url });
+  urls.push({ dataflow: typeof dataflow === "string" && dataflow ? dataflow : (dataflowIdOfUrl(url) ?? ""), url });
   if (urls.length > MAX_DATA_URLS) urls.shift();
 }
 

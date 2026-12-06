@@ -15,6 +15,7 @@ const mock = vi.hoisted(() => ({
 const REDACT = "update usage_logs set user_message,ai_response,tool_calls,errors";
 const DETACH = "update usage_logs set session_id";
 const UNLINK = "update auth_users set deleted_email";
+const CLEAR_REFS = "update agent_events set session_ref,turn_ref";
 
 vi.mock("@/lib/db", async () => {
   // vi.mock is hoisted above the static imports, so the schema loads here.
@@ -69,6 +70,7 @@ describe("retentionCutoffs", () => {
     expect(c.deletedSessions.toISOString()).toBe("2026-10-18T03:30:00.000Z");
     expect(c.emailProofs.toISOString()).toBe("2026-11-16T03:30:00.000Z");
     expect(c.expiredTokens.toISOString()).toBe(NOW.toISOString());
+    expect(c.agentEventRefs.toISOString()).toBe("2026-10-18T03:30:00.000Z");
   });
 
   it("does not mutate the date it is given", () => {
@@ -90,6 +92,7 @@ describe("runRetention", () => {
       DETACH,
       "delete dashboard_sessions",
       "delete auth_events",
+      CLEAR_REFS,
     ]);
   });
 
@@ -186,6 +189,7 @@ describe("runRetention", () => {
       [DETACH]: 5,
       "delete dashboard_sessions": 6,
       "delete auth_events": 7,
+      [CLEAR_REFS]: 9,
     };
     await expect(runRetention(NOW)).resolves.toEqual({
       emailProofs: 1,
@@ -196,6 +200,22 @@ describe("runRetention", () => {
       usageLogsDetached: 5,
       dashboardSessions: 6,
       authEvents: 7,
+      agentEventRefsCleared: 9,
+    });
+  });
+
+  it("clears agent event references after 30 days and keeps the rows", async () => {
+    await runRetention(NOW);
+    const clear = mock.statements.find((s) => s.label === CLEAR_REFS)!;
+
+    // Only the references go: the de-identified rows stay for agent memory.
+    expect(clear.set).toEqual({ session_ref: null, turn_ref: null });
+    expect(mock.statements.some((s) => s.label === "delete agent_events")).toBe(false);
+    expect(render(clear.where)).toEqual({
+      sql:
+        '("agent_events"."created_at" < $1 and ("agent_events"."session_ref" is not null ' +
+        'or "agent_events"."turn_ref" is not null))',
+      params: [retentionCutoffs(NOW).agentEventRefs.toISOString()],
     });
   });
 
@@ -251,7 +271,7 @@ describe("GET /api/cron/retention", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.deleted.authEvents).toBe(3);
-    expect(mock.statements).toHaveLength(8);
+    expect(mock.statements).toHaveLength(9);
   });
 
   it("answers a generic 500 when a statement fails", async () => {

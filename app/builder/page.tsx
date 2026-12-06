@@ -19,6 +19,7 @@ import {
   deleteSession,
   publishSession,
   unpublishSession,
+  recordSessionEvents,
   type PublishInput,
   type SessionData,
   type SessionSummary,
@@ -27,6 +28,7 @@ import { getDashboardTitle } from "@/lib/dashboard-text";
 import { extractDashboardConfig } from "@/lib/dashboard-messages";
 import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "@/lib/chat-ui";
 import { PLATFORM_MODELS } from "@/lib/platform-models";
+import type { ClientAgentEvent } from "@/lib/agent-event-schema";
 
 function syncDashboardConfigIntoMessages(
   messages: UIMessage[],
@@ -496,21 +498,29 @@ export default function BuilderPage() {
     [],
   );
 
+  // Outcomes for the de-identified event log (lib/agent-events.ts). Stable,
+  // so the memoised preview does not re-render for it.
+  const recordOutcome = useCallback((event: ClientAgentEvent) => {
+    if (sessionIdRef.current) recordSessionEvents(sessionIdRef.current, [event]);
+  }, []);
+
   const handleUndo = useCallback(() => {
     const config = configHistoryRef.current.undo();
     if (config) {
       configJsonRef.current = JSON.stringify(config);
       setMessagesRef.current((cur) => syncDashboardConfigIntoMessages(cur, config));
+      recordOutcome({ kind: "undo" });
     }
-  }, []);
+  }, [recordOutcome]);
 
   const handleRedo = useCallback(() => {
     const config = configHistoryRef.current.redo();
     if (config) {
       configJsonRef.current = JSON.stringify(config);
       setMessagesRef.current((cur) => syncDashboardConfigIntoMessages(cur, config));
+      recordOutcome({ kind: "redo" });
     }
-  }, []);
+  }, [recordOutcome]);
 
   // Keyboard: Escape closes the sessions menu; Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z
   // (or Ctrl+Y) undo and redo dashboard changes, except while typing.
@@ -976,6 +986,7 @@ export default function BuilderPage() {
             onEditPublishDetails={openPublishDialog}
             onUnpublish={handleUnpublish}
             publicUrl={isPublished && sessionId ? "/p/" + sessionId : undefined}
+            onOutcome={recordOutcome}
           />
         </main>
       </div>

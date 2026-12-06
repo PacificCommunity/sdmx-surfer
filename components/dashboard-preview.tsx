@@ -4,6 +4,7 @@ import {
   memo,
   useState,
   useEffect,
+  useMemo,
   useRef,
   useCallback,
 } from "react";
@@ -19,6 +20,8 @@ import {
 } from "@/lib/dashboard-text";
 import type { SDMXDashboardConfig } from "@/lib/types";
 import type { VisualRenderStatus } from "sdmx-dashboard-components";
+import { visualsById, type ClientAgentEvent } from "@/lib/agent-event-schema";
+import { classifyDashboardChange } from "@/lib/dashboard-change";
 import {
   describeRenderError,
   findStackedTreemaps,
@@ -42,6 +45,8 @@ interface DashboardPreviewProps {
   onEditPublishDetails?: () => void;
   onUnpublish?: () => void;
   publicUrl?: string;
+  /** Outcomes for the de-identified event log: render, export, edit, feedback. */
+  onOutcome?: (event: ClientAgentEvent) => void;
 }
 
 const LOAD_COMPLETE_SELECTOR = [
@@ -75,6 +80,7 @@ export const DashboardPreview = memo(function DashboardPreview({
   onEditPublishDetails,
   onUnpublish,
   publicUrl,
+  onOutcome,
 }: DashboardPreviewProps) {
   const [tab, setTab] = useState<"preview" | "json">("preview");
   // The JSON view stays mounted once opened, so edits that have not been
@@ -89,13 +95,27 @@ export const DashboardPreview = memo(function DashboardPreview({
   const [animateDashboardEnter, setAnimateDashboardEnter] = useState(false);
   const [exportMenu, setExportMenu] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [feedback, setFeedback] = useState<{ for: SDMXDashboardConfig; value: "up" | "down" } | null>(null);
   const errorsRef = useRef<Set<string>>(new Set());
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const skeletonTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dashboardRootRef = useRef<HTMLDivElement>(null);
-  const { exporting, actions: exportActions } = useDashboardExport(
+  // One render report per dashboard, however often the library settles.
+  const reportedRenderRef = useRef<SDMXDashboardConfig | null>(null);
+  const { exporting, actions: untrackedExportActions } = useDashboardExport(
     config ?? { id: "empty", rows: [] },
     dashboardRootRef,
+  );
+  const exportActions = useMemo(
+    () =>
+      untrackedExportActions.map((action) => ({
+        ...action,
+        run: () => {
+          onOutcome?.({ kind: "export", format: action.key });
+          return action.run();
+        },
+      })),
+    [untrackedExportActions, onOutcome],
   );
 
   const reportError = useCallback(
@@ -158,9 +178,24 @@ export const DashboardPreview = memo(function DashboardPreview({
         for (const stacked of findStackedTreemaps(statuses, config)) {
           reportError(describeRenderError(stacked));
         }
+        if (onOutcome && reportedRenderRef.current !== config) {
+          reportedRenderRef.current = config;
+          const sources = visualsById(config);
+          const visuals = statuses.flatMap((s) => {
+            const source = sources.get(s.visualId);
+            if (!source || s.status === "loading") return [];
+            const code = (s.error as { code?: string } | undefined)?.code;
+            return [{
+              ...source,
+              status: s.status,
+              ...(code && /^[A-Z][A-Z0-9_]{0,39}$/.test(code) ? { code } : {}),
+            }];
+          });
+          if (visuals.length > 0) onOutcome({ kind: "render", visuals: visuals.slice(0, 40) });
+        }
       }
     },
-    [reportError, config],
+    [reportError, config, onOutcome],
   );
 
   useEffect(() => {
@@ -382,6 +417,7 @@ export const DashboardPreview = memo(function DashboardPreview({
                         const url = window.location.origin + publicUrl;
                         void navigator.clipboard.writeText(url).then(() => {
                           setLinkCopied(true);
+                          onOutcome?.({ kind: "copy_link" });
                           window.setTimeout(() => setLinkCopied(false), 2000);
                         });
                       }}
@@ -454,7 +490,10 @@ export const DashboardPreview = memo(function DashboardPreview({
         >
           <JsonEditor
             config={config}
-            onApply={(edited) => onConfigEdit?.(edited)}
+            onApply={(edited, via) => {
+              onOutcome?.({ kind: "edit", via, change: classifyDashboardChange(config, edited) });
+              onConfigEdit?.(edited);
+            }}
             onDirtyChange={setJsonDirty}
           />
         </div>
@@ -516,6 +555,16 @@ export const DashboardPreview = memo(function DashboardPreview({
             </div>
           )}
 
+          {onOutcome && (
+            <DashboardFeedback
+              answer={feedback?.for === config ? feedback.value : null}
+              onAnswer={(value) => {
+                setFeedback({ for: config, value });
+                onOutcome({ kind: "feedback", value });
+              }}
+            />
+          )}
+
           {/* Data sources table */}
           <DataSourcesPanel config={config} variant="builder" />
         </div>
@@ -523,6 +572,46 @@ export const DashboardPreview = memo(function DashboardPreview({
     </div>
   );
 });
+
+// ── Feedback ──
+
+/**
+ * The one explicit quality signal; most come from what people do next
+ * (publish, export, ask for different data). Asked once per dashboard.
+ */
+function DashboardFeedback({
+  answer,
+  onAnswer,
+}: {
+  answer: "up" | "down" | null;
+  onAnswer: (value: "up" | "down") => void;
+}) {
+  const button =
+    "ghost-border flex items-center gap-1.5 rounded-[var(--radius-md)] bg-surface-card px-3 py-1 text-xs font-semibold text-primary transition-colors hover:bg-surface-low";
+  return (
+    <div className="mt-6 flex flex-wrap items-center gap-3 text-sm text-on-surface-variant">
+      {answer ? (
+        <p role="status">Thanks. Answers like this help Data Surfer learn what works.</p>
+      ) : (
+        <>
+          <p>Is this dashboard useful?</p>
+          <button type="button" onClick={() => onAnswer("up")} className={button}>
+            <svg aria-hidden className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6.633 10.25c.806 0 1.533-.446 2.031-1.08a9.041 9.041 0 012.861-2.4c.723-.384 1.35-.956 1.653-1.715a4.498 4.498 0 00.322-1.672V2.75a.75.75 0 01.75-.75 2.25 2.25 0 012.25 2.25c0 1.152-.26 2.243-.723 3.218-.266.558.107 1.282.725 1.282m0 0h3.126c1.026 0 1.945.694 2.054 1.715.045.422.068.85.068 1.285a11.95 11.95 0 01-2.649 7.521c-.388.482-.987.729-1.605.729H13.48c-.483 0-.964-.078-1.423-.23l-3.114-1.04a4.501 4.501 0 00-1.423-.23H5.904m10.598-9.75H14.25M5.904 18.5c.083.205.173.405.27.602.197.4-.078.898-.523.898h-.908c-.889 0-1.713-.518-1.972-1.368a12 12 0 01-.521-3.507c0-1.553.295-3.036.831-4.398C3.387 9.953 4.167 9.5 5 9.5h1.053c.472 0 .745.556.5.96a8.958 8.958 0 00-1.302 4.665c0 1.194.232 2.333.654 3.375z" />
+            </svg>
+            Yes
+          </button>
+          <button type="button" onClick={() => onAnswer("down")} className={button}>
+            <svg aria-hidden className="h-3.5 w-3.5 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6.633 10.25c.806 0 1.533-.446 2.031-1.08a9.041 9.041 0 012.861-2.4c.723-.384 1.35-.956 1.653-1.715a4.498 4.498 0 00.322-1.672V2.75a.75.75 0 01.75-.75 2.25 2.25 0 012.25 2.25c0 1.152-.26 2.243-.723 3.218-.266.558.107 1.282.725 1.282m0 0h3.126c1.026 0 1.945.694 2.054 1.715.045.422.068.85.068 1.285a11.95 11.95 0 01-2.649 7.521c-.388.482-.987.729-1.605.729H13.48c-.483 0-.964-.078-1.423-.23l-3.114-1.04a4.501 4.501 0 00-1.423-.23H5.904m10.598-9.75H14.25M5.904 18.5c.083.205.173.405.27.602.197.4-.078.898-.523.898h-.908c-.889 0-1.713-.518-1.972-1.368a12 12 0 01-.521-3.507c0-1.553.295-3.036.831-4.398C3.387 9.953 4.167 9.5 5 9.5h1.053c.472 0 .745.556.5.96a8.958 8.958 0 00-1.302 4.665c0 1.194.232 2.333.654 3.375z" />
+            </svg>
+            No
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
 
 // ── Dashboard / JSON switch ──
 

@@ -207,6 +207,36 @@ export const usageLogs = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// agent_events  (de-identified tool use and outcomes, for agent memory;
+// docs/superpowers/specs/2026-12-06-agent-memory-design.md)
+// ---------------------------------------------------------------------------
+// No user id and no conversation text, by construction (lib/agent-events.ts).
+// session_ref is an HMAC of the session id and turn_ref a random per-turn id;
+// retention clears both after 30 days, leaving the rows anonymous. Rows are
+// kept indefinitely after that.
+export const agentEvents = pgTable(
+  "agent_events",
+  {
+    id: serial("id").primaryKey(),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+    session_ref: text("session_ref"),
+    turn_ref: text("turn_ref"),
+    kind: text("kind").notNull(),
+    tool: text("tool"),
+    endpoint: text("endpoint"),
+    dataflow: text("dataflow"),
+    outcome: text("outcome"),
+    detail: jsonb("detail").notNull().default({}),
+    ms: integer("ms"),
+  },
+  (table) => [
+    index("agent_events_kind_created_idx").on(table.kind, table.created_at),
+    index("agent_events_dataflow_idx").on(table.endpoint, table.dataflow),
+    index("agent_events_session_ref_idx").on(table.session_ref),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // user_api_keys  (BYOK encrypted keys)
 // ---------------------------------------------------------------------------
 export const userApiKeys = pgTable(

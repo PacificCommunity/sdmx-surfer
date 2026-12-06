@@ -1,6 +1,7 @@
 import type { UIMessage } from "ai";
 import { translateStoredSession } from "./extra-options";
 import type { SDMXDashboardConfig } from "./types";
+import type { ClientAgentEvent } from "./agent-event-schema";
 
 export interface SessionData {
   sessionId: string;
@@ -211,6 +212,22 @@ export async function unpublishSession(sessionId: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Report what happened to a dashboard (rendered, edited, exported, rated)
+ * for the de-identified outcome log. Fire and forget: `keepalive` lets a
+ * report sent while leaving the page still arrive, and a failure costs the
+ * user nothing.
+ */
+export function recordSessionEvents(sessionId: string, events: ClientAgentEvent[]): void {
+  if (events.length === 0) return;
+  void fetch("/api/sessions/" + sessionId + "/events", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ events }),
+    keepalive: true,
+  }).catch(() => {});
 }
 
 // ---------------------------------------------------------------------------

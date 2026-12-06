@@ -27,7 +27,9 @@ flowchart LR
   - redacts `usage_logs` text after 3 months, keeping cost and token columns for the budget cap;
   - deletes `auth_events` after 90 days;
   - hard-deletes sessions 30 days after soft-delete;
-  - clears `auth_users.deleted_email` 3 months after account deletion.
+  - clears `auth_users.deleted_email` 3 months after account deletion;
+  - clears `agent_events.session_ref`/`turn_ref` after 30 days (the rows stay).
+- **Outcome log (`agent_events`):** de-identified records of tool calls and dashboard outcomes for agent memory (`docs/superpowers/specs/2026-12-06-agent-memory-design.md`). Written by `lib/agent-events.ts` from the chat route, the publish route and `POST /api/sessions/[id]/events` (builder reports validated by `lib/agent-event-schema.ts`). **Invariant: no user id and no user-written text in a row**; tool arguments pass an allowlist, keywords are cleaned, and `session_ref` is an HMAC of the session id.
 
   The "What we record" section on `/about` describes this to users; keep it in sync.
 - **Account deletion:** `DELETE /api/account` (strict CSRF, typed-email confirmation) runs `lib/account-deletion.ts`. It unpublishes and soft-deletes sessions and removes keys, OAuth links and tokens. The email becomes a tombstone (`deleted+<id>@invalid`), and the real address moves to `deleted_email` for misuse review. `lib/session-revalidation.ts` treats `deleted_at` as gone. There are no transactions, so the step order is what makes partial failures retry-safe; keep it.

@@ -58,7 +58,8 @@ export function JsonEditor({
   onDirtyChange,
 }: {
   config: SDMXDashboardConfig;
-  onApply: (config: SDMXDashboardConfig) => void;
+  /** `via` says which editor the change was made in, for the outcome log. */
+  onApply: (config: SDMXDashboardConfig, via: JsonView) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const configText = useMemo(() => JSON.stringify(config, null, 2), [config]);
@@ -131,7 +132,7 @@ export function JsonEditor({
         ? "Applied, with changes: " + prepared.changes.join(" ")
         : "Applied. The dashboard now uses your version.",
     );
-    onApply(prepared.config);
+    onApply(prepared.config, view);
   };
 
   const handleReset = () => {
