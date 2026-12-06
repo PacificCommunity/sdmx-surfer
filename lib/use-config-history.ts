@@ -1,5 +1,15 @@
 import { useCallback, useRef, useState } from "react";
+import { sanitizeDashboard } from "./dashboard-safety";
 import type { SDMXDashboardConfig } from "./types";
+
+// Every dashboard the builder shows passes through this history: a new
+// reply, a reopened session, a fork, a hand edit. Cleaning here, with the
+// sanitising the server applies on save and on public reads, means the
+// preview never draws markup or non-presentation chart options from any of
+// them, including a session saved before that sanitising existed or chat
+// messages, which are stored as the browser sent them.
+const clean = (config: SDMXDashboardConfig): SDMXDashboardConfig =>
+  sanitizeDashboard(config).config;
 
 const MAX_HISTORY = 50;
 
@@ -26,7 +36,8 @@ export function useConfigHistory(): ConfigHistory {
   const tick = useCallback(() => setTick((n) => n + 1), []);
 
   const push = useCallback(
-    (config: SDMXDashboardConfig) => {
+    (incoming: SDMXDashboardConfig) => {
+      const config = clean(incoming);
       const json = JSON.stringify(config);
       if (json === lastJsonRef.current) return;
       lastJsonRef.current = json;
@@ -73,7 +84,7 @@ export function useConfigHistory(): ConfigHistory {
 
   const restore = useCallback(
     (history: SDMXDashboardConfig[], pointer: number) => {
-      historyRef.current = history;
+      historyRef.current = history.map(clean);
       pointerRef.current = Math.min(pointer, history.length - 1);
       if (pointerRef.current >= 0) {
         lastJsonRef.current = JSON.stringify(

@@ -13,6 +13,7 @@ import {
   buildSnapshotConfig,
   toNativeDashboardConfig,
 } from "@/lib/country-snapshots/config-builder";
+import { sanitizeDashboard } from "@/lib/dashboard-safety";
 
 const SNAPSHOT_ROOT = "/countrysnapshots";
 
@@ -136,7 +137,8 @@ export async function POST(req: Request) {
     .values({
       user_id: session.user.userId,
       title,
-      config_history: [nativeConfig] as unknown as never,
+      // Held to the same rules as every other stored dashboard.
+      config_history: [sanitizeDashboard(nativeConfig).config] as unknown as never,
       config_pointer: 0,
       messages: [forkNote] as unknown as never,
     })
