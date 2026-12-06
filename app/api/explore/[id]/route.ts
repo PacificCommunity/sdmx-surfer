@@ -95,7 +95,7 @@ export async function GET(
           },
           structure: entry.structure,
         },
-        endpoint: entry.endpoint ?? "SPC",
+        endpoint: entry.endpoint,
         categories: entry.categories || [],
         availability: entry.availability || null,
         diagram,

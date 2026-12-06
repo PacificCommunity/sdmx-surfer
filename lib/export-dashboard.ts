@@ -467,6 +467,7 @@ export async function exportToHtml(
   }
 
   const configJson = JSON.stringify(config, null, 2);
+  const credit = providerCredit(config);
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -526,7 +527,7 @@ export async function exportToHtml(
 
   <div class="footer">
     Exported from Data Surfer on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
-    &middot; Data from <a href="https://stats.pacificdata.org">Pacific Data Hub</a>
+    &middot; Data from ${escapeHtml(credit)}
     <br>
     <span class="config-toggle" onclick="var b=document.getElementById('config-json');b.style.display=b.style.display==='block'?'none':'block'">
       Show/hide JSON config
@@ -561,6 +562,7 @@ export function exportToHtmlLive(config: SDMXDashboardConfig) {
   const subtitle = getDashboardSubtitle(config);
 
   const configJson = JSON.stringify(config, null, 2);
+  const credit = providerCredit(config);
 
   const esmReact = "https://esm.sh/react@19";
   const esmReactDom = "https://esm.sh/react-dom@19";
@@ -638,7 +640,7 @@ export function exportToHtmlLive(config: SDMXDashboardConfig) {
 
   <div class="footer">
     Exported from Data Surfer on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
-    &middot; Data from <a href="https://stats.pacificdata.org">Pacific Data Hub</a>
+    &middot; Data from ${escapeHtml(credit)}
     &middot; <em>Interactive — fetches live data. Must be served over HTTP.</em>
   </div>
 
@@ -756,6 +758,12 @@ function slugify(text: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+/** The providers a dashboard draws from, as the PDF's data sources page names them. */
+function providerCredit(config: SDMXDashboardConfig): string {
+  const names = Array.from(new Set(extractDataSources(config).map((s) => s.endpointName)));
+  return names.length > 0 ? names.join(", ") : "the providers listed in the dashboard";
 }
 
 function escapeHtml(text: string): string {

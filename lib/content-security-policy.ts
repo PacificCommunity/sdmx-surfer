@@ -8,25 +8,23 @@
 // Imported by next.config.ts, which does not resolve the "@/" alias, so this
 // file and its imports use relative paths.
 
-import { ENDPOINTS, MAP_LAYER_HOSTS } from "./endpoints-registry";
+import { ENDPOINTS } from "./endpoints-registry";
+import { profile } from "./profile";
 
-// Published dashboards (/p/[id]) are embedded in SPC sites. Every other page
-// may only be framed by this site, which rules out clickjacking of the
-// builder, sign-in and admin pages.
+// Published dashboards (/p/[id]) may be framed by the sites the organisation
+// profile names. Every other page may only be framed by this site, which
+// rules out clickjacking of the builder, sign-in and admin pages.
 export const SAME_ORIGIN_FRAME_ANCESTORS: readonly string[] = ["'self'"];
 export const EMBED_FRAME_ANCESTORS: readonly string[] = [
   "'self'",
-  "https://*.pacificdata.org",
-  "https://pacificdata.org",
-  "https://*.spc.int",
-  "https://spc.int",
+  ...profile.embed.frameAncestors,
 ];
 
 export function contentSecurityPolicy(
   isDevelopment: boolean,
   frameAncestors: readonly string[],
 ): string {
-  const dataOrigins = [...ENDPOINTS.flatMap((e) => e.apiHosts), ...MAP_LAYER_HOSTS]
+  const dataOrigins = [...ENDPOINTS.flatMap((e) => e.apiHosts), ...profile.data.mapLayerHosts]
     .map((host) => "https://" + host)
     .join(" ");
   return [

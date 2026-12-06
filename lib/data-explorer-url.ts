@@ -15,7 +15,7 @@ import {
 
 function parseApiUrl(
   url: string,
-  fallbackAgency: string = "SPC",
+  fallbackAgency: string,
 ): ParsedApiUrl | null {
   try {
     const u = new URL(url);
@@ -29,9 +29,8 @@ function parseApiUrl(
 
     // Bare-flow URLs (the gateway's current default for most providers) carry
     // no agency; only the comma form (AGENCY,FLOW,VERSION) does. For the bare
-    // case the caller supplies fallbackAgency from the detected endpoint so
-    // downstream DE link builders (ABS, ILO, STATSNZ, BIS, …) don't default
-    // to "SPC" and produce broken links.
+    // case the caller supplies the detected endpoint's agency, so explorer
+    // links for ABS, ILO, STATSNZ, BIS and the rest carry their own agency.
     let agency = fallbackAgency;
     let dataflowId = flowPart;
     let version = "1.0";
@@ -73,7 +72,7 @@ function extractSdmxUrl(raw: string): string {
 export function apiUrlToExplorerUrl(apiUrl: string): string | null {
   const clean = extractSdmxUrl(apiUrl);
   const endpoint = detectEndpoint(clean);
-  const parsed = parseApiUrl(clean, endpoint.agency);
+  const parsed = parseApiUrl(clean, endpoint.agency ?? "");
   if (!parsed) return null;
   return endpoint.buildExplorerUrl ? endpoint.buildExplorerUrl(parsed) : null;
 }
@@ -129,7 +128,7 @@ export function extractDataSources(config: {
         seen.add(url);
 
         const endpoint = detectEndpoint(url);
-        const parsed = parseApiUrl(url, endpoint.agency);
+        const parsed = parseApiUrl(url, endpoint.agency ?? "");
         const dfId = parsed?.dataflowId ?? "";
 
         sources.push({

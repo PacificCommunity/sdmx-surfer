@@ -1,26 +1,12 @@
 import Link from "next/link";
 import { BrandField } from "@/components/brand-field";
-
-/** Sibling PDH tools, as listed in the pacificdata.org footer. */
-const PDH_TOOLS = [
-  { href: "https://pacificdata.org", label: "Pacific Data Hub" },
-  { href: "https://stats.pacificdata.org", label: ".Stat Data Explorer" },
-  { href: "https://map.pacificdata.org", label: "Pacific Map" },
-  { href: "https://microdata.pacificdata.org", label: "Microdata Library" },
-  { href: "https://blue-pacific-2050.pacificdata.org", label: "Blue Pacific 2050" },
-];
-
-const PDH_INFORMATION = [
-  { href: "https://pacificdata.org/privacy-and-security", label: "Privacy and security" },
-  { href: "https://pacificdata.org/terms-use", label: "Terms of use" },
-  { href: "https://pacificdata.org/contact-us", label: "Contact us" },
-];
+import { profile } from "@/lib/profile";
 
 /**
- * The Pacific Data Hub footer, as on pacificdata.org: a #222222 field with the
- * pattern in a right-hand band, Information and Tools columns, and the
- * logo. The guideline PDF also shows a 22-country column and a social rail;
- * the live site has neither, so neither is here.
+ * The site footer, laid out as the Pacific Data Hub's on pacificdata.org: a
+ * #222222 field with the pattern in a right-hand band, an Information column,
+ * the profile's further columns (for PDH, its sibling tools), and the logo.
+ * Links, names and the copyright line come from the organisation profile.
  *
  * `compact` keeps a single line for pages that only want a footnote.
  */
@@ -35,6 +21,7 @@ export function AppFooter({
   product?: "data-surfer" | "country-snapshots";
 }) {
   const name = product === "country-snapshots" ? "Country Snapshots" : "Data Surfer";
+  const { footer, hub, org } = profile;
   if (compact) {
     return (
       <footer
@@ -43,7 +30,7 @@ export function AppFooter({
           (className ?? "mt-16 pb-8")
         }
       >
-        {name} · Built at the Pacific Community ·{" "}
+        {name} · {org.builtAt} ·{" "}
         <Link href="/about" className="hover:underline">
           About
         </Link>
@@ -55,7 +42,7 @@ export function AppFooter({
 
   return (
     <BrandField variant="footer" className={className ?? "mt-16"}>
-      <footer className="mx-auto grid max-w-7xl gap-10 px-6 py-12 text-sm sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto]">
+      <footer className="mx-auto flex max-w-7xl flex-wrap gap-x-16 gap-y-10 px-6 py-12 text-sm">
         <nav aria-labelledby="footer-information">
           <h2 id="footer-information" className="mb-3 text-base font-semibold text-white">
             Information
@@ -71,7 +58,7 @@ export function AppFooter({
                 Published dashboards
               </Link>
             </li>
-            {PDH_INFORMATION.map((link) => (
+            {footer.informationLinks.map((link) => (
               <li key={link.href}>
                 <a href={link.href} target="_blank" rel="noopener noreferrer" className={linkClass}>
                   {link.label}
@@ -81,31 +68,29 @@ export function AppFooter({
           </ul>
         </nav>
 
-        <nav aria-labelledby="footer-tools">
-          <h2 id="footer-tools" className="mb-3 text-base font-semibold text-white">
-            PDH tools
-          </h2>
-          <ul className="space-y-2">
-            {PDH_TOOLS.map((link) => (
-              <li key={link.href}>
-                <a href={link.href} target="_blank" rel="noopener noreferrer" className={linkClass}>
-                  {link.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        {footer.sections.map((section, index) => (
+          <nav key={section.title} aria-labelledby={"footer-section-" + index}>
+            <h2 id={"footer-section-" + index} className="mb-3 text-base font-semibold text-white">
+              {section.title}
+            </h2>
+            <ul className="space-y-2">
+              {section.links.map((link) => (
+                <li key={link.href}>
+                  <a href={link.href} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
 
-        <div className="lg:text-right">
-          <img
-            src="/brand/logos/logo_horizontal_white_orange.svg"
-            alt="Pacific Data Hub"
-            className="mb-3 h-10 w-auto lg:ml-auto"
-          />
-          <p className="text-white/80">{name} · Built at the Pacific Community</p>
-          <p className="mt-1 text-xs text-white/70">
-            Pacific Data Hub · Copyright {new Date().getFullYear()} SPC Pacific Community
+        <div className="lg:ml-auto lg:text-right">
+          <img src={hub.logo.src} alt={hub.logo.alt} className="mb-3 h-10 w-auto lg:ml-auto" />
+          <p className="text-white/80">
+            {name} · {org.builtAt}
           </p>
+          <p className="mt-1 text-xs text-white/70">{footer.copyright(new Date().getFullYear())}</p>
         </div>
       </footer>
     </BrandField>

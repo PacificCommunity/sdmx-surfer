@@ -8,6 +8,7 @@ import { AppFooter } from "@/components/app-footer";
 import { BrandField } from "@/components/brand-field";
 import type { OAuthProviderInfo } from "@/lib/oauth-providers";
 import { EmailProofPanel, type PasswordPolicy } from "./email-proof-panel";
+import { profile } from "@/lib/profile";
 
 function getSafeCallbackUrl(rawCallbackUrl: string | null): string {
   if (!rawCallbackUrl) return "/";
@@ -281,7 +282,7 @@ function LoginForm({
 
           <p className="mt-4 text-center text-xs text-text-muted">
             Open to staff of approved organisations and to invited users.
-            Contact your SPC administrator to request access.
+            Contact {profile.org.accessContact} to request access.
           </p>
         </form>
       ) : (
@@ -405,8 +406,8 @@ export function LoginView(props: LoginProps) {
             wordmark above it keeps its contrast. */}
         <div className="flex max-w-sm flex-col items-start gap-6 rounded-[var(--radius-xl)] bg-black/35 p-8 backdrop-blur-[2px]">
           <img
-            src="/brand/logos/logo_horizontal_white_orange.svg"
-            alt="Pacific Data Hub"
+            src={profile.hub.logo.src}
+            alt={profile.hub.logo.alt}
             className="h-10 w-auto"
           />
           <img

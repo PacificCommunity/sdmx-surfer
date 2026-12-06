@@ -62,7 +62,7 @@ export async function GET(req: Request) {
           return Response.json({
             dataflows: filtered.map((e) => ({
               id: e.id, name: e.name, description: e.description,
-              endpoint: e.endpoint ?? "SPC",
+              endpoint: e.endpoint,
               categories: e.categories || [],
               coverage: coverageLine(e.id),
             })),
@@ -90,7 +90,7 @@ export async function GET(req: Request) {
           id: e.id,
           name: e.name,
           description: e.description,
-          endpoint: e.endpoint ?? "SPC",
+          endpoint: e.endpoint,
           categories: e.categories || [],
           coverage: coverageLine(e.id),
         })),

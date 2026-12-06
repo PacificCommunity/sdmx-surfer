@@ -6,6 +6,7 @@ import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
 import { AppFooter } from "@/components/app-footer";
 import { BrandField } from "@/components/brand-field";
+import { profile } from "@/lib/profile";
 
 interface Category {
   scheme: string;
@@ -345,7 +346,7 @@ export default function ExplorePage() {
             Data Catalogue
           </h1>
           <p className="mt-2 text-sm text-on-surface-variant">
-            {dataflows.length} dataflows on Pacific Data Hub
+            {dataflows.length} dataflows on {profile.data.portal.name}
           </p>
         </BrandField>
 

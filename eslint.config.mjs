@@ -72,4 +72,28 @@ export default [
       ],
     },
   },
+  {
+    // Organisation profiles: core code reads the deployment's profile through
+    // lib/profile and never imports a profile itself, so another organisation
+    // adopts the core by changing surfer.config.ts alone. Mirrored by
+    // tests/profile-boundary.test.ts. The TypeScript variant of the rule, so
+    // it does not replace the Country Snapshots restriction above (two
+    // configs of one rule on a file: the later wins).
+    files: ["**/*.{ts,tsx}"],
+    ignores: ["surfer.config.ts", "profiles/**"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/profiles/**", "**/profiles", "@/profiles/**"],
+              message:
+                "Read the organisation profile through lib/profile; only surfer.config.ts chooses a profile.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];

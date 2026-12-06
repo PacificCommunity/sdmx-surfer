@@ -7,6 +7,7 @@ import { checkCsrf } from "@/lib/csrf";
 import { hashPassword, validatePasswordShape } from "@/lib/password";
 import { isEmailAdmitted } from "@/lib/admission";
 import { requestIp } from "@/lib/request-ip";
+import { profile } from "@/lib/profile";
 import {
   EMAIL_PROOF_COMPLETION_MS,
   EMAIL_PROOF_COOKIE,
@@ -105,7 +106,7 @@ export async function POST(req: Request) {
       {
         error:
           "This address isn't admitted: it needs an approved organisation " +
-          "domain or an invitation. Contact your SPC administrator to request access.",
+          "domain or an invitation. Contact " + profile.org.accessContact + " to request access.",
       },
       { status: 403 },
     );

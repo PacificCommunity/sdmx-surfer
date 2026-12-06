@@ -20,6 +20,7 @@
 import { readFileSync } from "node:fs";
 import { withMCPClient, callMcpTool } from "../lib/mcp-client";
 import { normaliseReferenceMetadata } from "../lib/reference-metadata";
+import { profile } from "../lib/profile";
 
 const BATCH = 6;
 
@@ -132,7 +133,7 @@ async function keyedComparison(endpoint: string) {
 async function main() {
   const args = process.argv.slice(2);
   const endpoints = args.filter((a) => !a.startsWith("--"));
-  const endpoint = endpoints[0] ?? "SPC";
+  const endpoint = endpoints[0] ?? profile.data.defaultEndpoint;
   await unkeyedSweep(endpoint);
   if (args.includes("--keyed")) await keyedComparison(endpoint);
 }

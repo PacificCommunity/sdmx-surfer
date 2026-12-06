@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BrandField } from "@/components/brand-field";
+import { profile } from "@/lib/profile";
 
 /**
  * The Pacific Data Hub tool header.
@@ -52,8 +53,8 @@ export function AppHeader({
       >
         <Link href={home} className="flex shrink-0 items-center gap-3">
           <img
-            src="/brand/logos/logo_horizontal_white_orange.svg"
-            alt="Pacific Data Hub"
+            src={profile.hub.logo.src}
+            alt={profile.hub.logo.alt}
             className="h-8 w-auto"
           />
           <span

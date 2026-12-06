@@ -15,7 +15,8 @@
 //      (lib/extra-options.ts) and cannot draw figures of its own.
 
 import { z } from "zod";
-import { detectEndpoint, MAP_LAYER_HOSTS } from "@/lib/endpoints-registry";
+import { detectEndpoint } from "@/lib/endpoints-registry";
+import { profile } from "@/lib/profile";
 import { translateDashboardExtraOptions } from "@/lib/extra-options";
 import type { SDMXDashboardConfig } from "@/lib/types";
 
@@ -48,7 +49,7 @@ export function disallowedDataHosts(expression: string): string[] {
     if (url.protocol !== "https:" && url.protocol !== "http:") continue;
     if (url.host === "relative.invalid") continue;
     if (detectEndpoint(url.href).key !== "UNKNOWN") continue;
-    if (MAP_LAYER_HOSTS.includes(url.host)) continue;
+    if (profile.data.mapLayerHosts.includes(url.host)) continue;
     hosts.push(url.host);
   }
   return hosts;
