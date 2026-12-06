@@ -80,7 +80,7 @@ thin route files that call them.
 
 - **A. Seams inside this repository.** Directories `core/`, `plugins/`, `profiles/pdh/` mirror the future repositories, with lint rules and a test (as for Country Snapshots today) that keep core from importing either. PDH is the only profile; behaviour does not change; each step ships.
 - **B. Neutral reference profile.** No branding, a non-Pacific default endpoint (OECD or ECB), built and tested in CI. Proves core has no hidden PDH dependency.
-- **C. Split repositories.** Publish core and plugins packages; the PDH repository becomes an app that depends on them; add a template app and an adopter's guide.
+- **C. Split repositories.** Publish core and plugins packages; the PDH repository becomes an app that depends on them; add a template app and an adopter's guide. Architecture and spike results: `2026-12-06-phase-c-architecture.md`.
 
 Each phase leaves production working. B is the test that A is complete;
 C only moves code that A and B have already separated.

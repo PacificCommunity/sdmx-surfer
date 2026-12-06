@@ -1,0 +1,155 @@
+# Phase C: splitting core, plugins and the PDH app
+
+Status: draft, 2026-12-06. Follows phases A and B of
+`2026-12-06-core-and-profiles-design.md`. A spike (below) has tested the
+mechanisms this design depends on.
+
+## Target
+
+Three repositories, as decided:
+
+| Repository | Contains | Published as |
+|---|---|---|
+| core | everything an adopter runs unchanged: `lib/`, `components/`, page and route handler modules, proxy, schema and migrations, CLI scripts, base styles, tests | package `@sdmx-surfer/core` |
+| plugins | Country Snapshots now, others later | package per plugin, e.g. `@sdmx-surfer/country-snapshots` |
+| PDH | the PDH app: its profile and agent profile, brand assets, indexes (`models/`), `vercel.json`, env, the thin `app/` files | not published; deployed |
+
+An adopter starts from a template app (a copy of the reference app) and edits
+its profile.
+
+## How an app consumes core
+
+### Profile injection
+
+Core imports two modules it does not contain:
+
+- `@sdmx-surfer/profile` exports `profile: SurferProfile` (client-safe);
+- `@sdmx-surfer/agent-profile` exports `agentProfile: SurferAgentProfile` (server only).
+
+The app maps them to its own files, `surfer.config.ts` and `surfer.agent.ts`:
+
+| Tool | Mechanism |
+|---|---|
+| next build/dev, webpack | `resolve.alias`, set by `withSurfer()` |
+| next build/dev, Turbopack | `turbopack.resolveAlias`, set by `withSurfer()` |
+| tsc, tsx scripts | `paths` in the app's tsconfig |
+| vitest | `resolve.alias` in the vitest config |
+| core's own tests and typecheck | the same aliases, pointing at a fixture profile |
+
+This replaces `lib/profile/*` importing `surfer.config.ts` and the
+`NEXT_PUBLIC_SURFER_PROFILE` switch: each app has exactly one profile. The
+profile boundary rule becomes a package boundary: core cannot import an app,
+because it does not depend on one.
+
+### The app's files
+
+Next.js needs pages, route handlers, layouts and the proxy to exist as files
+in the app. They are one-line re-exports:
+
+```ts
+// app/builder/page.tsx
+export { default } from "@sdmx-surfer/core/pages/builder";
+```
+
+Two things cannot be re-exported (spike findings 3 and 4): route segment
+config (`maxDuration`, `dynamic`, `runtime`) and the proxy's `config.matcher`.
+Next reads both statically from the app file itself. Re-exported, they are
+dropped: silently for segment config, with a warning for the matcher. For us
+that would cap the chat route at the default duration instead of 300s, and run
+the auth proxy on every path, public ones included.
+
+So core keeps a route manifest (path, module, segment config, plus the proxy
+matcher), and a CLI command writes the app's files from it with the config as
+literals:
+
+- `surfer routes sync` writes or updates the thin files;
+- `surfer routes check` fails if any file differs from the manifest. It runs in
+  the app's tests, so a core upgrade that adds a route or changes a duration
+  cannot ship half-applied.
+
+A plugin ships its own manifest; the app lists the plugins it uses.
+
+### next.config
+
+`withSurfer(appDir, config)` from core returns the app's Next config:
+aliases for both bundlers, `transpilePackages` for core and plugins,
+`serverExternalPackages`, security headers and CSP from the profile, and
+`outputFileTracingIncludes` for the app's `models/` files.
+
+### Styles and assets
+
+- Core ships `styles.css`: the `@theme` defaults and `@source "./src"`. Tailwind
+  resolves `@source` relative to that file, so the app's `globals.css` is
+  `@import "tailwindcss"; @import "@sdmx-surfer/core/styles.css";` plus its
+  own overrides, wherever the package is installed.
+- Assets core renders (product wordmarks, icons) are imported as modules from
+  the package, which Next serves as `/_next/static/media/…`. They do not depend
+  on the app's `public/`.
+- Organisation assets (logos, patterns, pictograms) live in the app's `public/`;
+  the profile names their paths, as now.
+
+### Data, scripts, database
+
+- Indexes (`models/*.json`) belong to the app; core's CLI builds them for the
+  profile's default endpoint (`surfer build-index`, `surfer build-coverage`).
+- Ops scripts become CLI commands in core (`surfer set-password`, `surfer
+  add-user`, `surfer rotate-encryption-secret`, …), run in the app directory so
+  they read its env and profile.
+- Core owns the schema and migrations; an app runs `surfer migrate`. Country
+  Snapshots has no tables of its own today. A plugin that needs tables later
+  ships its own migrations, run after core's.
+
+### Distribution
+
+Core and plugins ship TypeScript source, compiled by the app
+(`transpilePackages`), so there is no separate build step and source maps
+point at real files. Where they are published (npm under an SPC scope, or
+GitHub Packages) and how versions are pinned across the three repositories
+are open (see below).
+
+## Spike (2026-12-06)
+
+A throwaway npm-workspaces monorepo with core as a package and two apps
+(`pdh`, `reference`), on Next 16.4.6, Tailwind 4, React 19.2.
+
+| # | Question | Result |
+|---|---|---|
+| 1 | Pages, layout, route handlers and `"use client"` components re-exported from a workspace package | Work with webpack and Turbopack builds; client components hydrate |
+| 2 | Profile injected by alias into package code, per app | Works in both bundlers, `tsc`, `tsx` and vitest; each app renders its own profile |
+| 3 | Route segment config re-exported | **Dropped silently** (`maxDuration` missing from the functions manifest); literal in the app file works |
+| 4 | Proxy `config` re-exported | **Dropped with a warning**, proxy runs on all paths; literal matcher works |
+| 5 | Agent profile kept out of browser code | No agent text in `.next/static` for either bundler |
+| 6 | Tailwind classes used only inside the package | Generated, through `@source` in the package's own stylesheet |
+| 7 | Static asset imported from the package | Served from `/_next/static/media/` |
+| 8 | Token override from the profile on `<html>` | Applies (computed colour checked in the browser) |
+
+Not yet tested: a Vercel build with a non-root Root Directory in a workspace
+repo, and installing core from a registry rather than a workspace link.
+
+## Plan
+
+- **C1. Monorepo inside this repository.** Low risk for production because
+  the PDH app stays at the repository root, so the `sdmx-surfer` Vercel project
+  (production and dev) keeps its settings. `packages/core` and
+  `packages/country-snapshots` become workspaces; `apps/reference` holds the
+  reference app, and the reference Vercel project's Root Directory moves to
+  `apps/reference`. Code moves into the packages in slices, each green on lint,
+  tests and both builds.
+- **C2. Route manifest and CLI.** `surfer routes sync/check`, ops scripts as
+  commands, `withSurfer()`.
+- **C3. Split repositories.** Move `packages/core` and the plugins into their
+  repositories with history (`git subtree split` or `git filter-repo`); the PDH
+  repository keeps the app. Publish; switch the apps from workspace links to
+  versioned dependencies; add the template app and an adopter's guide.
+
+Production moves only when `dev` has been trialled; nothing in C1 requires it.
+
+## Open questions
+
+- Registry (npm public under an SPC scope, or GitHub Packages) and versioning
+  across repositories (lockstep releases, or semver with a compatibility table).
+- One core package, or core plus UI split.
+- Whether the gateway gets an adopter-facing config (default endpoint, allowed
+  providers), now that the app sends its default endpoint on every call.
+- How plugins add header navigation and Explore entries, beyond their own
+  routes.
