@@ -6,6 +6,7 @@ import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
 import { AppFooter } from "@/components/app-footer";
 import { BrandField } from "@/components/brand-field";
+import { NAVIGATION } from "@/lib/navigation";
 import { profile } from "@/lib/profile";
 import {
   FRAMEWORKS,
@@ -304,6 +305,27 @@ export default function ExplorePage() {
             {dataflows.length} dataflows on {profile.data.portal.name}
           </p>
         </BrandField>
+
+        {/* Curated products of the deployment's plugins, above the raw
+            catalogue (explore navigation, lib/navigation.ts). */}
+        {NAVIGATION.explore.length > 0 && (
+          <section aria-label="Curated views" className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {NAVIGATION.explore.map((item) => (
+              <Link
+                key={item.id}
+                href={item.href}
+                className="group flex flex-col rounded-[var(--radius-xl)] bg-surface-card p-5 shadow-ambient transition-all hover:shadow-lg hover:shadow-primary/5"
+              >
+                <h2 className="font-[family-name:var(--font-display)] text-sm font-bold leading-snug text-on-surface group-hover:text-primary">
+                  {item.label}
+                </h2>
+                {item.description && (
+                  <p className="mt-1.5 text-xs leading-relaxed text-on-surface-variant">{item.description}</p>
+                )}
+              </Link>
+            ))}
+          </section>
+        )}
 
         {/* Search + filter bar */}
         <div className="mb-4 flex flex-col gap-4 sm:flex-row">

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { countrySnapshotsEnabled } from "@/lib/country-snapshots/feature-flag";
+import { isPluginEnabled } from "@/lib/plugins";
+import { COUNTRY_SNAPSHOTS_PLUGIN_ID } from "@/lib/country-snapshots/plugin";
 import { AppHeader, type Wordmark } from "@/components/app-header";
 import { AppFooter } from "@/components/app-footer";
 
@@ -12,9 +13,10 @@ const COUNTRY_SNAPSHOTS_WORDMARK: Wordmark = {
 };
 
 /**
- * Outer Country Snapshots layout: checks the build-time feature flag and
- * carries the chrome. Access is the normal Surfer sign-in, enforced by the
- * proxy (proxy.ts), which sends signed-out visitors to /login and back.
+ * Outer Country Snapshots layout: answers 404 unless the deployment's
+ * profile lists the plugin, and carries the chrome. Access is the normal
+ * Surfer sign-in, enforced by the proxy (proxy.ts), which sends signed-out
+ * visitors to /login and back.
  *
  * Country Snapshots is a sibling of Data Surfer under the Pacific Data Hub
  * rather than a section of it: separate audience, separate access, its own
@@ -27,7 +29,7 @@ export default function CountrySnapshotsLayout({
 }: {
   children: React.ReactNode;
 }) {
-  if (!countrySnapshotsEnabled) notFound();
+  if (!isPluginEnabled(COUNTRY_SNAPSHOTS_PLUGIN_ID)) notFound();
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader

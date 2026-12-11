@@ -171,4 +171,7 @@ export const referenceProfile: SurferProfile = {
   },
 
   embed: { frameAncestors: [] },
+
+  // Country Snapshots is PDH's: its catalogue is SPC's Pacific indicators.
+  plugins: [],
 };

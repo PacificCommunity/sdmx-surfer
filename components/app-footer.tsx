@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { BrandField } from "@/components/brand-field";
+import { CORE_PRODUCT_NAME, NAVIGATION } from "@/lib/navigation";
 import { profile } from "@/lib/profile";
 
 /**
  * The site footer, laid out as the Pacific Data Hub's on pacificdata.org: a
  * #222222 field with the pattern in a right-hand band, an Information column,
- * the profile's further columns (for PDH, its sibling tools), and the logo.
+ * a Products column when the deployment has plugins of its own, the
+ * profile's further columns (for PDH, its sibling tools), and the logo.
  * Links, names and the copyright line come from the organisation profile.
  *
  * `compact` keeps a single line for pages that only want a footnote.
@@ -13,7 +15,7 @@ import { profile } from "@/lib/profile";
 export function AppFooter({
   className,
   compact = false,
-  productName: name = "Data Surfer",
+  productName: name = CORE_PRODUCT_NAME,
 }: {
   className?: string;
   compact?: boolean;
@@ -66,6 +68,25 @@ export function AppFooter({
             ))}
           </ul>
         </nav>
+
+        {/* The deployment's own products, when it has more than one: core's
+            and its plugins' footer navigation (lib/navigation.ts). */}
+        {NAVIGATION.footer.length > 1 && (
+          <nav aria-labelledby="footer-products">
+            <h2 id="footer-products" className="mb-3 text-base font-semibold text-white">
+              Products
+            </h2>
+            <ul className="space-y-2">
+              {NAVIGATION.footer.map((item) => (
+                <li key={item.id}>
+                  <Link href={item.href} className={linkClass}>
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
 
         {footer.sections.map((section, index) => (
           <nav key={section.title} aria-labelledby={"footer-section-" + index}>

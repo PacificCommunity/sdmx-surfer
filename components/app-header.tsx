@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BrandField } from "@/components/brand-field";
+import { CORE_PRODUCT_NAME, NAVIGATION } from "@/lib/navigation";
 import { profile } from "@/lib/profile";
 
 export interface Wordmark {
@@ -12,7 +13,7 @@ export interface Wordmark {
 }
 
 const DATA_SURFER_WORDMARK: Wordmark = {
-  name: "Data Surfer",
+  name: CORE_PRODUCT_NAME,
   src: "/brand/wordmark/data-surfer-white.svg",
   heightClass: "h-11",
 };
@@ -34,12 +35,7 @@ export function AppHeader({
   wordmark = DATA_SURFER_WORDMARK,
   home = "/",
   active,
-  items = [
-    { href: "/", label: "Home" },
-    { href: "/explore", label: "Explore" },
-    { href: "/gallery", label: "Gallery" },
-    { href: "/about", label: "About" },
-  ],
+  items = NAVIGATION.header,
   actions,
   sticky = false,
   wide = false,
@@ -48,7 +44,8 @@ export function AppHeader({
   /** Where the logo links: the product's own home. */
   home?: string;
   active?: string;
-  items?: Array<{ href: string; label: string }>;
+  /** Nav links; the deployment's header navigation (lib/navigation.ts) unless a page passes its own. */
+  items?: ReadonlyArray<{ href: string; label: string }>;
   /** Page-specific controls, rendered after the nav. Style for a dark bar. */
   actions?: React.ReactNode;
   sticky?: boolean;

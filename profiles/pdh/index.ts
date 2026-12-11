@@ -5,6 +5,7 @@
 //
 // Reached from next.config.ts through surfer.config.ts, so relative imports only.
 
+import { countrySnapshotsPlugin } from "../../lib/country-snapshots/plugin";
 import type { SurferProfile } from "../../lib/profile/types";
 
 export const pdhProfile: SurferProfile = {
@@ -246,4 +247,6 @@ export const pdhProfile: SurferProfile = {
       "https://spc.int",
     ],
   },
+
+  plugins: [countrySnapshotsPlugin],
 };

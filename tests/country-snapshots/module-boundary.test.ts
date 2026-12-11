@@ -35,24 +35,28 @@ function walk(dir: string): string[] {
   });
 }
 
-describe("module boundary", () => {
-  it("no file outside the module paths imports from country-snapshots/", () => {
-    const root = process.cwd();
-    const files = walk(root);
-    const violators: string[] = [];
-    const importRe = /from\s+["']([^"']*country-snapshots[^"']*)["']/g;
+// A deployment switches the module on by listing its plugin in the profile,
+// so these may import its entry point, country-snapshots/plugin, and nothing
+// else of it.
+const PLUGIN_ENTRY_IMPORTERS = ["profiles", "surfer.config.ts"];
+const PLUGIN_ENTRY = /(^|\/)country-snapshots\/plugin$/;
 
-    for (const file of files) {
-      const rel = relative(root, file).replace(/\\/g, "/");
-      if (
-        ALLOWED_PATHS.some((p) => rel === p || rel.startsWith(p + "/"))
-      ) {
-        continue;
-      }
-      const text = readFileSync(file, "utf8");
-      if (importRe.test(text)) violators.push(rel);
-      importRe.lastIndex = 0;
-    }
+function isUnder(rel: string, paths: readonly string[]): boolean {
+  return paths.some((p) => rel === p || rel.startsWith(p + "/"));
+}
+
+describe("module boundary", () => {
+  it("no file outside the module paths imports from country-snapshots/, bar the profiles' plugin entry", () => {
+    const root = process.cwd();
+    const importRe = /from\s+["']([^"']*country-snapshots[^"']*)["']/g;
+    const violators = walk(root)
+      .map((file) => relative(root, file).replace(/\\/g, "/"))
+      .filter((rel) => !isUnder(rel, ALLOWED_PATHS))
+      .filter((rel) =>
+        [...readFileSync(join(root, rel), "utf8").matchAll(importRe)].some(
+          ([, specifier]) => !(isUnder(rel, PLUGIN_ENTRY_IMPORTERS) && PLUGIN_ENTRY.test(specifier)),
+        ),
+      );
 
     expect(violators).toEqual([]);
   });

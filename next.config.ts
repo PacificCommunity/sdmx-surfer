@@ -4,6 +4,7 @@ import {
   EMBED_FRAME_ANCESTORS,
   SAME_ORIGIN_FRAME_ANCESTORS,
 } from "./lib/content-security-policy";
+import { isPluginEnabled } from "./lib/plugins";
 
 const nextConfig: NextConfig = {
   // Pin the workspace root. A stray package-lock.json exists above this
@@ -67,7 +68,10 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    if (process.env.INCLUDE_COUNTRY_SNAPSHOTS === "0") {
+    // Country Snapshots' files sit in this app whether or not the profile
+    // lists the plugin; without it they answer 404. Goes once each app holds
+    // only the routes of the plugins it uses.
+    if (!isPluginEnabled("countrysnapshots")) {
       return {
         beforeFiles: [
           { source: "/countrysnapshots/:path*", destination: "/404" },

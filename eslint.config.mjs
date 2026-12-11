@@ -73,6 +73,27 @@ export default [
     },
   },
   {
+    // A deployment switches Country Snapshots on by listing its plugin in the
+    // profile, so profiles and surfer.config.ts may import the module's entry
+    // point (country-snapshots/plugin), and nothing else of it. Mirrored by
+    // tests/country-snapshots/module-boundary.test.ts.
+    files: ["profiles/**/*.{ts,tsx}", "surfer.config.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "(^|/)country-snapshots(/(?!plugin$).*)?$",
+              message:
+                "A profile may import Country Snapshots' plugin entry (country-snapshots/plugin) only.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Organisation profiles: core code reads the deployment's profile through
     // lib/profile and never imports a profile itself, so another organisation
     // adopts the core by changing surfer.config.ts alone. Mirrored by

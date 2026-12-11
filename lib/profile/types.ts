@@ -7,6 +7,8 @@
 // This file is imported by next.config.ts (through the CSP), which does not
 // resolve "@/", so it and its importers use relative paths.
 
+import type { NavArrangement, NavPlacement, SurferPlugin } from "../plugins/types";
+
 export interface ProfileLink {
   href: string;
   label: string;
@@ -184,6 +186,12 @@ export interface SurferProfile {
 
   /** Origins, besides this site, allowed to frame published dashboards (/p/[id]). */
   embed: { frameAncestors: readonly string[] };
+
+  /** Plugins the deployment uses, in the order their navigation follows core's. */
+  plugins: readonly SurferPlugin[];
+
+  /** How each placement's navigation is arranged; omitted, core's order then the plugins'. */
+  navigation?: Partial<Record<NavPlacement, NavArrangement>>;
 }
 
 /**

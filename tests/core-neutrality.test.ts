@@ -13,6 +13,8 @@ import { profile } from "@/lib/profile";
 import { getSystemPrompt } from "@/lib/system-prompt";
 import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@/lib/dashboard-authoring";
 import { withDefaultEndpoint } from "@/lib/mcp-default-endpoint";
+import { isPluginEnabled } from "@/lib/plugins";
+import { NAVIGATION } from "@/lib/navigation";
 
 const PDH_SPECIFICS = /Pacific|GEO_PICT|pacificdata|EEZ|EPSG:3832|pacific-eez|Samoa|PICT/;
 
@@ -48,6 +50,12 @@ describe("the core with the reference profile", () => {
     // The source repository's address is the one Pacific name it may carry.
     const values = JSON.stringify(profile).replaceAll("github.com/PacificCommunity/sdmx-surfer", "");
     expect(values).not.toMatch(PDH_SPECIFICS);
+  });
+
+  it("has no Country Snapshots, in its pages or its navigation", () => {
+    expect(isPluginEnabled("countrysnapshots")).toBe(false);
+    expect(NAVIGATION.footer.map((item) => item.id)).toEqual(["surfer"]);
+    expect(NAVIGATION.explore).toEqual([]);
   });
 
   it("asks maps for their own layer when the profile has no presets", () => {
