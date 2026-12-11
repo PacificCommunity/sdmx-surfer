@@ -211,4 +211,6 @@ export const CORE_ROUTES: RouteManifest = {
     "models/",
     "brand/",
   ],
+  // Starts BotID in the browser (bot-protection-client.ts).
+  rootModules: [{ file: "instrumentation-client.ts", module: "@sdmx-surfer/core/bot-protection-client" }],
 };

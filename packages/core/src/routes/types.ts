@@ -41,10 +41,10 @@ export interface RouteManifest {
    * routes that do their own authentication.
    */
   publicPaths?: readonly string[];
-}
-
-/** The proxy file: the sign-in middleware and the paths it covers. */
-export interface ProxyFile {
-  /** The module exporting the middleware as default. */
-  module: string;
+  /**
+   * Files at the app's root that only load a module for its effect, e.g.
+   * instrumentation-client.ts, which Next runs in the browser before the
+   * app starts.
+   */
+  rootModules?: ReadonlyArray<{ file: string; module: string }>;
 }

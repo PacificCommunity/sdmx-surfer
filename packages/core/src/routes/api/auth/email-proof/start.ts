@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Self-service accounts are not enabled." }, { status: 503 });
   }
 
-  // Registered for BotID in instrumentation-client.ts.
+  // Listed in bot-protection.ts, so the browser attaches the challenge.
   if ((await checkBotId()).isBot) {
     return NextResponse.json({ error: "Automated requests are not allowed." }, { status: 403 });
   }

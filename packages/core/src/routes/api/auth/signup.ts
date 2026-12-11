@@ -43,7 +43,7 @@ export async function POST(req: Request) {
   }
 
   // Accounts here are unverified, so a script could mint them at will; the
-  // path is registered for BotID in instrumentation-client.ts.
+  // path is listed for BotID in bot-protection.ts.
   if ((await checkBotId()).isBot) {
     return NextResponse.json({ error: "Automated requests are not allowed." }, { status: 403 });
   }

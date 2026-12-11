@@ -27,6 +27,9 @@ export default [
       "out/**",
       "patches/**",
       "stitch_assets/**",
+      // Workspace apps' build output and generated Next types.
+      "apps/*/.next/**",
+      "apps/*/next-env.d.ts",
     ],
   },
   ...tseslint.configs.recommended,

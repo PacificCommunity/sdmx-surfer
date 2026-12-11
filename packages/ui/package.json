@@ -17,6 +17,7 @@
     "src"
   ],
   "dependencies": {
+    "@ai-sdk/react": "^3.0.136",
     "@codemirror/lang-json": "^6.0.2",
     "@codemirror/view": "^6.40.0",
     "@sdmx-surfer/core": "0.1.0",
@@ -25,8 +26,11 @@
     "echarts": "^6.1.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
+    "mermaid": "^12.3.0",
+    "next-auth": "^5.0.0-beta.31",
     "react-markdown": "^10.1.0",
-    "sdmx-dashboard-components": "1.0.0-rc.2"
+    "sdmx-dashboard-components": "1.0.0-rc.2",
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "next": "^16.2.7",

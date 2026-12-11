@@ -87,23 +87,39 @@ export function renderProxyFile(manifests: readonly RouteManifest[]): string {
   );
 }
 
+/** An app-root file that loads a module for its effect. */
+export function renderRootModuleFile(module: string, source: string): string {
+  return header(source) + "\nimport " + JSON.stringify(module) + ";\n";
+}
+
 /** Every file the manifests describe; throws when two manifests claim one file. */
 export function planRouteFiles(manifests: readonly RouteManifest[]): PlannedFile[] {
   const owners = new Map<string, string>();
   const planned: PlannedFile[] = [];
+  const claim = (path: string, source: string, content: string) => {
+    const owner = owners.get(path);
+    if (owner) throw new Error(path + " is listed by both " + owner + " and " + source);
+    owners.set(path, source);
+    planned.push({ path, content });
+  };
   for (const manifest of manifests) {
     for (const entry of manifest.files) {
-      const path = join("app", entry.file);
-      const owner = owners.get(path);
-      if (owner) throw new Error(path + " is listed by both " + owner + " and " + manifest.source);
-      owners.set(path, manifest.source);
-      planned.push({ path, content: renderRouteFile(entry, manifest.source) });
+      claim(join("app", entry.file), manifest.source, renderRouteFile(entry, manifest.source));
+    }
+    for (const { file, module } of manifest.rootModules ?? []) {
+      if (file.includes("/")) throw new Error("Root module " + file + " must be a file name at the app's root");
+      claim(file, manifest.source, renderRootModuleFile(module, manifest.source));
     }
   }
-  planned.push({ path: "proxy.ts", content: renderProxyFile(manifests) });
+  claim("proxy.ts", "the proxy", renderProxyFile(manifests));
   return planned;
 }
 
+function isGenerated(file: string): boolean {
+  return readFileSync(file, "utf8").startsWith(GENERATED_HEADER);
+}
+
+/** Generated files in app/ and at the app's root, by path relative to the app. */
 function generatedFilesOnDisk(appDir: string): string[] {
   const found: string[] = [];
   const walk = (dir: string) => {
@@ -111,14 +127,14 @@ function generatedFilesOnDisk(appDir: string): string[] {
     for (const name of readdirSync(dir)) {
       const full = join(dir, name);
       if (statSync(full).isDirectory()) walk(full);
-      else if (/\.tsx?$/.test(name) && readFileSync(full, "utf8").startsWith(GENERATED_HEADER)) {
-        found.push(relative(appDir, full));
-      }
+      else if (/\.tsx?$/.test(name) && isGenerated(full)) found.push(relative(appDir, full));
     }
   };
   walk(join(appDir, "app"));
-  const proxy = join(appDir, "proxy.ts");
-  if (existsSync(proxy) && readFileSync(proxy, "utf8").startsWith(GENERATED_HEADER)) found.push("proxy.ts");
+  for (const name of readdirSync(appDir)) {
+    const full = join(appDir, name);
+    if (/\.tsx?$/.test(name) && statSync(full).isFile() && isGenerated(full)) found.push(name);
+  }
   return found;
 }
 
