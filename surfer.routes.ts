@@ -5,6 +5,6 @@
 import { CORE_ROUTES } from "@sdmx-surfer/core/routes/manifest";
 import type { RouteManifest } from "@sdmx-surfer/core/routes/types";
 import { UI_ROUTES } from "@sdmx-surfer/ui/pages/manifest";
-import { COUNTRY_SNAPSHOTS_ROUTES } from "./lib/country-snapshots/routes";
+import { COUNTRY_SNAPSHOTS_ROUTES } from "@sdmx-surfer/country-snapshots/routes/manifest";
 
 export const ROUTE_MANIFESTS: readonly RouteManifest[] = [CORE_ROUTES, UI_ROUTES, COUNTRY_SNAPSHOTS_ROUTES];

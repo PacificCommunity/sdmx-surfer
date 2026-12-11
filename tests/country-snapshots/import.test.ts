@@ -106,8 +106,8 @@ describe("importExcel", () => {
   it("parses countries with regions and MFAT flag", async () => {
     const { catalogue } = await importExcel(await buildFixtureWorkbook(), "fixture.xlsx");
     expect(catalogue.countries).toHaveLength(3);
-    expect(catalogue.countries.find((c) => c.code === "TO")?.mfatRelevant).toBe(true);
-    expect(catalogue.countries.find((c) => c.code === "WF")?.mfatRelevant).toBe(false);
+    expect(catalogue.countries.find((c) => c.code === "TO")?.featured).toBe(true);
+    expect(catalogue.countries.find((c) => c.code === "WF")?.featured).toBe(false);
   });
 
   it("groups indicators under their preceding heading", async () => {

@@ -1,0 +1,25 @@
+// The words PDH's Country Snapshots use for its region and its curator. The
+// plugin reads this as "@sdmx-surfer/country-snapshots-copy"; client
+// components read it too, so it carries no catalogue data.
+
+import type { SnapshotCopy } from "@sdmx-surfer/country-snapshots/content-types";
+
+export const snapshotCopy: SnapshotCopy = {
+  regions: { POL: "Polynesia", MEL: "Melanesia", MIC: "Micronesia" },
+  featured: { label: "MFAT-priority", slug: "mfat" },
+  curator: "MFAT",
+  areaName: "Pacific Island Countries and Territories",
+  areaShortName: "PICTs",
+  countriesNoun: "Pacific countries",
+  chatSuggestions: [
+    "Build me a dashboard of Tonga education over the last decade",
+    "Show health indicators across Solomon Islands and Vanuatu",
+    "Pacific tobacco use trends as a chart",
+    "Climate adaptation data — which countries have the most?",
+    "Governance indicators in Melanesia",
+    "Population trends across the smaller PICTs",
+  ],
+  citation: { publisher: "SPC", platform: ".Stat" },
+  exportSource: ".Stat (Pacific Data Hub)",
+  exportHeading: "Data Surfer — Country Snapshot",
+};

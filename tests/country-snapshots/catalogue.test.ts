@@ -1,12 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
+import type * as GeneratedCatalogue from "../../content/country-snapshots/catalogue.generated";
 
-vi.mock("../../lib/country-snapshots/catalogue.generated", () => ({
+vi.mock("../../content/country-snapshots/catalogue.generated", () => ({
   catalogue: {
     generatedAt: "2026-06-08T00:00:00Z",
     sourceFile: "fixture.xlsx",
     countries: [
-      { code: "TO", name: "Tonga", region: "POL", mfatRelevant: true },
-      { code: "WS", name: "Samoa", region: "POL", mfatRelevant: true },
+      { code: "TO", name: "Tonga", region: "POL", featured: true },
+      { code: "WS", name: "Samoa", region: "POL", featured: true },
     ],
     themes: [
       { id: "II", slug: "health", title: "Health", order: 2 },
@@ -24,7 +25,7 @@ import {
   getCountry,
   getThemeBySlug,
   getIndicatorsForTheme,
-} from "../../lib/country-snapshots/catalogue";
+} from "@sdmx-surfer/country-snapshots/catalogue";
 
 describe("catalogue helpers", () => {
   it("looks up countries by code", () => {
@@ -47,9 +48,7 @@ describe("catalogue helpers", () => {
 // Using vi.importActual gives us a clean reference even though the module is mocked.
 describe("real catalogue invariants", async () => {
   const real = (
-    await vi.importActual<
-      typeof import("../../lib/country-snapshots/catalogue.generated")
-    >("../../lib/country-snapshots/catalogue.generated")
+    await vi.importActual<typeof GeneratedCatalogue>("../../content/country-snapshots/catalogue.generated")
   ).catalogue;
 
   it("every indicator's themeId resolves to a known theme", () => {

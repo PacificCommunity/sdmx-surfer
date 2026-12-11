@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   snapshotContextSchema,
   chatRequestSchema,
-} from "../../lib/country-snapshots/chat-assembly";
+} from "@sdmx-surfer/country-snapshots/chat-assembly";
 
 // Regression guard for the demo-breaking bug where countryCodes was capped
 // at 5 (the compare-page limit) while the regional summary page sends every

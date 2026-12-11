@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
-vi.mock("../../lib/country-snapshots/chart-types.generated", () => ({
+vi.mock("../../content/country-snapshots/chart-types.generated", () => ({
   chartTypes: {
     "II.1": {
       TO: { type: "line", timePoints: 12, detectedAt: "2026-06-08", locked: true },
@@ -22,7 +22,7 @@ import {
   decide,
   chartTypeFor,
   chartTypeForCompare,
-} from "../../lib/country-snapshots/chart-types";
+} from "@sdmx-surfer/country-snapshots/chart-types";
 
 describe("decide()", () => {
   it("0 → empty", () => expect(decide(0)).toBe("empty"));

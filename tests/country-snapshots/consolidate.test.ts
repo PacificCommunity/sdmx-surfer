@@ -4,7 +4,7 @@ import {
   longestCommonPrefix,
   consolidate,
 } from "../../scripts/consolidate-country-snapshot-indicators";
-import type { Catalogue } from "../../lib/country-snapshots/catalogue";
+import type { Catalogue } from "@sdmx-surfer/country-snapshots/catalogue";
 
 describe("parseUrl", () => {
   it("splits the SPC dataset key", () => {
@@ -44,7 +44,7 @@ describe("consolidate", () => {
     generatedAt: "2026-06-08T00:00:00Z",
     sourceFile: "fixture",
     countries: [
-      { code: "TO", name: "Tonga", region: "POL", mfatRelevant: true },
+      { code: "TO", name: "Tonga", region: "POL", featured: true },
     ],
     themes: [{ id: "II", slug: "health", title: "Health", order: 2 }],
     indicators: [

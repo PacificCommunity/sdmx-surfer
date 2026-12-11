@@ -47,6 +47,12 @@ export interface SurferAppOptions {
   agentProfileModule?: string;
   /** Plugin packages the app uses, compiled from source like core. */
   pluginPackages?: readonly string[];
+  /**
+   * Further modules the app supplies to packages, by the name the package
+   * imports, relative to appDir: e.g. a plugin's content,
+   * { "@sdmx-surfer/country-snapshots-content": "content/country-snapshots/index.ts" }.
+   */
+  moduleAliases?: Readonly<Record<string, string>>;
 }
 
 export function withSurfer(options: SurferAppOptions, config: NextConfig = {}): NextConfig {
@@ -57,15 +63,19 @@ export function withSurfer(options: SurferAppOptions, config: NextConfig = {}): 
     profileModule = "surfer.config.ts",
     agentProfileModule = "surfer.agent.ts",
     pluginPackages = [],
+    moduleAliases = {},
   } = options;
 
   deploymentProviders(profile.data);
   checkedPlugins(profile.plugins);
 
-  const aliases = {
-    "@sdmx-surfer/profile": path.join(appDir, profileModule),
-    "@sdmx-surfer/agent-profile": path.join(appDir, agentProfileModule),
-  };
+  const aliases = Object.fromEntries(
+    Object.entries({
+      "@sdmx-surfer/profile": profileModule,
+      "@sdmx-surfer/agent-profile": agentProfileModule,
+      ...moduleAliases,
+    }).map(([name, file]) => [name, path.join(appDir, file)]),
+  );
   // Turbopack resolves alias targets as module requests from the project
   // directory, so they are relative to it rather than absolute.
   const turbopackAliases = Object.fromEntries(

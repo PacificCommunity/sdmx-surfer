@@ -65,7 +65,7 @@ async function inBatches<T>(
 
 /** Query keys actually used by Country Snapshots, one per dataflow. */
 function snapshotKeys(): Array<[string, string]> {
-  const src = readFileSync("lib/country-snapshots/catalogue.generated.ts", "utf8");
+  const src = readFileSync("content/country-snapshots/catalogue.generated.ts", "utf8");
   const urls = [...src.matchAll(/https?:\/\/[^"'`\s]+\/data\/[^"'`\s]+/g)].map(
     (m) => m[0],
   );

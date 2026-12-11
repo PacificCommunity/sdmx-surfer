@@ -1,4 +1,3 @@
-import { checkedPlugins } from "@sdmx-surfer/core/plugins";
 import { withSurfer } from "@sdmx-surfer/core/next/with-surfer";
 import { profile } from "./surfer.config";
 
@@ -10,7 +9,15 @@ import { profile } from "./surfer.config";
 // clean 200. Vercel builds are unaffected, since the repo is the root there,
 // which is why this only ever bites in local development.
 export default withSurfer(
-  { appDir: __dirname, profile },
+  {
+    appDir: __dirname,
+    profile,
+    pluginPackages: ["@sdmx-surfer/country-snapshots"],
+    moduleAliases: {
+      "@sdmx-surfer/country-snapshots-content": "content/country-snapshots/index.ts",
+      "@sdmx-surfer/country-snapshots-copy": "content/country-snapshots/copy.ts",
+    },
+  },
   {
     outputFileTracingIncludes: {
       "/api/explore": ["./models/dataflow-index.json", "./models/dataflow-coverage.json"],
@@ -18,10 +25,10 @@ export default withSurfer(
       "/api/chat": ["./models/dataflow-coverage.json"],
     },
     async rewrites() {
-      // Country Snapshots' files sit in this app whether or not the profile
-      // lists the plugin; without it they answer 404. Goes once each app holds
-      // only the routes of the plugins it uses.
-      if (!checkedPlugins(profile.plugins).some((plugin) => plugin.id === "countrysnapshots")) {
+      // This app also builds with the reference profile
+      // (NEXT_PUBLIC_SURFER_PROFILE=reference), which lists no plugins; its
+      // Country Snapshots files then answer 404.
+      if (!profile.plugins.some((plugin) => plugin.id === "countrysnapshots")) {
         return {
           beforeFiles: [
             { source: "/countrysnapshots/:path*", destination: "/404" },

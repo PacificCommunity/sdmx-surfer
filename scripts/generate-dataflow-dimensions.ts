@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generate data/country-snapshots/dataflow-dimensions.json from the MCP
+ * Generate content/country-snapshots/dataflow-dimensions.json from the MCP
  * gateway for EVERY dataflow referenced by the catalogue.
  *
  * The renderers use this file to pick the country dimension for chart
@@ -14,10 +14,10 @@
  */
 import "dotenv/config";
 import { writeFileSync } from "node:fs";
-import { catalogue } from "../lib/country-snapshots/catalogue.generated";
+import { catalogue } from "../content/country-snapshots/catalogue.generated";
 import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/mcp-client";
 
-const OUT_PATH = "data/country-snapshots/dataflow-dimensions.json";
+const OUT_PATH = "content/country-snapshots/dataflow-dimensions.json";
 
 type StructureResult = {
   structure?: {

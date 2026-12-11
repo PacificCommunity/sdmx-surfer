@@ -1,0 +1,35 @@
+{
+  "name": "@sdmx-surfer/country-snapshots",
+  "version": "0.1.0",
+  "description": "Country Snapshots for SDMx Surfer: curated statistical profiles per country and theme, with comparisons, regional views and an assistant.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./components/*": "./src/components/*.tsx",
+    "./pages/*": "./src/pages/*.tsx",
+    "./*": "./src/*.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "@ai-sdk/react": "^3.0.136",
+    "ai": "^6.0.134",
+    "drizzle-orm": "^0.45.1",
+    "echarts": "^6.1.0",
+    "html2canvas-pro": "^2.0.4",
+    "jspdf": "^4.2.1",
+    "react-error-boundary": "^4.1.2",
+    "react-markdown": "^10.1.0",
+    "sdmx-dashboard-components": "1.0.0-rc.2",
+    "sdmx-json-parser": "^0.4.2",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@sdmx-surfer/core": "~0.1.0",
+    "@sdmx-surfer/ui": "~0.1.0",
+    "next": "^16.2.7",
+    "react": "^19.2.4"
+  }
+}

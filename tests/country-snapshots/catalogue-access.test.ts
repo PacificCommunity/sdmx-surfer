@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
 
-vi.mock("../../lib/country-snapshots/catalogue.generated", () => ({
+vi.mock("../../content/country-snapshots/catalogue.generated", () => ({
   catalogue: {
     generatedAt: "2026-06-08T00:00:00Z",
     sourceFile: "fixture.xlsx",
     countries: [
-      { code: "TO", name: "Tonga", region: "POL", mfatRelevant: true },
-      { code: "WS", name: "Samoa", region: "POL", mfatRelevant: true },
+      { code: "TO", name: "Tonga", region: "POL", featured: true },
+      { code: "WS", name: "Samoa", region: "POL", featured: true },
     ],
     themes: [
       { id: "I", slug: "context", title: "Context", order: 1 },
@@ -38,7 +38,7 @@ vi.mock("../../lib/country-snapshots/catalogue.generated", () => ({
   },
 }));
 
-import { renderCatalogueForPrompt, getMode } from "../../lib/country-snapshots/catalogue-access";
+import { renderCatalogueForPrompt, getMode } from "@sdmx-surfer/country-snapshots/catalogue-access";
 
 describe("renderCatalogueForPrompt", () => {
   it("includes every theme title", () => {
@@ -64,10 +64,10 @@ describe("renderCatalogueForPrompt", () => {
     expect(text).toContain("(no data source)");
   });
 
-  it("lists every country with region and mfat flag", () => {
+  it("lists every country with its region name and featured flag", () => {
     const text = renderCatalogueForPrompt();
-    expect(text).toContain("TO: Tonga, POL, mfat=1");
-    expect(text).toContain("WS: Samoa, POL, mfat=1");
+    expect(text).toContain("TO: Tonga, Polynesia, MFAT-priority=1");
+    expect(text).toContain("WS: Samoa, Polynesia, MFAT-priority=1");
   });
 });
 

@@ -13,6 +13,7 @@ const ROOT = process.cwd();
 const PACKAGES: ReadonlyArray<{ dir: string; forbidden: readonly string[] }> = [
   { dir: "packages/core", forbidden: ["@sdmx-surfer/ui", "@sdmx-surfer/country-snapshots"] },
   { dir: "packages/ui", forbidden: ["@sdmx-surfer/country-snapshots"] },
+  { dir: "packages/country-snapshots", forbidden: [] },
 ];
 
 function walk(dir: string): string[] {
@@ -43,5 +44,37 @@ describe("package boundaries", () => {
     );
 
     expect(violations).toEqual([]);
+  });
+
+  it("keeps Country Snapshots' content (catalogue, chart-type cache) out of client components", () => {
+    const pluginRoot = resolve(ROOT, "packages/country-snapshots/src");
+    const files = walk(pluginRoot);
+    const moduleOf = (file: string) => file.replace(/\.tsx?$/, "");
+    // Value imports between the plugin's own modules, by module path.
+    const imports = new Map(
+      files.map((file) => [
+        moduleOf(file),
+        [...readFileSync(file, "utf8").matchAll(/^import (?!type )[^;]*?from ["'](\.[^"']*)["']/gm)].map(
+          ([, specifier]) => resolve(dirname(file), specifier),
+        ),
+      ]),
+    );
+    // Every module that loads the content, directly or through another.
+    const loadsContent = new Set([join(pluginRoot, "content")]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const [module, targets] of imports) {
+        if (!loadsContent.has(module) && targets.some((target) => loadsContent.has(target))) {
+          loadsContent.add(module);
+          grew = true;
+        }
+      }
+    }
+    const offenders = files
+      .filter((file) => readFileSync(file, "utf8").startsWith('"use client"'))
+      .filter((file) => loadsContent.has(moduleOf(file)))
+      .map((file) => relative(ROOT, file));
+
+    expect(offenders).toEqual([]);
   });
 });

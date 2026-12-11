@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 // Stub the chart-types cache so tests aren't dependent on the real probed data.
 // II.1 in TO/WS/VU has plenty of points (line); II.2 has 2 points (bar);
 // II.10 is a text indicator with no data source.
-vi.mock("../../lib/country-snapshots/chart-types.generated", () => ({
+vi.mock("../../content/country-snapshots/chart-types.generated", () => ({
   chartTypes: {
     "II.1": {
       TO: { type: "line", timePoints: 10, detectedAt: "2026-06-08", locked: true },
@@ -46,16 +46,16 @@ vi.mock("../../lib/country-snapshots/chart-types.generated", () => ({
 import {
   buildSnapshotConfig,
   toNativeDashboardConfig,
-} from "../../lib/country-snapshots/config-builder";
-import type { Catalogue } from "../../lib/country-snapshots/catalogue";
+} from "@sdmx-surfer/country-snapshots/config-builder";
+import type { Catalogue } from "@sdmx-surfer/country-snapshots/catalogue";
 
 const fixture: Catalogue = {
   generatedAt: "2026-06-08T00:00:00Z",
   sourceFile: "fixture",
   countries: [
-    { code: "TO", name: "Tonga", region: "POL", mfatRelevant: true },
-    { code: "WS", name: "Samoa", region: "POL", mfatRelevant: true },
-    { code: "VU", name: "Vanuatu", region: "MEL", mfatRelevant: true },
+    { code: "TO", name: "Tonga", region: "POL", featured: true },
+    { code: "WS", name: "Samoa", region: "POL", featured: true },
+    { code: "VU", name: "Vanuatu", region: "MEL", featured: true },
   ],
   themes: [{ id: "II", slug: "health", title: "Health", order: 2 }],
   indicators: [
@@ -400,8 +400,8 @@ describe("toNativeDashboardConfig", () => {
         // sorted-by-name fixture countries: TO and WS both have data
         ...[0, 1].map((k) => {
           const all = [
-            { code: "TO", name: "Tonga", region: "POL" as const, mfatRelevant: true },
-            { code: "WS", name: "Samoa", region: "POL" as const, mfatRelevant: true },
+            { code: "TO", name: "Tonga", region: "POL", featured: true },
+            { code: "WS", name: "Samoa", region: "POL", featured: true },
           ];
           return all[k];
         }),
@@ -411,8 +411,8 @@ describe("toNativeDashboardConfig", () => {
         generatedAt: "x",
         sourceFile: "x",
         countries: [
-          { code: "TO", name: "Tonga", region: "POL", mfatRelevant: true },
-          { code: "WS", name: "Samoa", region: "POL", mfatRelevant: true },
+          { code: "TO", name: "Tonga", region: "POL", featured: true },
+          { code: "WS", name: "Samoa", region: "POL", featured: true },
         ],
         themes: [{ id: "II", slug: "health", title: "Health", order: 2 }],
         indicators: [
