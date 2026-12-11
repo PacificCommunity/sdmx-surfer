@@ -12,8 +12,6 @@ import {
   type SurferPlugin,
 } from "./plugins/types";
 
-/** The product core serves, as a footer Products entry beside the plugins'. */
-export const CORE_PRODUCT_NAME = "Data Surfer";
 
 /** Core's own items. */
 export const CORE_NAV: readonly NavContribution[] = [
@@ -21,7 +19,7 @@ export const CORE_NAV: readonly NavContribution[] = [
   { id: "explore", placement: "header", label: "Explore", href: "/explore" },
   { id: "gallery", placement: "header", label: "Gallery", href: "/gallery" },
   { id: "about", placement: "header", label: "About", href: "/about" },
-  { id: "surfer", placement: "footer", label: CORE_PRODUCT_NAME, href: "/" },
+  { id: "surfer", placement: "footer", label: profile.product.name, href: "/" },
 ];
 
 export type Navigation = Readonly<Record<NavPlacement, readonly NavContribution[]>>;

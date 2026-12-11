@@ -29,6 +29,7 @@ import { extractDashboardConfig } from "@sdmx-surfer/core/dashboard-messages";
 import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "@sdmx-surfer/core/chat-ui";
 import { PLATFORM_MODELS } from "@sdmx-surfer/core/platform-models";
 import type { ClientAgentEvent } from "@sdmx-surfer/core/agent-event-schema";
+import { profile } from "@sdmx-surfer/core/profile";
 
 function syncDashboardConfigIntoMessages(
   messages: UIMessage[],
@@ -734,7 +735,7 @@ export default function BuilderPage() {
 
   return (
     <div className="flex h-screen flex-col">
-      <h1 className="sr-only">Data Surfer dashboard builder</h1>
+      <h1 className="sr-only">{profile.product.name} dashboard builder</h1>
       {/* The PDH tool bar, as on .Stat and Microdata. Full width: this is an
           app screen, not a page in the site container. */}
       <AppHeader

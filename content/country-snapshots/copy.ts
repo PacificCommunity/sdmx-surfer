@@ -22,4 +22,5 @@ export const snapshotCopy: SnapshotCopy = {
   citation: { publisher: "SPC", platform: ".Stat" },
   exportSource: ".Stat (Pacific Data Hub)",
   exportHeading: "Data Surfer — Country Snapshot",
+  wordmark: "/brand/wordmark/country-snapshots-white.svg",
 };

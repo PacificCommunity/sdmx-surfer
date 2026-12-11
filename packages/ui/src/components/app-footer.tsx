@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BrandField } from "./brand-field";
-import { CORE_PRODUCT_NAME, NAVIGATION } from "@sdmx-surfer/core/navigation";
+import { NAVIGATION } from "@sdmx-surfer/core/navigation";
 import { profile } from "@sdmx-surfer/core/profile";
 
 /**
@@ -15,7 +15,7 @@ import { profile } from "@sdmx-surfer/core/profile";
 export function AppFooter({
   className,
   compact = false,
-  productName: name = CORE_PRODUCT_NAME,
+  productName: name = profile.product.name,
 }: {
   className?: string;
   compact?: boolean;

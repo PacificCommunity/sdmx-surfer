@@ -17,6 +17,7 @@
 import { db, usageLogs, dashboardSessions } from "./db";
 import { and, eq, gte, isNull, isNotNull, ne, sql } from "drizzle-orm";
 import { COST_TRUSTED_FROM } from "./admin-epoch";
+import { profile } from "./profile";
 
 const DEFAULT_DAILY_TURNS = 20;
 const DEFAULT_MAX_DASHBOARDS = 5;
@@ -158,7 +159,7 @@ export async function checkChatAllowed(
       status: 503,
       reason: "global_budget",
       message:
-        "Data Surfer has reached its AI usage budget for now, so new requests are paused while it is topped up. Your saved dashboards are still available.",
+        profile.product.name + " has reached its AI usage budget for now, so new requests are paused while it is topped up. Your saved dashboards are still available.",
     };
   }
 

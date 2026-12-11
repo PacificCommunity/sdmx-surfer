@@ -18,6 +18,7 @@ import type {
   SDMXTextConfig,
   SDMXVisualConfig,
 } from "@sdmx-surfer/core/types";
+import { profile } from "@sdmx-surfer/core/profile";
 
 const TYPE_LABELS: Record<SDMXComponentType, string> = {
   line: "Line chart",
@@ -396,7 +397,7 @@ function PanelEditor({
             ))}
           </ul>
           <p className="mt-2 text-xs text-on-surface-variant">
-            To change the data, ask Data Surfer in the chat, or edit the query in Code.
+            To change the data, ask {profile.product.name} in the chat, or edit the query in Code.
           </p>
         </div>
       )}

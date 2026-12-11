@@ -1,20 +1,21 @@
 import Link from "next/link";
 import { BrandField } from "./brand-field";
-import { CORE_PRODUCT_NAME, NAVIGATION } from "@sdmx-surfer/core/navigation";
+import { NAVIGATION } from "@sdmx-surfer/core/navigation";
 import { profile } from "@sdmx-surfer/core/profile";
 
 export interface Wordmark {
-  /** The product's name, as the wordmark's alt text. */
+  /** The product's name: the wordmark's alt text, or the text itself without artwork. */
   name: string;
-  /** White wordmark for the dark bar. */
-  src: string;
+  /** White wordmark for the dark bar, or null to set the name in type. */
+  src: string | null;
   /** Tailwind height class; a long name is set smaller to keep the bar balanced. */
   heightClass: string;
 }
 
-const DATA_SURFER_WORDMARK: Wordmark = {
-  name: CORE_PRODUCT_NAME,
-  src: "/brand/wordmark/data-surfer-white.svg",
+/** The deployment's own product (profile.product). */
+const PRODUCT_WORDMARK: Wordmark = {
+  name: profile.product.name,
+  src: profile.product.wordmark?.onDark ?? null,
   heightClass: "h-11",
 };
 
@@ -32,7 +33,7 @@ const DATA_SURFER_WORDMARK: Wordmark = {
  * AA at this size, and dark text holds 5.6:1.
  */
 export function AppHeader({
-  wordmark = DATA_SURFER_WORDMARK,
+  wordmark = PRODUCT_WORDMARK,
   home = "/",
   active,
   items = NAVIGATION.header,
@@ -82,7 +83,11 @@ export function AppHeader({
               bounding-box centre, which the florin's descender would otherwise
               pull off. So items-center is correct here and no nudge is needed.
               Caps are 49% of the image height, hence the larger h. */}
-          <img src={wordmark.src} alt={wordmark.name} className={wordmark.heightClass + " w-auto"} />
+          {wordmark.src ? (
+            <img src={wordmark.src} alt={wordmark.name} className={wordmark.heightClass + " w-auto"} />
+          ) : (
+            <span className="text-xl font-bold tracking-tight text-white">{wordmark.name}</span>
+          )}
         </Link>
 
         <div className="flex min-w-0 items-center gap-3">

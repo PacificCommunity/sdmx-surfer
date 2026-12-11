@@ -14,6 +14,7 @@ import {
   unpublishSession,
   type SessionData,
 } from "@sdmx-surfer/core/session";
+import { profile } from "@sdmx-surfer/core/profile";
 
 beforeEach(() => {
   mockFetch.mockReset();
@@ -290,7 +291,7 @@ describe("session client", () => {
         publicTitle: "Shared dashboard",
       })).resolves.toEqual({
         ok: false,
-        message: "Couldn't reach Data Surfer. Check your connection and try again.",
+        message: "Couldn't reach " + profile.product.name + ". Check your connection and try again.",
       });
     });
 

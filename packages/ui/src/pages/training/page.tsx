@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
+import { profile } from "@sdmx-surfer/core/profile";
 
 /**
  * Workshop sign-in. One shared code in, one personal account out.
@@ -78,7 +79,7 @@ export default function TrainingPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-surface px-4 py-12">
       <div className="w-full max-w-md rounded-[var(--radius-xl)] bg-surface-card p-8 shadow-ambient ghost-border">
-        <h1 className="type-headline-sm text-on-surface">Data Surfer training</h1>
+        <h1 className="type-headline-sm text-on-surface">{profile.product.name} training</h1>
 
         {account ? (
           <>

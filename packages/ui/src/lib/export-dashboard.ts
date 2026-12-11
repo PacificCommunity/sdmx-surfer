@@ -25,6 +25,7 @@ import {
   BRAND_GOOGLE_FONTS_HREF,
   BRAND_THEME,
 } from "./brand-theme";
+import { profile } from "@sdmx-surfer/core/profile";
 
 const EXPORT_THEME_CSS = `
     :root {
@@ -434,7 +435,7 @@ function renderDataSourcesPage(
   const uniqueSourceNames = Array.from(
     new Set(sources.map((s) => s.endpointName)),
   );
-  const footerText = "Exported from Data Surfer on " +
+  const footerText = "Exported from " + profile.product.name + " on " +
     new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) +
     "  ·  Data from " + uniqueSourceNames.join(", ");
   pdf.text(footerText, margin, y);
@@ -474,7 +475,7 @@ export async function exportToHtml(
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(title)} — Data Surfer</title>
+  <title>${escapeHtml(title)} — ${escapeHtml(profile.product.name)}</title>
   <style>
     ${EXPORT_THEME_CSS}
     ${EXPORT_LAYOUT_CSS}
@@ -526,7 +527,7 @@ export async function exportToHtml(
   </div>
 
   <div class="footer">
-    Exported from Data Surfer on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
+    Exported from ${escapeHtml(profile.product.name)} on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
     &middot; Data from ${escapeHtml(credit)}
     <br>
     <span class="config-toggle" onclick="var b=document.getElementById('config-json');b.style.display=b.style.display==='block'?'none':'block'">
@@ -605,7 +606,7 @@ export function exportToHtmlLive(config: SDMXDashboardConfig) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(title)} — Data Surfer</title>
+  <title>${escapeHtml(title)} — ${escapeHtml(profile.product.name)}</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5/dist/css/bootstrap-grid.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5/dist/css/bootstrap-utilities.min.css">
   <link rel="stylesheet" href="${esmDashboardPackage}/dist/style.css">
@@ -639,7 +640,7 @@ export function exportToHtmlLive(config: SDMXDashboardConfig) {
   <div id="root"><div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div></div>
 
   <div class="footer">
-    Exported from Data Surfer on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
+    Exported from ${escapeHtml(profile.product.name)} on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
     &middot; Data from ${escapeHtml(credit)}
     &middot; <em>Interactive — fetches live data. Must be served over HTTP.</em>
   </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { profile } from "@sdmx-surfer/core/profile";
 
 /**
  * Banner shown when the app is served from a *.vercel.app host — which,
@@ -37,7 +38,7 @@ export function DevHostBanner() {
       <div className="flex max-w-2xl items-center gap-3 rounded-lg bg-[#c2410c]/85 px-4 py-2.5 text-sm text-white shadow-lg backdrop-blur-[20px]">
         <p className="leading-snug">
           You are on the <span className="font-semibold">development</span>{" "}
-          version of Data Surfer. Stay here to try what&apos;s next, or use{" "}
+          version of {profile.product.name}. Stay here to try what&apos;s next, or use{" "}
           <a
             href={stableUrl}
             className="font-semibold underline decoration-[#fed7aa] underline-offset-2 hover:text-[#fed7aa]"

@@ -79,6 +79,18 @@ export interface SurferProfile {
   };
 
   /**
+   * What the deployment calls the product, in page titles, emails, the
+   * header and every sentence that names it ("Data Surfer is working on a
+   * reply"): SDMx Surfer under the organisation's own name.
+   */
+  product: {
+    /** e.g. "Data Surfer". */
+    name: string;
+    /** Wordmark artwork (public paths), or null to set the name in type. */
+    wordmark: { onDark: string; onLight: string } | null;
+  };
+
+  /**
    * The umbrella brand the product sits under, shown before the product's
    * wordmark in the header, footer and sign-in page. Null when there is none.
    */
@@ -160,6 +172,11 @@ export interface SurferProfile {
   home: {
     /** Small label above the headline, or null for none. */
     kicker: string | null;
+    /**
+     * The hero's headline, then words set after it in the accent colour. A
+     * "ƒ" in `text` is drawn as the product's florin glyph.
+     */
+    headline: { text: string; accent: string };
     /** The paragraph under the headline. */
     lead: string;
     /** Cards beside the hero; those with an href link there. */

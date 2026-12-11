@@ -60,4 +60,6 @@ export interface SnapshotCopy {
   exportSource: string;
   /** Heading of an exported PDF, before the page's own title. */
   exportHeading: string;
+  /** White wordmark for the header bar (a public path), or null to set the name in type. */
+  wordmark: string | null;
 }

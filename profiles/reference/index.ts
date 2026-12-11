@@ -71,6 +71,8 @@ export const referenceProfile: SurferProfile = {
     accessContact: "the administrator of this site",
   },
 
+  product: { name: "SDMx Surfer", wordmark: null },
+
   hub: null,
 
   brand: {
@@ -123,6 +125,7 @@ export const referenceProfile: SurferProfile = {
 
   home: {
     kicker: null,
+    headline: { text: "Explore the", accent: "data" },
     lead:
       "Explore official statistics through conversation. Describe what you want to know, and the AI finds the data, builds the charts, and digs deeper with you.",
     stats: [

@@ -17,6 +17,7 @@ import {
 import { checkTurnCap } from "../../turn-cap";
 import { checkGlobalBudget } from "@sdmx-surfer/core/usage-caps";
 import { chatDisabled, chatDisabledResponse } from "@sdmx-surfer/core/chat-availability";
+import { profile } from "@sdmx-surfer/core/profile";
 
 // Per-page snapshot chats are read-only and tightly capped. The index
 // (entry-page) mode is a full builder agent and needs more room.
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
       {
         error: "global_budget",
         message:
-          "Data Surfer has reached its AI usage budget for now, so new requests are paused while it is topped up. The snapshot pages themselves are still available.",
+          profile.product.name + " has reached its AI usage budget for now, so new requests are paused while it is topped up. The snapshot pages themselves are still available.",
       },
       { status: 503 },
     );

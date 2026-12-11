@@ -9,6 +9,7 @@ import { BrandField } from "../../components/brand-field";
 import type { OAuthProviderInfo } from "@sdmx-surfer/core/oauth-providers";
 import { EmailProofPanel, type PasswordPolicy } from "./email-proof-panel";
 import { profile } from "@sdmx-surfer/core/profile";
+import { ProductWordmark } from "../../components/product-wordmark";
 
 function getSafeCallbackUrl(rawCallbackUrl: string | null): string {
   if (!rawCallbackUrl) return "/";
@@ -412,10 +413,10 @@ export function LoginView(props: LoginProps) {
               className="h-10 w-auto"
             />
           )}
-          <img
-            src="/brand/wordmark/data-surfer-white.svg"
-            alt="Data Surfer"
-            className="h-16 w-auto"
+          <ProductWordmark
+            background="dark"
+            imageClassName="h-16 w-auto"
+            textClassName="text-4xl font-bold tracking-tight text-white"
           />
           <p className="text-base leading-relaxed text-white/90">{profile.copy.tagline}</p>
         </div>

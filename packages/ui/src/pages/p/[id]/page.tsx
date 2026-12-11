@@ -12,6 +12,7 @@ import { AppHeader } from "../../../components/app-header";
 import { AppFooter } from "../../../components/app-footer";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
 import { PUBLISHED_DASHBOARD_NOTICE } from "@sdmx-surfer/core/published-notice";
+import { profile } from "@sdmx-surfer/core/profile";
 
 const DASHBOARD_CARD_SCROLL_CLASS =
   "max-w-full overflow-x-auto rounded-[var(--radius-xl)] bg-surface-card p-8 shadow-ambient";
@@ -190,7 +191,7 @@ export default function PublicDashboardPage() {
           config={config}
           trailing={
             <>
-              Built with <Link href="/" className="text-link hover:text-link-hover hover:underline">Data Surfer</Link>
+              Built with <Link href="/" className="text-link hover:text-link-hover hover:underline">{profile.product.name}</Link>
             </>
           }
         />

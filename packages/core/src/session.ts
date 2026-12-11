@@ -2,6 +2,7 @@ import type { UIMessage } from "ai";
 import { translateStoredSession } from "./extra-options";
 import type { SDMXDashboardConfig } from "./types";
 import type { ClientAgentEvent } from "./agent-event-schema";
+import { profile } from "./profile";
 
 export interface SessionData {
   sessionId: string;
@@ -199,7 +200,7 @@ export async function publishSession(
       },
     };
   } catch {
-    return { ok: false, message: "Couldn't reach Data Surfer. Check your connection and try again." };
+    return { ok: false, message: "Couldn't reach " + profile.product.name + ". Check your connection and try again." };
   }
 }
 

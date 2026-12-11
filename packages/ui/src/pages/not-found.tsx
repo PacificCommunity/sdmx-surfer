@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { BrandField } from "../components/brand-field";
 import { AppFooter } from "../components/app-footer";
+import { profile } from "@sdmx-surfer/core/profile";
+import { ProductWordmark } from "../components/product-wordmark";
 
-export const metadata = { title: "Page not found — Data Surfer" };
+export const metadata = { title: "Page not found — " + profile.product.name };
 
 /**
  * 404.
@@ -24,11 +26,13 @@ export default function NotFound() {
         className="flex flex-1 items-center justify-center px-6 py-16"
       >
         <div className="max-w-md text-center">
-          <img
-            src="/brand/wordmark/data-surfer.svg"
-            alt="Data Surfer"
-            className="mx-auto mb-8 h-12 w-auto"
-          />
+          <div className="mb-8 flex justify-center">
+            <ProductWordmark
+              background="light"
+              imageClassName="h-12 w-auto"
+              textClassName="text-3xl font-bold tracking-tight text-primary"
+            />
+          </div>
           <p className="type-label-md mb-2 text-on-tertiary-fixed-variant">
             404
           </p>
@@ -45,7 +49,7 @@ export default function NotFound() {
               href="/"
               className="rounded-[var(--radius-md)] bg-primary px-4 py-2 text-sm font-medium text-on-primary transition-colors hover:bg-primary-dark"
             >
-              Go to Data Surfer
+              Go to {profile.product.name}
             </Link>
             <Link
               href="/explore"

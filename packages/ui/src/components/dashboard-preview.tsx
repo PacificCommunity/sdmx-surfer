@@ -26,6 +26,7 @@ import {
   describeRenderError,
   findStackedTreemaps,
 } from "@sdmx-surfer/core/render-error-hints";
+import { profile } from "@sdmx-surfer/core/profile";
 
 const SDMXDashboard = SDMXDashboardDynamic;
 
@@ -344,7 +345,7 @@ export const DashboardPreview = memo(function DashboardPreview({
             Your dashboard will appear here
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-on-surface-variant">
-            Ask a question in the chat. Data Surfer finds the data in official
+            Ask a question in the chat. {profile.product.name} finds the data in official
             sources and lays out charts, maps and tables here.
           </p>
         </div>
@@ -591,7 +592,7 @@ function DashboardFeedback({
   return (
     <div className="mt-6 flex flex-wrap items-center gap-3 text-sm text-on-surface-variant">
       {answer ? (
-        <p role="status">Thanks. Answers like this help Data Surfer learn what works.</p>
+        <p role="status">Thanks. Answers like this help {profile.product.name} learn what works.</p>
       ) : (
         <>
           <p>Is this dashboard useful?</p>

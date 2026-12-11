@@ -3,12 +3,13 @@ import { isPluginEnabled } from "@sdmx-surfer/core/deployment";
 import { COUNTRY_SNAPSHOTS_PLUGIN_ID } from "../plugin";
 import { AppHeader, type Wordmark } from "@sdmx-surfer/ui/components/app-header";
 import { AppFooter } from "@sdmx-surfer/ui/components/app-footer";
+import { snapshotCopy } from "../copy";
 
-// Country Snapshots is a much longer word at the same cap height as Data
-// Surfer, so it is set smaller to keep the bar from being all wordmark.
+// Country Snapshots is a much longer word at the same cap height as the
+// product's, so it is set smaller to keep the bar from being all wordmark.
 const COUNTRY_SNAPSHOTS_WORDMARK: Wordmark = {
   name: "Country Snapshots",
-  src: "/brand/wordmark/country-snapshots-white.svg",
+  src: snapshotCopy.wordmark,
   heightClass: "h-6",
 };
 
@@ -18,11 +19,10 @@ const COUNTRY_SNAPSHOTS_WORDMARK: Wordmark = {
  * Surfer sign-in, enforced by the proxy (proxy.ts), which sends signed-out
  * visitors to /login and back.
  *
- * Country Snapshots is a sibling of Data Surfer under the Pacific Data Hub
- * rather than a section of it: separate audience, separate access, its own
- * name. So it wears the same PDH bar with its own wordmark, C⊙UNTRY
- * SNAPSHOTS, the way .STAT EXPL⊙RER and PACIFIC MΛP do, and its logo links to
- * its own home rather than to Data Surfer's.
+ * Country Snapshots is a sibling of the deployment's product rather than a
+ * section of it: separate audience, separate access, its own name. So it
+ * wears the same bar with its own wordmark (for PDH, C⊙UNTRY SNAPSHOTS, the
+ * way .STAT EXPL⊙RER and PACIFIC MΛP do), and its logo links to its own home.
  */
 export default function CountrySnapshotsLayout({
   children,

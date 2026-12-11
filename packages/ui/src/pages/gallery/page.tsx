@@ -6,6 +6,7 @@ import { SurferLogo } from "../../components/surfer-logo";
 import { AppHeader } from "../../components/app-header";
 import { AppFooter } from "../../components/app-footer";
 import { BrandField } from "../../components/brand-field";
+import { profile } from "@sdmx-surfer/core/profile";
 
 interface PublishedDashboardSummary {
   id: string;
@@ -56,7 +57,7 @@ export default function GalleryPage() {
             Explore published SDMx dashboards
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-on-surface-variant">
-            Browse dashboards shared from Data Surfer. Open any dashboard to
+            Browse dashboards shared from {profile.product.name}. Open any dashboard to
             inspect the charts, export it, or continue the exploration in the builder.
           </p>
         </BrandField>

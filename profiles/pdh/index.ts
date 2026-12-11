@@ -17,6 +17,14 @@ export const pdhProfile: SurferProfile = {
     accessContact: "your SPC administrator",
   },
 
+  product: {
+    name: "Data Surfer",
+    wordmark: {
+      onDark: "/brand/wordmark/data-surfer-white.svg",
+      onLight: "/brand/wordmark/data-surfer.svg",
+    },
+  },
+
   hub: {
     name: "Pacific Data Hub",
     logo: { src: "/brand/logos/logo_horizontal_white_orange.svg", alt: "Pacific Data Hub" },
@@ -162,6 +170,7 @@ export const pdhProfile: SurferProfile = {
 
   home: {
     kicker: "Built in the Pacific",
+    headline: { text: "Surƒ the", accent: "Data" },
     lead:
       "Explore Pacific statistics through conversation. Describe what you want to know, and the AI discovers data, builds visualisations, and digs deeper with you.",
     stats: [

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { describe, it, expect, vi, afterAll } from "vitest";
 
 // Build the core with the reference profile (profiles/reference), chosen the
@@ -16,7 +17,7 @@ import { withDefaultEndpoint } from "@sdmx-surfer/core/mcp-default-endpoint";
 import { isPluginEnabled } from "@sdmx-surfer/core/deployment";
 import { NAVIGATION } from "@sdmx-surfer/core/navigation";
 
-const PDH_SPECIFICS = /Pacific|GEO_PICT|pacificdata|EEZ|EPSG:3832|pacific-eez|Samoa|PICT/;
+const PDH_SPECIFICS = /Pacific|GEO_PICT|pacificdata|EEZ|EPSG:3832|pacific-eez|Samoa|PICT|Data Surfer/;
 
 const mapDashboard = (map: Record<string, unknown>) =>
   dashboardToolConfigSchema.parse({
@@ -94,5 +95,16 @@ describe("gateway calls without endpoint=", () => {
     expect(withDefaultEndpoint(tool({ dataflow_ids: {} }), { dataflow_ids: ["A", "B"] })).toEqual({
       dataflow_ids: ["A", "B"],
     });
+  });
+});
+
+describe("the packages", () => {
+  // The product's name is the deployment's (profile.product.name). Comments
+  // may still name PDH's; strings and JSX text may not.
+  it("never write the PDH product name into what users see", () => {
+    const offenders = execFileSync("git", ["grep", "-n", "Data Surfer", "--", "packages"], { encoding: "utf8" })
+      .split("\n")
+      .filter((line) => line && !/^[^:]+:\d+:\s*(\/\/|\*|\/\*|\{\/\*)/.test(line));
+    expect(offenders).toEqual([]);
   });
 });

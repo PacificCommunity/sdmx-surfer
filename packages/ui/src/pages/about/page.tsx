@@ -4,8 +4,8 @@ import { BrandField } from "../../components/brand-field";
 import { profile } from "@sdmx-surfer/core/profile";
 
 export const metadata = {
-  title: "About · Data Surfer",
-  description: "About Data Surfer and what it records.",
+  title: "About · " + profile.product.name,
+  description: "About " + profile.product.name + " and what it records.",
 };
 
 export default async function AboutPage({
@@ -36,7 +36,7 @@ export default async function AboutPage({
         )}
         <BrandField variant="panel" patternArea="right" className="rounded-[var(--radius-md)] px-8 py-8">
           <h1 className="font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-primary">
-            Data Surfer
+            {profile.product.name}
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-on-surface-variant">
             {profile.about.intro}
@@ -82,7 +82,7 @@ export default async function AboutPage({
             </li>
             <li>
               Usage records for each request to the assistant, including short
-              excerpts of your prompt and of the reply. Only the Data Surfer
+              excerpts of your prompt and of the reply. Only the {profile.product.name}
               administrators can read them, for quality review and to handle
               abuse. The excerpts are removed after 3 months. The usage counts
               and costs are kept, because they count toward the service&apos;s
