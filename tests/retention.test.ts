@@ -41,7 +41,7 @@ vi.mock("@sdmx-surfer/core/db", async () => {
 });
 
 import { cronAuthorized, retentionCutoffs, runRetention } from "@sdmx-surfer/core/retention";
-import { GET } from "@/app/api/cron/retention/route";
+import { GET } from "@sdmx-surfer/core/routes/api/cron/retention";
 
 const dialect = new PgDialect();
 const render = (where: SQL) => {

@@ -15,6 +15,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint .",
+    "surfer": "tsx node_modules/@sdmx-surfer/core/src/cli/surfer.ts",
     "build-index": "npx tsx scripts/build-index.ts",
     "build-coverage": "npx tsx scripts/build-coverage.ts",
     "set-password": "npx tsx scripts/set-password.ts",

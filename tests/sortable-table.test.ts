@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dateValue, sortRowsByValue } from "@/app/admin/useSortableTable";
+import { dateValue, sortRowsByValue } from "@sdmx-surfer/ui/pages/admin/useSortableTable";
 
 describe("dateValue", () => {
   it("converts ISO strings to timestamps and orders them correctly", () => {

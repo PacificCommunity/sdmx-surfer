@@ -82,7 +82,7 @@ import {
   magicLinkRefSuffix,
   tombstoneEmail,
 } from "@sdmx-surfer/core/account-deletion";
-import { DELETE } from "@/app/api/account/route";
+import { DELETE } from "@sdmx-surfer/core/routes/api/account";
 
 const dialect = new PgDialect();
 const render = (where: SQL | undefined) => {

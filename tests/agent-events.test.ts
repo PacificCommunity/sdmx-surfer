@@ -32,7 +32,7 @@ import {
   toolEventRow,
 } from "@sdmx-surfer/core/agent-events";
 import { classifyDashboardChange } from "@sdmx-surfer/core/dashboard-change";
-import { POST } from "@/app/api/sessions/[id]/events/route";
+import { POST } from "@sdmx-surfer/core/routes/api/sessions/[id]/events";
 import type { SDMXDashboardConfig, SDMXVisualConfig } from "@sdmx-surfer/core/types";
 
 const APP = "http://localhost:3000";

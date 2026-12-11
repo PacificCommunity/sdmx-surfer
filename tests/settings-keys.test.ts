@@ -15,7 +15,7 @@ vi.mock("@sdmx-surfer/core/db", () => ({
   userApiKeys: {},
 }));
 
-import { GET } from "@/app/api/settings/keys/route";
+import { GET } from "@sdmx-surfer/core/routes/api/settings/keys";
 import { encryptApiKey } from "@sdmx-surfer/core/encryption";
 
 const SECRET = "settings-keys-test-secret-16-chars";

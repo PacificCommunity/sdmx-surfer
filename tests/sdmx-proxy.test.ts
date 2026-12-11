@@ -5,7 +5,7 @@ vi.mock("@sdmx-surfer/core/rate-limit", () => ({
 }));
 
 import { NextRequest } from "next/server";
-import { GET } from "@/app/api/sdmx-proxy/route";
+import { GET } from "@sdmx-surfer/core/routes/api/sdmx-proxy";
 import { declaresOversizeBody, readCappedBody } from "@sdmx-surfer/core/capped-body";
 import { consumeRateLimit } from "@sdmx-surfer/core/rate-limit";
 

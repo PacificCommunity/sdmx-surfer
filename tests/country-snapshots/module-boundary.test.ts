@@ -35,11 +35,11 @@ function walk(dir: string): string[] {
   });
 }
 
-// A deployment switches the module on by listing its plugin in the profile,
-// so these may import its entry point, country-snapshots/plugin, and nothing
-// else of it.
-const PLUGIN_ENTRY_IMPORTERS = ["profiles", "surfer.config.ts"];
-const PLUGIN_ENTRY = /(^|\/)country-snapshots\/plugin$/;
+// A deployment switches the module on by listing its plugin in the profile
+// and its routes in surfer.routes.ts, so these may import its entry points,
+// country-snapshots/plugin and country-snapshots/routes, and nothing else.
+const PLUGIN_ENTRY_IMPORTERS = ["profiles", "surfer.config.ts", "surfer.routes.ts"];
+const PLUGIN_ENTRY = /(^|\/)country-snapshots\/(plugin|routes)$/;
 
 function isUnder(rel: string, paths: readonly string[]): boolean {
   return paths.some((p) => rel === p || rel.startsWith(p + "/"));

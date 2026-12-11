@@ -1,0 +1,50 @@
+// What core, UI and each plugin declare about the files an app must hold.
+//
+// Next.js finds pages, layouts, route handlers and the proxy only as files in
+// the app, and reads some of their exports statically: route segment config
+// (runtime, dynamic, maxDuration, revalidate) and the proxy's matcher are
+// dropped when re-exported from a package. So a package lists its files here,
+// with that config as data, and `surfer routes sync` writes the app's
+// one-line files with it as literals (cli/routes.ts). `surfer routes check`
+// fails when the app's files differ, so an upgrade that adds a route or
+// changes a duration cannot ship half-applied. See "The app's files" in
+// docs/superpowers/specs/2026-12-06-phase-c-architecture.md.
+
+/** Route segment config, written into the app file as literals. */
+export interface SegmentConfig {
+  runtime?: "nodejs" | "edge";
+  dynamic?: "auto" | "force-dynamic" | "error" | "force-static";
+  /** Seconds the function may run. */
+  maxDuration?: number;
+  revalidate?: number | false;
+}
+
+export interface RouteFile {
+  /** Path under the app's app/ directory, e.g. "api/chat/route.ts". */
+  file: string;
+  /** The module it re-exports, by package name, e.g. "@sdmx-surfer/core/routes/api/chat". */
+  module: string;
+  /** Names it re-exports: HTTP methods for a route handler, "default" and "metadata" for a page. */
+  exports: readonly string[];
+  segment?: SegmentConfig;
+  /** Why the segment config is what it is, kept as a comment in the app file. */
+  note?: string;
+}
+
+export interface RouteManifest {
+  /** The package the files come from, named in each file's header. */
+  source: string;
+  files: readonly RouteFile[];
+  /**
+   * Path prefixes (as the proxy matcher writes them, without the leading
+   * slash) that the sign-in proxy leaves alone: public pages, assets, and API
+   * routes that do their own authentication.
+   */
+  publicPaths?: readonly string[];
+}
+
+/** The proxy file: the sign-in middleware and the paths it covers. */
+export interface ProxyFile {
+  /** The module exporting the middleware as default. */
+  module: string;
+}

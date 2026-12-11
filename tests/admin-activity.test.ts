@@ -13,7 +13,7 @@ vi.mock("@sdmx-surfer/core/db", () => ({
   },
 }));
 
-import { GET } from "@/app/api/admin/activity/route";
+import { GET } from "@sdmx-surfer/core/routes/api/admin/activity";
 
 const ADMIN = {
   user: { userId: "admin-1", email: "admin@spc.int", role: "admin" },

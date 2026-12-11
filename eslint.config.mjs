@@ -88,19 +88,20 @@ export default [
   },
   {
     // A deployment switches Country Snapshots on by listing its plugin in the
-    // profile, so profiles and surfer.config.ts may import the module's entry
-    // point (country-snapshots/plugin), and nothing else of it. Mirrored by
+    // profile and its routes in surfer.routes.ts, so those files may import
+    // the module's entry points (country-snapshots/plugin and
+    // country-snapshots/routes), and nothing else of it. Mirrored by
     // tests/country-snapshots/module-boundary.test.ts.
-    files: ["profiles/**/*.{ts,tsx}", "surfer.config.ts"],
+    files: ["profiles/**/*.{ts,tsx}", "surfer.config.ts", "surfer.routes.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
         {
           patterns: [
             {
-              regex: "(^|/)country-snapshots(/(?!plugin$).*)?$",
+              regex: "(^|/)country-snapshots(/(?!(plugin|routes)$).*)?$",
               message:
-                "A profile may import Country Snapshots' plugin entry (country-snapshots/plugin) only.",
+                "Import Country Snapshots through its entry points (country-snapshots/plugin, country-snapshots/routes) only.",
             },
           ],
         },
