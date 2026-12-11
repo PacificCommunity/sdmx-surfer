@@ -152,32 +152,89 @@ Not yet tested: a Vercel build with a non-root Root Directory in a workspace
 repo, and a `github:` dependency on Vercel (which npm version its build image
 runs, and whether it reads the app's `.npmrc`).
 
+## Decisions (2026-12-11)
+
+### Core plus UI
+
+Core is two packages, released together from the core repository under one
+tag:
+
+- `@sdmx-surfer/core`: server and shared logic (today's `lib/`): agent loop,
+  MCP client, dashboard schema, compiler and safety, auth and admission,
+  database schema and migrations, the endpoint registry, the profile and
+  plugin contracts, route-handler modules, CLI.
+- `@sdmx-surfer/ui`: React (today's `components/`, the page modules, the
+  `use-config-history` hook), `styles.css` and the assets core renders.
+
+UI depends on core at the same version; core never imports UI (lint rule).
+The split is already clean: `lib/` imports nothing from `components/` or
+`app/`.
+
+### Plugin versions: peer dependency, types and an API number
+
+Three checks, each catching what the others miss:
+
+1. **`peerDependencies`** on `@sdmx-surfer/core` with a semver range. npm
+   refuses an install whose core is outside the range.
+2. **Types.** A plugin is typed against core's `SurferPlugin`; the app
+   compiles core and plugins together (`transpilePackages`), so a changed
+   contract fails the app's typecheck.
+3. **`PLUGIN_API_VERSION`**, an integer core exports and bumps only when the
+   plugin contract breaks. A plugin declares the number it was written for;
+   core checks it when the profile is loaded, which fails the build. This
+   catches `npm link` and `file:` setups, which npm does not check, and lets
+   a plugin survive core releases that leave the contract alone.
+
+npm's peer check against `github:…#tag` installs is tested in C1.
+
+### Navigation: plugins contribute, the profile has the last word
+
+A plugin declares contributions, each with an id and a placement:
+
+| Placement | Rendered as |
+|---|---|
+| `header` | an item in the header's nav, for a section of the product |
+| `footer` | a link in the footer's Products column, for a sibling product |
+| `explore` | a card above the catalogue on Explore |
+
+Core's own items (`home`, `explore`, `gallery`, `about`) carry ids too. Core
+lists its items, then each plugin's in the order the profile lists the
+plugins. The profile may reorder or hide items by id, per placement, without
+editing a plugin.
+
+### Providers: the gateway stays shared, Surfer decides
+
+The gateway is the same for every deployment and is not configured per
+adopter. Surfer already sends its default provider on every call
+(`profile.data.defaultEndpoint`, since phase B). An optional
+`profile.data.endpoints` names the providers a deployment may use; omitted,
+it may use every provider the registry knows. The allow-list is enforced in
+Surfer: the agent's tool calls, data URLs the gateway is asked to fetch,
+dashboard safety, the SDMx proxy, the CSP and the prompt all read it.
+
 ## Plan
 
 - **C1. Monorepo inside this repository.** Low risk for production because
   the PDH app stays at the repository root, so the `sdmx-surfer` Vercel project
-  (production and dev) keeps its settings. `packages/core` and
+  (production and dev) keeps its settings. `packages/core`, `packages/ui` and
   `packages/country-snapshots` become workspaces; `apps/reference` holds the
   reference app, and the reference Vercel project's Root Directory moves to
   `apps/reference`. Code moves into the packages in slices, each green on lint,
-  tests and both builds.
-- **C2. Route manifest and CLI.** `surfer routes sync/check`, ops scripts as
-  commands, `withSurfer()`.
-- **C3. Split repositories.** Move `packages/core` and the plugins into their
-  repositories with history (`git subtree split` or `git filter-repo`); the PDH
-  repository keeps the app. Tag `v1.0.0` in each; switch the apps from
-  workspace links to `github:…#v1.0.0`; add the template app and an adopter's
-  guide.
+  tests and both builds. Two apps need the same thin route files and Next
+  config, so the route manifest, `surfer routes sync/check` and
+  `withSurfer()` come in C1 rather than C2.
+- **C2. CLI.** Ops scripts as commands (`surfer migrate`, `surfer
+  set-password`, `surfer build-index`, …).
+- **C3. Split repositories.** Move `packages/core` and `packages/ui` into the
+  core repository and the plugins into theirs, with history (`git subtree
+  split` or `git filter-repo`); the PDH repository keeps the app. Tag `v1.0.0`
+  in each; switch the apps from workspace links to `github:…#v1.0.0`; add the
+  template app and an adopter's guide.
 
 Production moves only when `dev` has been trialled; nothing in C1 requires it.
 
 ## Open questions
 
-- How a plugin declares which core versions it works with: `peerDependencies`
-  on core's `package.json` version (to be tested with git dependencies), a
-  compatibility table in its README, or a check at startup.
-- One core package, or core plus UI split.
-- Whether the gateway gets an adopter-facing config (default endpoint, allowed
-  providers), now that the app sends its default endpoint on every call.
-- How plugins add header navigation and Explore entries, beyond their own
-  routes.
+- Whether the dataflow index and coverage builders stay in core (generic, per
+  endpoint) or move to each specialisation. They move to core in C1 as they
+  are, gated by the profile.

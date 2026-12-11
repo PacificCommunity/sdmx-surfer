@@ -149,6 +149,8 @@ move to the core prompt.
 
 ## Open questions
 
-- Package granularity in core (one package, or core plus UI) and versioning policy across the three repositories.
-- Whether the dataflow index and coverage builders belong to core (generic, per endpoint) or to each specialisation.
-- How the gateway is configured per adopter (its default endpoint and allowed providers live there).
+Package granularity, plugin versioning, plugin navigation and per-adopter
+gateway configuration were decided on 2026-12-11; see "Decisions" in
+`2026-12-06-phase-c-architecture.md`. Still open: whether the dataflow index
+and coverage builders belong to core (generic, per endpoint) or to each
+specialisation.
