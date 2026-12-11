@@ -24,21 +24,5 @@ export default withSurfer(
       "/api/explore/**": ["./models/dataflow-coverage.json"],
       "/api/chat": ["./models/dataflow-coverage.json"],
     },
-    async rewrites() {
-      // This app also builds with the reference profile
-      // (NEXT_PUBLIC_SURFER_PROFILE=reference), which lists no plugins; its
-      // Country Snapshots files then answer 404.
-      if (!profile.plugins.some((plugin) => plugin.id === "countrysnapshots")) {
-        return {
-          beforeFiles: [
-            { source: "/countrysnapshots/:path*", destination: "/404" },
-            { source: "/api/countrysnapshots/:path*", destination: "/404" },
-          ],
-          afterFiles: [],
-          fallback: [],
-        };
-      }
-      return [];
-    },
   },
 );

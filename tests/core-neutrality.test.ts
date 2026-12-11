@@ -1,14 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { describe, it, expect, vi, afterAll } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
-// Build the core with the reference profile (profiles/reference), chosen the
-// way a deployment chooses it. Hoisted so surfer.config.ts reads it on import.
-vi.hoisted(() => {
-  process.env.NEXT_PUBLIC_SURFER_PROFILE = "reference";
-});
-afterAll(() => {
-  delete process.env.NEXT_PUBLIC_SURFER_PROFILE;
-});
+// Core as the reference app builds it: the modules core imports as its
+// profile are the reference app's, as its own aliases map them.
+vi.mock("@sdmx-surfer/profile", () => import("../apps/reference/surfer.config"));
+vi.mock("@sdmx-surfer/agent-profile", () => import("../apps/reference/surfer.agent"));
 
 import { profile } from "@sdmx-surfer/core/profile";
 import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";

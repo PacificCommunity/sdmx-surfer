@@ -1,10 +1,8 @@
-// The reference profile: SDMx Surfer with no organisation's branding, on a
-// small, steady provider (the Bank for International Settlements). It proves
-// that core works without the Pacific Data Hub specialisation, and is the
-// starting point for an organisation adopting the core
-// (docs/superpowers/specs/2026-12-06-core-and-profiles-design.md, phase B).
-//
-// Reached from next.config.ts through surfer.config.ts, so relative imports only.
+// The reference app's profile: SDMx Surfer with no organisation's branding,
+// on a small, steady provider (the Bank for International Settlements). It
+// proves that core works without the Pacific Data Hub specialisation, and is
+// the starting point for an organisation adopting the core
+// (docs/superpowers/specs/2026-12-06-core-and-profiles-design.md).
 
 import type { BrandThemeColors, SurferProfile } from "@sdmx-surfer/core/profile/types";
 

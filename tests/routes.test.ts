@@ -4,11 +4,15 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { checkRoutes, planRouteFiles, renderRouteFile, syncRoutes } from "@sdmx-surfer/core/cli/routes";
 import type { RouteManifest } from "@sdmx-surfer/core/routes/types";
-import { ROUTE_MANIFESTS } from "../surfer.routes";
+import { ROUTE_MANIFESTS as PDH_ROUTES } from "../surfer.routes";
+import { ROUTE_MANIFESTS as REFERENCE_ROUTES } from "../apps/reference/surfer.routes";
 
-describe("this app's route files", () => {
-  it("match the manifests (run `npm run surfer -- routes sync` if not)", () => {
-    expect(checkRoutes(process.cwd(), ROUTE_MANIFESTS)).toEqual([]);
+describe("each app's route files", () => {
+  it.each([
+    ["the PDH app", ".", PDH_ROUTES],
+    ["the reference app", "apps/reference", REFERENCE_ROUTES],
+  ] as const)("match the manifests in %s (run `npm run surfer -- routes sync` there if not)", (_, dir, manifests) => {
+    expect(checkRoutes(join(process.cwd(), dir), manifests)).toEqual([]);
   });
 });
 

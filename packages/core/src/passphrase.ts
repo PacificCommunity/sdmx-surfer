@@ -1,3 +1,8 @@
+// The package ships this declaration for its untyped dependency, so apps that
+// compile core get it; an import cannot bring a declaration-only file in.
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+/// <reference path="./friendly-words.d.ts" />
+
 /**
  * Memorable passphrase generator, Glitch-URL flavour.
  *

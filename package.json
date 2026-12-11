@@ -7,7 +7,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
     "report:provenance": "tsx scripts/provenance-coverage.mts",
@@ -15,7 +16,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint .",
-    "surfer": "tsx node_modules/@sdmx-surfer/core/src/cli/surfer.ts",
+    "surfer": "surfer",
     "build-index": "npx tsx scripts/build-index.ts",
     "build-coverage": "npx tsx scripts/build-coverage.ts",
     "set-password": "npx tsx scripts/set-password.ts",

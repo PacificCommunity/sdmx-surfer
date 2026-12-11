@@ -12,6 +12,7 @@
     "./*": "./src/*.ts"
   },
   "files": [
+    "bin",
     "src",
     "drizzle"
   ],
@@ -36,5 +37,8 @@
   },
   "peerDependencies": {
     "next": "^16.2.7"
+  },
+  "bin": {
+    "surfer": "./bin/surfer.mjs"
   }
 }

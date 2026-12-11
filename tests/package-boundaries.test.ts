@@ -25,6 +25,9 @@ function walk(dir: string): string[] {
   });
 }
 
+// A client component: "use client" first, after any comment lines.
+const USE_CLIENT = /^(?:\s*\/\/[^\n]*\n)*\s*"use client"/;
+
 const SPECIFIER = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)["']([^"'\n]+)["']/g;
 
 describe("package boundaries", () => {
@@ -71,7 +74,7 @@ describe("package boundaries", () => {
       }
     }
     const offenders = files
-      .filter((file) => readFileSync(file, "utf8").startsWith('"use client"'))
+      .filter((file) => USE_CLIENT.test(readFileSync(file, "utf8")))
       .filter((file) => loadsContent.has(moduleOf(file)))
       .map((file) => relative(ROOT, file));
 
