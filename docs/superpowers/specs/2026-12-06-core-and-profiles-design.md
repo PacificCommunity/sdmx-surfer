@@ -147,6 +147,14 @@ domain seeds (`scripts/seed-allowed-domains.mts`), `LICENSE`, `AUTHORS`.
 Generic SDMx key syntax still sits in each profile's conventions and could
 move to the core prompt.
 
+Superseded by phase C1 (2026-12-11; status in
+`2026-12-06-phase-c-architecture.md`): the reference profile is now its own
+app, `apps/reference` (the sdmx-surfer-reference Vercel project builds it with
+Root Directory `apps/reference`), and `NEXT_PUBLIC_SURFER_PROFILE` and
+`INCLUDE_COUNTRY_SNAPSHOTS` are gone. The product wordmark and the default
+tokens are no longer core's: `profile.product` names the product, and UI's
+stylesheet has neutral defaults that the PDH app overrides.
+
 ## Open questions
 
 Package granularity, plugin versioning, plugin navigation and per-adopter

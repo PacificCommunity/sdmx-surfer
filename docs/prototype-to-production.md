@@ -174,7 +174,7 @@ What we have today:
 
 What is missing before public launch:
 
-- Rotation policy and procedure for the small set of platform secrets we actually hold: `AI_GATEWAY_API_KEY` (primary), the legacy `ANTHROPIC_API_KEY` until retired, the Google API key used for embeddings (`lib/embeddings.ts`), the Resend API key, and the encryption key that protects BYOK material at rest.
+- Rotation policy and procedure for the small set of platform secrets we actually hold: `AI_GATEWAY_API_KEY` (primary), the legacy `ANTHROPIC_API_KEY` until retired, the Google API key used for embeddings (`packages/core/src/embeddings.ts`), the Resend API key, and the encryption key that protects BYOK material at rest.
 - A documented secrets inventory: which keys exist, where they live, who can read them, who knows they exist.
 - A `next-auth 4 → 5` migration plan to remove the legacy `nodemailer` flows tracked in the security audit. This single piece of work closes the largest residual cluster of moderate-severity advisories.
 - A standing process for the dependency audit so it does not drift again. Recommended: monthly `npm audit` with an alert if the high count is non-zero, and a quarterly residual-classification review like the one in `SECURITY_AUDIT.md`.

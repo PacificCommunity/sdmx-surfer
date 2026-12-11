@@ -148,9 +148,11 @@ A throwaway npm-workspaces monorepo with core as a package and two apps
 | 8 | Token override from the profile on `<html>` | Applies (computed colour checked in the browser) |
 | 9 | Core installed from a git tag into a standalone app (`git+file:…#v0.1.0`) | Fails under npm 12 until `.npmrc` sets `allow-git=root`; then installs, the lockfile pins the commit, and 1–8 hold with both bundlers |
 
-Not yet tested: a Vercel build with a non-root Root Directory in a workspace
-repo, and a `github:` dependency on Vercel (which npm version its build image
-runs, and whether it reads the app's `.npmrc`).
+Tested in C1 (2026-12-11): a Vercel build with Root Directory
+`apps/reference` in this workspace works, once every package declares its own
+dependencies (see C1 status). Still untested: a `github:` dependency on
+Vercel (which npm version its build image runs, and whether it reads the
+app's `.npmrc`); it belongs to C3.
 
 ## Decisions (2026-12-11)
 
@@ -232,6 +234,46 @@ dashboard safety, the SDMx proxy, the CSP and the prompt all read it.
   template app and an adopter's guide.
 
 Production moves only when `dev` has been trialled; nothing in C1 requires it.
+
+### C1 status (2026-12-11)
+
+Done on branch `c1-workspaces`, each step green on tsc, eslint, vitest and
+both apps' webpack builds:
+
+- Workspaces `packages/core`, `packages/ui`, `packages/country-snapshots`,
+  `apps/reference`; the PDH app at the root.
+- Profile injection by alias (`@sdmx-surfer/profile`,
+  `@sdmx-surfer/agent-profile`), and the same mechanism for plugin content
+  (`withSurfer({ moduleAliases })`).
+- The route manifest and `surfer routes sync/check` came forward from C2, as
+  did `withSurfer()`. The CLI ships as core's `surfer` bin.
+- Country Snapshots as a plugin whose catalogue and copy the app supplies.
+- `profile.product` (name, wordmark) and `profile.home.headline`, so no package
+  carries the PDH product name.
+- Shared styles in `@sdmx-surfer/ui/styles.css` with neutral defaults; the PDH
+  stylesheet sets only PDH's tokens. The PDH build's compiled token values are
+  unchanged.
+- The provider allow-list, the plugin contract and plugin navigation, as
+  decided above.
+
+Found along the way:
+
+- **Proxy re-exports.** Next's static check accepts a re-exported proxy only as
+  a named `proxy` export, not as a default one (spike finding 4 covered only
+  the matcher). The generated `proxy.ts` exports `{ default as proxy }`.
+- **Undeclared dependencies.** The first Vercel build of `apps/reference` failed:
+  core and UI imported packages that only the root app declared, which resolve
+  in the workspace but not in a scoped install.
+  `tests/package-dependencies.test.ts` now checks every package and app.
+- **BotID.** It needs its browser half in every app. It now comes from core,
+  through a generated `instrumentation-client.ts`; the reference app had none.
+- **Peer checks.** npm's peer check holds for git-tag installs: a plugin
+  requiring `@sdmx-surfer/core@~0.1.0` against core `v0.2.0` fails with
+  `ERESOLVE`.
+
+Left for C2 and C3: ops scripts as `surfer` commands; scripts and tests still
+live at the repository root and move with their packages in C3; a `github:`
+dependency on Vercel.
 
 ## Open questions
 

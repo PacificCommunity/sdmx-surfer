@@ -1,7 +1,7 @@
 # Keyed SDMx Providers (Stats NZ) — Proxy Design
 
-Status: implemented 2026-04-21. See `app/api/sdmx-proxy/route.ts`,
-`app/sdmx-proxy-boot.tsx`, `lib/keyed-hosts.ts`.
+Status: implemented 2026-04-21. See `packages/core/src/routes/api/sdmx-proxy.ts`,
+`packages/ui/src/components/sdmx-proxy-boot.tsx`, `lib/keyed-hosts.ts`.
 
 ## Context
 
@@ -56,7 +56,7 @@ One map keyed by host, carrying `{ envVar, header, allowedPathPattern }`. The
 module is neutral (no `process.env` at import time) so it's safe to import
 from both the server route and the client wrapper.
 
-### 2. Server-side proxy route — `app/api/sdmx-proxy/route.ts`
+### 2. Server-side proxy route — `packages/core/src/routes/api/sdmx-proxy.ts`
 
 Defenses stacked in order:
 
@@ -88,7 +88,7 @@ Defenses stacked in order:
 - `Accept` and `Accept-Language` are forwarded so the library's format
   negotiation still works.
 
-### 3. Client-side fetch wrapper — `app/sdmx-proxy-boot.tsx`
+### 3. Client-side fetch wrapper — `packages/ui/src/components/sdmx-proxy-boot.tsx`
 
 Host set imported from `lib/keyed-hosts.ts` so server and client can't drift.
 When the wrapped fetch is called with a `Request` object, the wrapper
@@ -111,7 +111,7 @@ are added, they will need server-side proxy use directly.
 
 ### 5. Endpoints registry
 
-`lib/endpoints-registry.ts` gains:
+`packages/core/src/endpoints-registry.ts` gains:
 
 ```ts
 {

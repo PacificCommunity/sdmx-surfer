@@ -105,7 +105,7 @@ nOAuth. Since accounts here link on verified email, that would be an account
 takeover rather than only a bogus signup.
 
 `xms_edov` is Microsoft's answer to it, saying whether the address's domain is
-verified as belonging to the issuing tenant. `lib/auth.ts` requires it before
+verified as belonging to the issuing tenant. `packages/core/src/auth.ts` requires it before
 any admission rule runs, and refuses the sign-in otherwise, so a registration
 without the claim fails closed and logs one line naming the cause. Personal
 Microsoft accounts are accepted on their tenant id instead, their addresses
@@ -162,7 +162,7 @@ public sign-in that the providers exist to allow. Only `google`,
 open the door to our own account table.
 
 Rules 2 and 3 (plus the break-glass list) are one function, `isEmailAdmitted`
-in `lib/admission.ts`, shared by the `signIn` callback, the password provider
+in `packages/core/src/admission.ts`, shared by the `signIn` callback, the password provider
 and the email-proof flow, so a domain-admitted user can hold a password too.
 
 **Self-service password accounts.** Users at an admitted address can create a

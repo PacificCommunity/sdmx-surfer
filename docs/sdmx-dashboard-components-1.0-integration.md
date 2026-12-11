@@ -188,27 +188,27 @@ Paths are on `dev`. These assume the Library work is in the release the surfer i
 
 **Remove Highcharts**
 
-5. `components/sdmx-dashboard-dynamic.tsx`: drop the `highcharts` import and the `displayError` handler; keep the `dynamic(..., { ssr: false })` wrapper.
-6. `components/country-snapshots/snapshot-chart.tsx`: same for `SnapshotChart`; `SnapshotValue` is unchanged.
-7. `lib/use-highcharts-viewport-reflow.ts`: delete, with its calls in `app/p/[id]/page.tsx`, `app/dashboard/[id]/page.tsx` and `components/dashboard-preview.tsx`. 1.0 resizes charts itself.
+5. `packages/ui/src/components/sdmx-dashboard-dynamic.tsx`: drop the `highcharts` import and the `displayError` handler; keep the `dynamic(..., { ssr: false })` wrapper.
+6. `packages/country-snapshots/src/components/snapshot-chart.tsx`: same for `SnapshotChart`; `SnapshotValue` is unchanged.
+7. `lib/use-highcharts-viewport-reflow.ts`: delete, with its calls in `packages/ui/src/pages/p/[id]/page.tsx`, `packages/ui/src/pages/dashboard/[id]/page.tsx` and `packages/ui/src/components/dashboard-preview.tsx`. 1.0 resizes charts itself.
 
 **Builder preview**
 
-8. `components/dashboard-preview.tsx`: `onRenderComplete` and `VisualRenderStatus` stay as they are once L1 lands. Drop `.highcharts-container` from `LOAD_COMPLETE_SELECTOR` (`canvas` and `.ol-viewport` remain). In the `unhandledrejection` filter, replace `"Highcharts"` with `"ECharts"`; with L1 the library catches its own errors, so the filter becomes a safety net. `findStackedTreemaps` in `render-error-hints.ts` already flags a rendered treemap with `seriesCount > 1`; only its doc comment and message change: in 1.0 a varying `seriesBy` puts every series into one treemap with repeated tile names rather than stacking panels.
-9. `lib/render-error-hints.ts`: the codes and messages are the same as the fork's, but the `ERR_TREEMAP_STACKED` hint teaches the Highcharts `"plotOptions": { "series": { "stacking": "normal" } }`; replace it with `stacked: true`.
+8. `packages/ui/src/components/dashboard-preview.tsx`: `onRenderComplete` and `VisualRenderStatus` stay as they are once L1 lands. Drop `.highcharts-container` from `LOAD_COMPLETE_SELECTOR` (`canvas` and `.ol-viewport` remain). In the `unhandledrejection` filter, replace `"Highcharts"` with `"ECharts"`; with L1 the library catches its own errors, so the filter becomes a safety net. `findStackedTreemaps` in `render-error-hints.ts` already flags a rendered treemap with `seriesCount > 1`; only its doc comment and message change: in 1.0 a varying `seriesBy` puts every series into one treemap with repeated tile names rather than stacking panels.
+9. `packages/core/src/render-error-hints.ts`: the codes and messages are the same as the fork's, but the `ERR_TREEMAP_STACKED` hint teaches the Highcharts `"plotOptions": { "series": { "stacking": "normal" } }`; replace it with `stacked: true`.
 
 **Data requests**
 
-10. `app/sdmx-proxy-boot.tsx` and `app/api/sdmx-proxy/route.ts`: unchanged. With L2 the library no longer forces an `Accept` header, so the proxy's default of `version=1.0.0` and the parser's negotiation (L3) handle ECB, IMF and BIS. Keep the per-provider endpoint check (Fork features section) as a test.
+10. `packages/ui/src/components/sdmx-proxy-boot.tsx` and `packages/core/src/routes/api/sdmx-proxy.ts`: unchanged. With L2 the library no longer forces an `Accept` header, so the proxy's default of `version=1.0.0` and the parser's negotiation (L3) handle ECB, IMF and BIS. Keep the per-provider endpoint check (Fork features section) as a test.
 
 **Types and schema**
 
-11. `lib/types.ts`: match 1.0; `colorPalette` values become `string`; `extraOptions` stays `Record<string, unknown>` at the surfer boundary; add `xAxisTitle` and `yAxisTitle`.
-12. `lib/dashboard-schema.ts`, `lib/dashboard-authoring.ts`: `colorPalette` drops the `z.number()` branch; `axisTitle` compiles to `yAxisTitle` (L8) instead of `extraOptions`; the rest is in the next sections.
+11. `packages/core/src/types.ts`: match 1.0; `colorPalette` values become `string`; `extraOptions` stays `Record<string, unknown>` at the surfer boundary; add `xAxisTitle` and `yAxisTitle`.
+12. `packages/core/src/dashboard-schema.ts`, `packages/core/src/dashboard-authoring.ts`: `colorPalette` drops the `z.number()` branch; `axisTitle` compiles to `yAxisTitle` (L8) instead of `extraOptions`; the rest is in the next sections.
 
 **Tests** — three suites pin Highcharts output and change with the code: `tests/dashboard-authoring.test.ts` (the `compileTreemap` cases expect `plotOptions.treemap` from `withTreemapDefaults`), `tests/render-error-hints.test.ts` (expects `/stacking/` in the treemap hint) and `tests/system-prompt.test.ts` (expects `"stacking": "normal"`).
 
-**Exports** — `lib/export-dashboard.ts`, covered in Export to PDF and HTML.
+**Exports** — `packages/ui/src/lib/export-dashboard.ts`, covered in Export to PDF and HTML.
 
 **Docs** — `dashboard-architecture.md` and `stitch_assets/dashboard_architecture.md` say "Highcharts extraOptions pass-through"; update to ECharts. Highcharts is also named in `CLAUDE.md`, `README.md`, `docs/technical-reference.md`, `stitch_assets/stitch/oceanic_logic/DESIGN.md`, the chart-palette comment in `app/globals.css` and `scripts/repro_chart.mjs`; update them or the "No Highcharts" check fails. `SECURITY_AUDIT.md` is a dated record and stays.
 
@@ -219,7 +219,7 @@ Every saved dashboard lives in `dashboard_sessions.config_history` (a JSON array
 1. **Inventory first.** Count the distinct `extraOptions` key paths across all `config_history` entries, so the translator covers what the agent actually wrote.
 2. **One-off migration** with a backup of the table: translate each visual's `extraOptions`, then write back.
 3. **Load-time guard:** run the same translator when a config is loaded, and log any Highcharts key it cannot place. This covers configs created between the migration and the deploy, and configs pasted into the JSON editor.
-4. **Delete the compiler's Highcharts output:** `withTreemapDefaults` in `lib/dashboard-authoring.ts` injects `plotOptions.treemap` into every treemap. ECharts already colours each tile and uses a squarified layout by default, so the function can go.
+4. **Delete the compiler's Highcharts output:** `withTreemapDefaults` in `packages/core/src/dashboard-authoring.ts` injects `plotOptions.treemap` into every treemap. ECharts already colours each tile and uses a squarified layout by default, so the function can go.
 
 **Translation table.** In rc.1 a `bar` chart is horizontal with the value axis on `xAxis`, while Highcharts put the value axis on `yAxis` for every chart type; the axis rows flip for `bar`.
 
@@ -247,7 +247,7 @@ Keys that are already valid ECharts with the same meaning (`grid`, `legend.top`)
 
 Give the agent schema fields for what it actually needs and let the compiler write the ECharts options, so the next engine change touches the compiler only.
 
-**New intent fields** (`lib/dashboard-authoring.ts`, chart intent)
+**New intent fields** (`packages/core/src/dashboard-authoring.ts`, chart intent)
 
 | Field | Compiles to | Replaces |
 | --- | --- | --- |
@@ -255,7 +255,7 @@ Give the agent schema fields for what it actually needs and let the compiler wri
 | `categoryAxisTitle` (optional) | `xAxisTitle` | `extraOptions.xAxis.title.text` |
 | `stacked: true` | `extraOptions.series.stack = "total"` | `extraOptions.plotOptions.series.stacking: "normal"` |
 
-**System prompt** (`lib/system-prompt.ts`, lines 202–205 on `dev`)
+**System prompt** (`packages/core/src/system-prompt.ts`, lines 202–205 on `dev`)
 
 - "ALWAYS set `unit` — the library uses it for the y-axis label": no longer true. Keep the rule, with the reason rc.1 gives it: `unit` appears in tooltips, table headers and KPI values. Point to `axisTitle` for the axis label.
 - Replace the `extraOptions.yAxis.title` example with `axisTitle`.
@@ -270,7 +270,7 @@ Give the agent schema fields for what it actually needs and let the compiler wri
 
 ## Export to PDF and HTML
 
-All three export paths in `lib/export-dashboard.ts` were written for Highcharts SVG; under rc.1 charts are canvas. The static HTML export breaks outright, the PDF needs one adjustment, and the live HTML export needs new URLs.
+All three export paths in `packages/ui/src/lib/export-dashboard.ts` were written for Highcharts SVG; under rc.1 charts are canvas. The static HTML export breaks outright, the PDF needs one adjustment, and the live HTML export needs new URLs.
 
 | Export | Today | Under 1.0 | Change |
 | --- | --- | --- | --- |
@@ -356,14 +356,14 @@ Other branches of this repository: `origin/country-snapshots` shows 11 commits a
 
 ## Status (2 Nov 2026)
 
-Steps 1–10 of the integration order are done, step 6 on the forks only (no upstream PRs yet). `--apply` ran on 2 Nov against the database in `.env.local` and rewrote 19 sessions; the original data is in `dashboard_sessions_backup_extra_options_20261102024218`. `…_20261102024236` is a redundant copy of the already-migrated table, made by a second run before the script learned to back up only when it writes; it can be dropped. Charts default to the brand palette (`BRAND_CHART_THEME` in `lib/brand-theme.ts`, mirroring `--color-chart-*`).
+Steps 1–10 of the integration order are done, step 6 on the forks only (no upstream PRs yet). `--apply` ran on 2 Nov against the database in `.env.local` and rewrote 19 sessions; the original data is in `dashboard_sessions_backup_extra_options_20261102024218`. `…_20261102024236` is a redundant copy of the already-migrated table, made by a second run before the script learned to back up only when it writes; it can be dropped. Charts default to the brand palette (`BRAND_CHART_THEME` in `packages/ui/src/lib/brand-theme.ts`, mirroring `--color-chart-*`).
 
 | Piece | Where |
 | --- | --- |
 | Library | `gvdr/sdmx-dashboard-components`, branch `surfer-parity` (88d1d25): rc.1 plus L1, L2, L4–L12, an ESLint config, and fixes from the acceptance run (ERR_EMPTY for .Stat 404s, axis names inside the canvas, compact error panel, non-overlapping time labels, treemap default series). Version `1.0.0-rc.2`, 203 vitest tests |
 | Parser | `gvdr/sdmx-json-parser`, branch `dialects-0.4` (077b6ad): 0.4.1 with `prepare` build, ten provider fixtures, and `NO_RECORDS` for a .Stat `NoRecordsFound` 404 |
 | Install | The published npm releases `sdmx-dashboard-components@1.0.0-rc.2` (tag `next`, equal to upstream `main` after PRs #31–#49) and `sdmx-json-parser@^0.4.2`, since 9 Nov 2026. From 6 to 9 Nov `package.json` named the npm version but `package-lock.json` still resolved it to the fork's `v1.0.0-rc.2-surfer` tarball, which carries the same version number, so npm never fetched the registry build. The fork tarballs and `.npmrc` are gone. `vendor/` is gone |
-| Surfer | Branch `echarts-1.0`: Highcharts removed; `extraOptions` translator (`lib/extra-options.ts`) applied on load, on publish reads and in the JSON editor; `scripts/migrate-extra-options.mts` (`--inventory`, `--dry-run`, `--apply`); `axisTitle`, `categoryAxisTitle`, `stacked` intent fields; image-swap exports, also used by the country-snapshot PDF |
+| Surfer | Branch `echarts-1.0`: Highcharts removed; `extraOptions` translator (`packages/core/src/extra-options.ts`) applied on load, on publish reads and in the JSON editor; `scripts/migrate-extra-options.mts` (`--inventory`, `--dry-run`, `--apply`); `axisTitle`, `categoryAxisTitle`, `stacked` intent fields; image-swap exports, also used by the country-snapshot PDF |
 
 **Inventory:** 307 sessions, 553 history entries, 16 distinct `extraOptions` key paths. The dry run changes 19 sessions; dropped keys are `chart.inverted` (6 visuals, one session), `chart.stacking`, percent stacking, `seriesMapping`, `plotOptions.treemap.*`, `yAxis.plotLines`, `xAxis.categories` and a stored formatter string.
 
@@ -392,4 +392,4 @@ Steps 1–10 of the integration order are done, step 6 on the forks only (no ups
 
 **Single-series bar, column and lollipop charts** (done upstream, PR #47)
 
-A grouping chart whose query varies only along the x axis renders when `legend.concept` names the series, even if that dimension holds a single value: a ranking of countries for one year is `xAxis: GEO_PICT`, `legend.concept: TIME_PERIOD`, query pinned to that year. Without `legend.concept` it still fails with `ERR_NO_SERIES_DIMENSION`. The agent's prompt (`lib/system-prompt.ts`), the render-error hint and the authoring compiler's message teach this shape. Still open from the original design: hiding the one-entry legend and putting the period in the subtitle.
+A grouping chart whose query varies only along the x axis renders when `legend.concept` names the series, even if that dimension holds a single value: a ranking of countries for one year is `xAxis: GEO_PICT`, `legend.concept: TIME_PERIOD`, query pinned to that year. Without `legend.concept` it still fails with `ERR_NO_SERIES_DIMENSION`. The agent's prompt (`packages/core/src/system-prompt.ts`), the render-error hint and the authoring compiler's message teach this shape. Still open from the original design: hiding the one-entry legend and putting the period in the subtitle.

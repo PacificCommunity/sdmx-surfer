@@ -2,8 +2,8 @@
 
 How users create a password account, or reset its password, without us sending
 anything to their mailbox. Linked from `oauth-setup.md`; the code is
-`lib/email-proof.ts`, `app/api/auth/email-proof/*`, `app/api/auth/inbound-email`
-and the `email-proof` provider in `lib/auth.ts`.
+`packages/core/src/email-proof.ts`, `packages/core/src/routes/api/auth/email-proof/*`, `packages/core/src/routes/api/auth/inbound-email.ts`
+and the `email-proof` provider in `packages/core/src/auth.ts`.
 
 ## Why
 

@@ -26,12 +26,12 @@ Both consumers of the library at SPC (the Surfer builder and the Country Snapsho
 | Binary patch on the dist bundle: throw a descriptive error when a bar/column chart has no second varying dimension | `scripts/apply-patches.mjs`, patch 2 | silent blank panel (§1) |
 | Binary patch on sdmx-json-parser dist: reshape SDMX-JSON v1.0 responses into v2.0 | `scripts/apply-patches.mjs`, patch 1 | parser requests v1.0 (`format=jsondata`) yet reads v2.0 (§5) |
 | Hand-patched repack of the vendored dist bundle: emit a Highcharts time unit only for frequencies that have one | `vendor/sdmx-dashboard-components-0.4.8.tgz` | epoch-millisecond x axis on daily series (§16) |
-| Global Highcharts `displayError` handler installed at import time | `components/sdmx-dashboard-dynamic.tsx`, `components/country-snapshots/snapshot-chart.tsx` | no error contract (§2) |
-| DOM polling for `.highcharts-container` to detect render completion | `components/dashboard-preview.tsx` | no render lifecycle API (§3) |
+| Global Highcharts `displayError` handler installed at import time | `packages/ui/src/components/sdmx-dashboard-dynamic.tsx`, `packages/country-snapshots/src/components/snapshot-chart.tsx` | no error contract (§2) |
+| DOM polling for `.highcharts-container` to detect render completion | `packages/ui/src/components/dashboard-preview.tsx` | no render lifecycle API (§3) |
 | Direct `highcharts` import to call `chart.reflow()` on container resize | `lib/use-highcharts-viewport-reflow.ts` | no resize handling (§4) |
-| Global `window.fetch` wrapper rewriting SDMx hosts to a server-side proxy | `app/sdmx-proxy-boot.tsx` | no fetch injection (§9) |
-| Every component wrapped in `dynamic(ssr: false)` | `components/sdmx-dashboard-dynamic.tsx`, `components/country-snapshots/snapshot-chart.tsx` | browser globals touched at import time (§12) |
-| ECharts option preprocessor setting `useUTC` and the x axis `minInterval` of every time axis | `lib/time-axis.ts`, registered in `components/sdmx-dashboard-dynamic.tsx` and `components/country-snapshots/snapshot-chart.tsx` | year labels repeated on annual line charts, wrong year ticks off UTC (§17) |
+| Global `window.fetch` wrapper rewriting SDMx hosts to a server-side proxy | `packages/ui/src/components/sdmx-proxy-boot.tsx` | no fetch injection (§9) |
+| Every component wrapped in `dynamic(ssr: false)` | `packages/ui/src/components/sdmx-dashboard-dynamic.tsx`, `packages/country-snapshots/src/components/snapshot-chart.tsx` | browser globals touched at import time (§12) |
+| ECharts option preprocessor setting `useUTC` and the x axis `minInterval` of every time axis | `packages/ui/src/lib/time-axis.ts`, registered in `packages/ui/src/components/sdmx-dashboard-dynamic.tsx` and `packages/country-snapshots/src/components/snapshot-chart.tsx` | year labels repeated on annual line charts, wrong year ticks off UTC (§17) |
 
 Binary patches anchor on exact strings in the minified bundle. Every upstream release invalidates them and breaks the consumer's build until the patch is re-derived. The point of this document is to delete that table.
 
@@ -46,7 +46,7 @@ The charting model supports series on at most one varying non-time dimension. To
 - A bar or column chart whose query has **no** varying dimension besides the x-axis renders a blank panel (the internal series lookup returns `undefined` and downstream code no-ops).
 - A chart whose query has **two or more** varying dimensions merges the extra dimension's observations into one series, producing a zig-zag line that looks like data but is an artefact ("see-saw" plots).
 
-Both states look like rendering succeeded. Surfer patches the first case to throw; the second case can only be avoided by consumer-side query modelling (Surfer built a decision engine for this, `lib/country-snapshots/config-builder.ts`).
+Both states look like rendering succeeded. Surfer patches the first case to throw; the second case can only be avoided by consumer-side query modelling (Surfer built a decision engine for this, `packages/country-snapshots/src/config-builder.ts`).
 
 ### Proposal
 
@@ -315,7 +315,7 @@ Collected small items, each breaking on its own, cheap to batch:
 
 ### Problem
 
-The components fetch their `data` URLs directly with the global `fetch`. Consumers have no way to add authentication (subscription keys for endpoints like Stats NZ), route around CORS restrictions, or apply caching. Surfer's workaround replaces `window.fetch` for the whole page with a wrapper that rewrites SDMx hosts to a server-side proxy (`app/sdmx-proxy-boot.tsx`). It works, and it is the riskiest pattern in the integration: any other script taking the same liberty, or a future library moving off `fetch`, breaks it silently.
+The components fetch their `data` URLs directly with the global `fetch`. Consumers have no way to add authentication (subscription keys for endpoints like Stats NZ), route around CORS restrictions, or apply caching. Surfer's workaround replaces `window.fetch` for the whole page with a wrapper that rewrites SDMx hosts to a server-side proxy (`packages/ui/src/components/sdmx-proxy-boot.tsx`). It works, and it is the riskiest pattern in the integration: any other script taking the same liberty, or a future library moving off `fetch`, breaks it silently.
 
 ### Proposal
 
@@ -379,7 +379,7 @@ Anything launched under SPC branding must meet WCAG 2.1 AA, and Pacific users in
 
 ### Problem
 
-The library touches browser globals at import time, so any server-rendered framework must wrap every component in a client-only dynamic import. Surfer carries two such wrapper layers (`components/sdmx-dashboard-dynamic.tsx` and the snapshots module's `snapshot-chart.tsx`), and every future consumer on Next.js or similar will rebuild the same boilerplate.
+The library touches browser globals at import time, so any server-rendered framework must wrap every component in a client-only dynamic import. Surfer carries two such wrapper layers (`packages/ui/src/components/sdmx-dashboard-dynamic.tsx` and the snapshots module's `snapshot-chart.tsx`), and every future consumer on Next.js or similar will rebuild the same boilerplate.
 
 ### Proposal
 

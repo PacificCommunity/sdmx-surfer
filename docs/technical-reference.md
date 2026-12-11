@@ -83,7 +83,7 @@ The AI agent produces **JSON configs, not code**. The preferred output is the si
 
 ## 3. Module Reference
 
-### `app/api/chat/route.ts` — Agent Loop
+### `packages/core/src/routes/api/chat.ts` — Agent Loop
 
 The core server-side module. Handles POST requests from the chat client.
 
@@ -91,7 +91,7 @@ The core server-side module. Handles POST requests from the chat client.
 1. Authenticate via `auth()` (NextAuth session check); return 401 if not logged in
 2. Parse request body (Zod-validated `{ messages, previewError?, modelOverride? }`)
 3. Read `x-session-id` header for logging
-4. Resolve model via `getModelForUser(userId, modelOverride)` from `lib/model-router.ts`
+4. Resolve model via `getModelForUser(userId, modelOverride)` from `packages/core/src/model-router.ts`
 5. Connect to MCP gateway (per-request client via `createMCPClient`)
 6. Convert UI messages to model messages via `convertToModelMessages()`
 7. Extract Tier 2 knowledge from conversation history
@@ -103,15 +103,15 @@ The core server-side module. Handles POST requests from the chat client.
 
 - **Per-request MCP client:** Each request creates a fresh `MCPClient` instance via `createMCPClient`. The client is closed in `onFinish` (or on error). This is safe for multi-user because there is no shared module-level singleton.
 - **`update_dashboard` tool:** Custom tool intercepted by the agent loop (not forwarded to MCP). Accepts either a simplified authoring config or a native config. The authoring config is compiled to native via `compileDashboardToolConfig()` before being returned in the tool output for the client to extract.
-- **`get_indicator_coverage` tool:** App-defined, SPC only. Input `{ dataflow_id?, indicator?, country?, year_from?, year_to? }`; answers from `models/dataflow-coverage.json` through `queryCoverage()` in `lib/coverage/query.ts`. Shapes: one indicator in one flow (per area); a flow's indicators (± one area); every flow carrying an indicator code, via an inverted index built when the artifact loads (unknown codes fall back to a code/label text search and return candidates); or the flows with data for one area. Areas read `"2000-2005,2010 (12)"` (years with data, then observations). Output is capped by `COVERAGE_LIMITS` (40 indicators per flow, 15 flows per indicator, per-area detail for the biggest 4).
+- **`get_indicator_coverage` tool:** App-defined, SPC only. Input `{ dataflow_id?, indicator?, country?, year_from?, year_to? }`; answers from `models/dataflow-coverage.json` through `queryCoverage()` in `packages/core/src/coverage/query.ts`. Shapes: one indicator in one flow (per area); a flow's indicators (± one area); every flow carrying an indicator code, via an inverted index built when the artifact loads (unknown codes fall back to a code/label text search and return candidates); or the flows with data for one area. Areas read `"2000-2005,2010 (12)"` (years with data, then observations). Output is capped by `COVERAGE_LIMITS` (40 indicators per flow, 15 flows per indicator, per-area detail for the biggest 4).
 - **Step budget:** `stopWhen: stepCountIs(25)` limits total steps. `prepareStep` at step 20+ injects an urgent system message telling the AI to emit a draft dashboard immediately. The nudge sits closer to the ceiling (5 steps of grace) because the post-2026-04-22 MCP workflow adds an explicit recovery step (`suggest_nonempty_queries`) per empty probe, so multi-panel dashboards need room for recoveries before the draft is forced.
 - **Prompt caching:** `providerOptions.anthropic.cacheControl` marks the system prompt for Anthropic's native ephemeral caching (~90% cost reduction on the cached prefix for subsequent messages in the same session). Only active when the resolved model is an Anthropic model.
 
 **Zod schemas consumed here:**
 - `chatRequestSchema` — `{ messages, previewError?, modelOverride? }`
-- `dashboardToolConfigSchema` — union of authoring schema and native schema (from `lib/dashboard-authoring.ts`)
+- `dashboardToolConfigSchema` — union of authoring schema and native schema (from `packages/core/src/dashboard-authoring.ts`)
 
-### `app/builder/page.tsx` — Main Page
+### `packages/ui/src/pages/builder/page.tsx` — Main Page
 
 Client component managing the entire builder UI.
 
@@ -122,14 +122,14 @@ Client component managing the entire builder UI.
 
 **Key patterns:**
 - **Stable transport:** `DefaultChatTransport` created once in a `useRef`, with `prepareSendMessagesRequest` reading session ID from a ref (avoids recreating transport on session change).
-- **Config extraction:** `extractDashboardConfig()` (`lib/dashboard-messages.ts`) walks messages in reverse, finding the latest `update_dashboard` tool output with `state === "output-available"`.
-- **Preview config to the model:** every request carries `currentConfig`, the config at the undo pointer. `app/api/chat/route.ts` passes it to `currentDashboardContext()`, which adds a "Current Dashboard" block (config JSON quarantined) to the volatile system message unless the conversation already ends on that exact config. Without it, a forked dashboard or a reopened session whose config never came from an `update_dashboard` call is invisible to the agent. Configs over 100K characters are described, not included.
+- **Config extraction:** `extractDashboardConfig()` (`packages/core/src/dashboard-messages.ts`) walks messages in reverse, finding the latest `update_dashboard` tool output with `state === "output-available"`.
+- **Preview config to the model:** every request carries `currentConfig`, the config at the undo pointer. `packages/core/src/routes/api/chat.ts` passes it to `currentDashboardContext()`, which adds a "Current Dashboard" block (config JSON quarantined) to the volatile system message unless the conversation already ends on that exact config. Without it, a forked dashboard or a reopened session whose config never came from an `update_dashboard` call is invisible to the agent. Configs over 100K characters are described, not included.
 - **Message sync:** `syncDashboardConfigIntoMessages()` patches the latest `update_dashboard` tool output when the user edits config manually via the JSON tab or undo/redo.
 - **Stable callbacks:** All callbacks passed to child components use refs internally to avoid breaking `React.memo` on `DashboardPreview`.
 - **Session persistence:** `useEffect` debounces saves to the DB via `/api/sessions` (1.5s) on every messages/config change.
 - **Model picker:** A `modelOverride` state (`{ provider, model }`) is sent with every request in the `prepareSendMessagesRequest` body, letting users switch models per chat without restarting.
 
-### `components/dashboard-preview.tsx` — Preview + Editor
+### `packages/ui/src/components/dashboard-preview.tsx` — Preview + Editor
 
 The largest client component (~800+ lines). Manages:
 
@@ -144,7 +144,7 @@ The largest client component (~800+ lines). Manages:
 - `highlightJson()` — tokenizer producing colored spans for keys, strings, numbers, booleans
 
 **Error handling:**
-- The library reports each visual's status (`onVisualRender`, `onRenderComplete`) with a typed `SDMXRenderError` code on failure; `lib/render-error-hints.ts` adds the repair hint
+- The library reports each visual's status (`onVisualRender`, `onRenderComplete`) with a typed `SDMXRenderError` code on failure; `packages/core/src/render-error-hints.ts` adds the repair hint
 - `unhandledrejection` listener remains as a safety net for async failures the library does not catch
 - Errors deduplicated and debounced (2s) before reporting to parent
 
@@ -152,7 +152,7 @@ The largest client component (~800+ lines). Manages:
 
 **Undo/redo buttons** in the header bar alongside the tab switcher.
 
-### `components/chat-panel.tsx` — Chat Interface
+### `packages/ui/src/components/chat-panel.tsx` — Chat Interface
 
 - Message list with auto-scroll
 - Suggestion buttons (Population, Trade, Health)
@@ -160,14 +160,14 @@ The largest client component (~800+ lines). Manages:
 - Streaming indicator (bouncing dots in secondary-container teal)
 - Error display for failed submissions
 
-### `components/message-bubble.tsx` — Message Rendering
+### `packages/ui/src/components/message-bubble.tsx` — Message Rendering
 
 - **User messages:** ocean-gradient background, right-aligned
 - **AI messages:** secondary-container (#8aeff9) with avatar, "AI NAVIGATOR" label
 - **Tool call indicators:** labeled pills with pulse animation → checkmark on completion
 - **Markdown rendering:** custom `MarkdownContent` with table parser, code blocks, lists, links
 
-### `lib/system-prompt.ts` — AI System Prompt
+### `packages/core/src/system-prompt.ts` — AI System Prompt
 
 ~15K tokens total (with examples). Structured as:
 
@@ -180,7 +180,7 @@ The largest client component (~800+ lines). Manages:
 7. **Example configs** — three working dashboards (few-shot)
 8. **Tool instructions** — always use `update_dashboard`, handle errors
 
-### `lib/types.ts` — TypeScript Types
+### `packages/core/src/types.ts` — TypeScript Types
 
 Interfaces matching the `sdmx-dashboard-components` 1.0 contract at the app boundary:
 - `SDMXTextConfig` — text with optional styling
@@ -189,13 +189,13 @@ Interfaces matching the `sdmx-dashboard-components` 1.0 contract at the app boun
 - `SDMXVisualConfig` — chart/map/value/table/note config, including `xAxisTitle`/`yAxisTitle`; `extraOptions` holds ECharts options merged last by the library
 - `SDMXComponentType` — union of 10 chart types
 
-### `lib/extra-options.ts` — Saved extraOptions Translation
+### `packages/core/src/extra-options.ts` — Saved extraOptions Translation
 
 Dashboards saved under the 0.4.x library carry Highcharts-era `extraOptions`, which 1.0 (ECharts) ignores or, for arrays, appends as stray axes. `translateExtraOptions(extraOptions, type)` maps each key to its ECharts equivalent (axis keys move to the other axis for horizontal `bar`), keeps keys that are already ECharts, and drops and reports the rest; it never passes an array through except the colour list, and is idempotent. `translateDashboardExtraOptions(config)` applies it to every visual; `translateStoredSession(history, messages)` to every `config_history` entry and every `update_dashboard` tool output.
 
-It runs wherever a stored config enters the app: `rowToSessionData()` in `lib/session.ts` (builder and `/dashboard/[id]`), `GET /api/public/dashboards/[id]` (`/p/[id]` and forks), and the JSON editor's Apply. Dropped keys are logged with `console.warn`. `scripts/migrate-extra-options.mts` (`--inventory`, `--dry-run`, `--apply` with a backup table) rewrites the stored rows once.
+It runs wherever a stored config enters the app: `rowToSessionData()` in `packages/core/src/session.ts` (builder and `/dashboard/[id]`), `GET /api/public/dashboards/[id]` (`/p/[id]` and forks), and the JSON editor's Apply. Dropped keys are logged with `console.warn`. `scripts/migrate-extra-options.mts` (`--inventory`, `--dry-run`, `--apply` with a backup table) rewrites the stored rows once.
 
-### `lib/session.ts` — Session Client
+### `packages/core/src/session.ts` — Session Client
 
 Database-backed session management (replaced the old localStorage implementation). All operations call the `/api/sessions` REST API routes:
 - `saveSession()` — POST to create if the session is not yet known locally, otherwise PUT to update
@@ -206,15 +206,15 @@ Database-backed session management (replaced the old localStorage implementation
 
 The `SessionData` interface now includes publication metadata (`publishedAt`, `publicTitle`, `publicDescription`, `authorDisplayName`) in addition to the session editing state. The storage backend switched from `localStorage` to PostgreSQL.
 
-### `lib/model-router.ts` — Model Resolution
+### `packages/core/src/model-router.ts` — Model Resolution
 
 Resolves which LLM model to use per request. See [Section 10](#10-model-routing-and-byok) for full details.
 
-### `lib/encryption.ts` — BYOK Key Encryption
+### `packages/core/src/encryption.ts` — BYOK Key Encryption
 
 AES-256-GCM encryption for BYOK API keys at rest. See [Section 11](#11-byok-key-security) for full details.
 
-### `lib/csrf.ts` — CSRF Protection
+### `packages/core/src/csrf.ts` — CSRF Protection
 
 Origin-header check for mutating API routes:
 - Reads the `Origin` header from the incoming request
@@ -222,26 +222,26 @@ Origin-header check for mutating API routes:
 - Returns `null` (OK) or a `Response` with status 403
 - Allows requests with no `Origin` (same-origin fetch, curl, server-side)
 
-### `lib/mcp-client.ts` — MCP Client Factory
+### `packages/core/src/mcp-client.ts` — MCP Client Factory
 
 Per-request MCP client utilities:
 - `withMCPClient(fn)` — creates a fresh `MCPClient`, runs `fn(client)`, closes the client afterward (safe for multi-user; no shared singleton)
 - `mcpTransportConfig()` — builds the HTTP transport config from `MCP_GATEWAY_URL` and optional `MCP_AUTH_TOKEN` Bearer header
 - `callMcpTool(client, toolName, args)` — convenience wrapper that unwraps the MCP response envelope
 
-### `lib/auth.ts` — NextAuth Configuration
+### `packages/core/src/auth.ts` — NextAuth Configuration
 
 NextAuth v4 configuration. See [Section 9](#9-authentication) for full details.
 
-### `lib/db/schema.ts` — Database Schema
+### `packages/core/src/db/schema.ts` — Database Schema
 
 Drizzle ORM table definitions. See [Section 18](#18-multi-user-architecture) for the full schema.
 
-### `lib/dashboard-authoring.ts` — Authoring Schema Compiler
+### `packages/core/src/dashboard-authoring.ts` — Authoring Schema Compiler
 
 Intent-based authoring schema and server-side compiler. See [Section 7](#7-dashboard-authoring-schema) for full details.
 
-### `lib/logger.ts` — Request Logging
+### `packages/core/src/logger.ts` — Request Logging
 
 Database-backed logging (replaced the old JSONL file rotation):
 - `createRequestLogger(userId, sessionId)` — returns a logger bound to a request
@@ -249,7 +249,7 @@ Database-backed logging (replaced the old JSONL file rotation):
 - `flush(tokenUsage?)` — inserts one row into `usage_logs` via Drizzle; never throws (all errors are console-warned)
 - Fields: `userId`, `sessionId`, `requestId`, `userMessage`, `aiResponse`, `toolCalls[]`, `dashboardConfigIds[]`, `errors[]`, `inputTokens`, `outputTokens`, `durationMs`, `stepCount`, `model`, `provider`
 
-### `lib/use-config-history.ts` — Undo/Redo Hook
+### `packages/ui/src/lib/use-config-history.ts` — Undo/Redo Hook
 
 Custom React hook maintaining a config version stack:
 - Max 50 entries
@@ -257,7 +257,7 @@ Custom React hook maintaining a config version stack:
 - `snapshot()` / `restore()` for serialization
 - Internal refs + tick counter to minimize re-renders
 
-### `lib/tier2-knowledge.ts` — Knowledge Extraction
+### `packages/core/src/tier2-knowledge.ts` — Knowledge Extraction
 
 Scans `ModelMessage[]` for MCP tool results:
 - `list_dataflows` → dataflow names
@@ -276,7 +276,7 @@ Three working dashboard configs using real .Stat URLs:
 
 All URLs include `dimensionAtObservation=AllDimensions`.
 
-### `lib/export-dashboard.ts` — Export Functions
+### `packages/ui/src/lib/export-dashboard.ts` — Export Functions
 
 Four export modes:
 - `exportToPdf()` — chart and map image swap, html2canvas at 2x, jsPDF
@@ -299,87 +299,87 @@ Matcher exclusions:
 
 All other routes (including `/`, `/builder`, `/dashboard/[id]`, `/explore`, `/settings`, `/admin`, and the authenticated API routes under `/api/sessions`, `/api/chat`, `/api/admin`) require a signed-in session. See `docs/current-architecture.md` section 3 for the full access-rights model.
 
-### `app/dashboard/[id]/page.tsx` — Private Presentation View
+### `packages/ui/src/pages/dashboard/[id]/page.tsx` — Private Presentation View
 
 Authenticated, owner-scoped presentation of a single session's current dashboard. Loads the session via `loadSession(id)` from the owner-scoped session API, renders via `SDMXDashboard`, and exposes the full export dropdown (PDF / HTML static / HTML live / JSON). The header has an "Edit via Chat" button that routes back to `/builder?session={id}`. Not a public sharing surface — the equivalent public view is `/p/[id]`.
 
-### `app/p/[id]/page.tsx` — Public Presentation View
+### `packages/ui/src/pages/p/[id]/page.tsx` — Public Presentation View
 
 Public, unauthenticated presentation view for a published dashboard. Reads from `/api/public/dashboards/[id]`, which only returns sessions where `published_at IS NOT NULL AND deleted_at IS NULL`, projected down to the public fields (id, public_title, public_description, author_display_name, published_at, current config). No chat, no edit controls, no session internals. Includes an "Explore this data" entry point that seeds a new builder session (fork flow — see current-architecture.md section 4.4).
 
-### `app/gallery/page.tsx` — Public Gallery
+### `packages/ui/src/pages/gallery/page.tsx` — Public Gallery
 
 Public listing of all published dashboards. Backed by `GET /api/public/dashboards`, returns only the public summary fields. Excludes soft-deleted and unpublished sessions at the API layer.
 
-### `app/api/sessions/[id]/publish/route.ts` — Publish / Unpublish
+### `packages/core/src/routes/api/sessions/[id]/publish.ts` — Publish / Unpublish
 
 Owner-only mutating endpoint that toggles a session between private and public. Sets `published_at`, `public_title`, `public_description`, and `author_display_name` on publish; clears `published_at` on unpublish. CSRF-checked.
 
-### `app/api/public/dashboards/route.ts` and `app/api/public/dashboards/[id]/route.ts` — Public Read API
+### `packages/core/src/routes/api/public/dashboards.ts` and `packages/core/src/routes/api/public/dashboards/[id].ts` — Public Read API
 
 Unauthenticated read-only endpoints serving the gallery and the public presentation view. Both filter on `published_at IS NOT NULL AND deleted_at IS NULL` and return only the public projection (never messages, config_history, or owner email).
 
-### `app/api/admin/invites/route.ts`, `app/api/admin/users/route.ts`, `app/api/admin/published-dashboards/route.ts` — Admin API
+### `packages/core/src/routes/api/admin/invites.ts`, `packages/core/src/routes/api/admin/users.ts`, `packages/core/src/routes/api/admin/published-dashboards.ts` — Admin API
 
 Admin-only (require `session.user.role === "admin"`) endpoints backing `/admin`: invite allowlist management, user list with usage stats, and moderation view over published dashboards (including the ability to unpublish on behalf of a user).
 
-### `lib/endpoints-registry.ts` — SDMx Endpoint Registry
+### `packages/core/src/endpoints-registry.ts` — SDMx Endpoint Registry
 
 Single source of truth mapping each supported SDMx endpoint (SPC, OECD, UNICEF, IMF, ECB, ESTAT, ILO, ABS, BIS, FBOS, SBS) to a display name, API host(s), and an optional Data Explorer deep-link builder. Exports `detectEndpoint(apiUrl)` used by the data-source table and PDF export to resolve which endpoint served each component's data. Endpoints without a Data Explorer (UNICEF, IMF) are API-only. ECB has no .Stat Data Explorer, so `buildEcbUrl` targets the ECB data portal instead, following the conversion rule the ECB gave us (2026-09-23): an exact series key reaches `/data/datasets/{FLOW}/{FLOW}.{KEY}`, a key with `+` alternatives expands to a `/search-results` query over every series it names, and a key that enumerates nothing (the gateway's default `all`, a wildcard position, or an expansion above 20 series) falls back to the dataset landing page.
 
-### `lib/data-explorer-url.ts` — Data Source Extraction
+### `packages/core/src/data-explorer-url.ts` — Data Source Extraction
 
 Walks a dashboard config and produces a flat `DataSource[]` list with per-component metadata: component id and title, dataflow name, endpoint key / name / short name, API URL, and an optional Data Explorer URL. Handles the compound data string used by map components (`{apiUrl}, {GEO_PICT} | {geoJsonUrl}, ...`) via `extractSdmxUrl()`, so the map's GeoJSON reference is never mistaken for an SDMx URL.
 
-### `lib/dashboard-text.ts` — Dashboard Text Helpers
+### `packages/core/src/dashboard-text.ts` — Dashboard Text Helpers
 
 Shared helpers that extract the current title and subtitle from either an authoring or native dashboard config, used by the private view, public view, and builder header to keep header text consistent across surfaces.
 
-### `lib/brand-theme.ts` — Design Tokens
+### `packages/ui/src/lib/brand-theme.ts` — Design Tokens
 
 Oceanic Data-Scapes color palette and typography exports consumed by PDF export, HTML export, and other non-Tailwind render paths that need the brand tokens at runtime.
 
-### `lib/dataflow-names.ts` — Dataflow Name Cache
+### `packages/core/src/dataflow-names.ts` — Dataflow Name Cache
 
 Cached lookup for human-readable dataflow names, used by the data-source extraction and export paths.
 
-### `lib/embeddings.ts` — Semantic Search Embeddings
+### `packages/core/src/embeddings.ts` — Semantic Search Embeddings
 
 Client-side ONNX inference wrapper around `granite-embedding-small-r2` used by `/explore` for semantic dataflow search. See Section 19 (Deployment) for the build-time index.
 
-### `lib/sanitize-messages.ts` — Message Sanitization
+### `packages/core/src/sanitize-messages.ts` — Message Sanitization
 
 Strips message fields that must not be echoed into system prompts or logs (e.g. raw tool-output payloads beyond configured size limits).
 
-### `app/explore/page.tsx` and `app/explore/[id]/page.tsx` — Data Catalogue
+### `packages/ui/src/pages/explore/page.tsx` and `packages/ui/src/pages/explore/[id]/page.tsx` — Data Catalogue
 
 - `/explore` — lists all dataflows from the MCP gateway with keyword search and country filter. Semantic search uses the granite-embedding-small-r2 ONNX model to rank results by query similarity. Each card carries a one-line coverage summary ("560 indicators · 25 areas · 1980–2026") when the coverage artifact has the flow.
-- `/explore/[id]` — drills into a single dataflow, showing dimensions, code lists, and data availability, plus an "Indicator coverage" section (`app/explore/[id]/indicator-coverage.tsx`): a filterable indicator list sorted by observations and, for the selected indicator, an area × year grid shaded by observation count (countries first, then sub-national units, then aggregates; spans over 40 years grouped into aligned 2/5/10/20-year columns). Range-mode flows show each area's first–last year instead. Data comes from `/api/explore/[id]?coverage=1` and `?coverage=1&indicator=X`.
+- `/explore/[id]` — drills into a single dataflow, showing dimensions, code lists, and data availability, plus an "Indicator coverage" section (`packages/ui/src/pages/explore/[id]/indicator-coverage.tsx`): a filterable indicator list sorted by observations and, for the selected indicator, an area × year grid shaded by observation count (countries first, then sub-national units, then aggregates; spans over 40 years grouped into aligned 2/5/10/20-year columns). Range-mode flows show each area's first–last year instead. Data comes from `/api/explore/[id]?coverage=1` and `?coverage=1&indicator=X`.
 
-### `lib/coverage/` — Indicator Coverage
+### `packages/core/src/coverage/` — Indicator Coverage
 
-Per-indicator, per-area, per-year observation counts for every SPC dataflow, stored in `models/dataflow-coverage.json` (types in `lib/coverage/types.ts`; about 2.5 MB for all 127 flows, so it is committed uncompressed). Kept out of `models/dataflow-index.json`, which `lib/embeddings.ts` loads whole.
+Per-indicator, per-area, per-year observation counts for every SPC dataflow, stored in `models/dataflow-coverage.json` (types in `packages/core/src/coverage/types.ts`; about 2.5 MB for all 127 flows, so it is committed uncompressed). Kept out of `models/dataflow-index.json`, which `packages/core/src/embeddings.ts` loads whole.
 
-- **Build:** `npm run build-coverage` (`scripts/build-coverage.ts`) reads the index for the flow list, structures and `availability.obsCount`, then queries `stats-nsi-stable.pacificdata.org/rest` (the base `build-index` uses). Flows up to 750,000 observations are built in `counts` mode: the full SDMX-CSV (`/data/SPC,DF_X,/all`) is streamed through `lib/coverage/csv.ts` and only key columns are counted (`lib/coverage/aggregate.ts`); rows with an empty OBS_VALUE do not count. Bigger flows (the PACCOMTRADE and TRADE_FOOD trade flows, 0.9–3.7M observations) use `range` mode: availability constraints per indicator code, then per indicator × area while that stays within 200 calls, giving first–last year and observations per area but no per-year counts. DF_TRADE_FOOD exceeds the pair budget (3 indicators × 178 importers) and lists its importers without ranges. Indicator and area labels come from the codelists. At most 3 requests run at once, each with retries and backoff and a per-request timeout; Node's default `Accept-Language: *` makes the NSI answer 500, so the build sends `en`.
+- **Build:** `npm run build-coverage` (`scripts/build-coverage.ts`) reads the index for the flow list, structures and `availability.obsCount`, then queries `stats-nsi-stable.pacificdata.org/rest` (the base `build-index` uses). Flows up to 750,000 observations are built in `counts` mode: the full SDMX-CSV (`/data/SPC,DF_X,/all`) is streamed through `packages/core/src/coverage/csv.ts` and only key columns are counted (`packages/core/src/coverage/aggregate.ts`); rows with an empty OBS_VALUE do not count. Bigger flows (the PACCOMTRADE and TRADE_FOOD trade flows, 0.9–3.7M observations) use `range` mode: availability constraints per indicator code, then per indicator × area while that stays within 200 calls, giving first–last year and observations per area but no per-year counts. DF_TRADE_FOOD exceeds the pair budget (3 indicators × 178 importers) and lists its importers without ranges. Indicator and area labels come from the codelists. At most 3 requests run at once, each with retries and backoff and a per-request timeout; Node's default `Accept-Language: *` makes the NSI answer 500, so the build sends `en`.
 - **Incremental:** each flow stores a signature of the index facts it came from (obsCount, time envelope, dimensions and codelists, format version). Unchanged signatures are skipped; `--force` rebuilds all, `--only DF_A,DF_B` rebuilds a few. A failing flow keeps its previous coverage, and a run that changes nothing leaves the file byte-identical. Measured 2026-11-06: full build of 127 flows in 3 minutes (DF_SDG 21 s, DF_SAM_CATCH 33 s, DF_TRADE_FOOD 38 s), a no-change run in about a second.
-- **Roles** (`lib/coverage/roles.ts`): the area is `GEO_PICT` or `REF_AREA` (the SDG family), else the first dimension on an SPC geo codelist (DF_TRADE_FOOD's IMPORTER), else none (DF_SAM_CATCH, DF_COMMODITY_PRICES, DF_CURRENCIES). The indicator is `INDICATOR`, else `SERIES`, else the first remaining dimension that is not FREQ, time, geo-coded or a generic breakdown (SEX, AGE, URBANIZATION, ...), preferring one whose id or codelist mentions INDICATOR (DF_POWER_GEN → ENERGY_SOURCE, DF_CLIMATE_CHANGE → CLIMATE_CHANGE_INDICATORS). With no candidate, a single `_ALL` pseudo-indicator carries the flow. ISO alpha-2 codes are countries; `XX-…` codes are sub-national; everything else (MEL, MIC, POL, _T) is an aggregate and sorts last.
-- **Readers:** `lib/coverage/load.ts` (lazy, memoised, server only), `lib/coverage/query.ts` (card summary, explore payloads, tool answers). `next.config.ts` traces the artifact into `/api/explore`, `/api/explore/**` and `/api/chat`.
+- **Roles** (`packages/core/src/coverage/roles.ts`): the area is `GEO_PICT` or `REF_AREA` (the SDG family), else the first dimension on an SPC geo codelist (DF_TRADE_FOOD's IMPORTER), else none (DF_SAM_CATCH, DF_COMMODITY_PRICES, DF_CURRENCIES). The indicator is `INDICATOR`, else `SERIES`, else the first remaining dimension that is not FREQ, time, geo-coded or a generic breakdown (SEX, AGE, URBANIZATION, ...), preferring one whose id or codelist mentions INDICATOR (DF_POWER_GEN → ENERGY_SOURCE, DF_CLIMATE_CHANGE → CLIMATE_CHANGE_INDICATORS). With no candidate, a single `_ALL` pseudo-indicator carries the flow. ISO alpha-2 codes are countries; `XX-…` codes are sub-national; everything else (MEL, MIC, POL, _T) is an aggregate and sorts last.
+- **Readers:** `packages/core/src/coverage/load.ts` (lazy, memoised, server only), `packages/core/src/coverage/query.ts` (card summary, explore payloads, tool answers). `next.config.ts` traces the artifact into `/api/explore`, `/api/explore/**` and `/api/chat`.
 
-### `app/admin/page.tsx` — Admin Interface
+### `packages/ui/src/pages/admin/page.tsx` — Admin Interface
 
 Protected to users with `role === "admin"`. Features:
 - Invite management: add emails to the `allowed_emails` allowlist, remove pending invites
 - User list: see all users, their request count, total tokens consumed, and session count
 - Role toggle: promote/demote users between `user` and `admin`
 
-### `app/settings/page.tsx` — User Settings
+### `packages/ui/src/pages/settings/page.tsx` — User Settings
 
 BYOK key management per provider:
 - Add or update API keys for Anthropic, OpenAI, or Google
 - Keys are encrypted client-side–to–server and stored encrypted in `user_api_keys`
 - Users can also set a model preference per provider
 
-### `app/login/page.tsx` — Login Page
+### `packages/ui/src/pages/login/page.tsx` — Login Page
 
 Magic link authentication flow:
 - Email input form that calls `/api/auth/signin/email`
@@ -516,7 +516,7 @@ The `update_dashboard` tool accepts either the **authoring schema** (preferred, 
 
 ## 7. Dashboard Authoring Schema
 
-The authoring schema is a simplified, intent-based layer that the agent uses to express dashboard visuals without needing to know the full native config structure. The server compiles it to the native format via `compileDashboardToolConfig()` in `lib/dashboard-authoring.ts`.
+The authoring schema is a simplified, intent-based layer that the agent uses to express dashboard visuals without needing to know the full native config structure. The server compiles it to the native format via `compileDashboardToolConfig()` in `packages/core/src/dashboard-authoring.ts`.
 
 ### Intent visual types
 
@@ -650,7 +650,7 @@ The app uses **NextAuth v4** with an email magic link provider backed by **Resen
 
 ### Session strategy
 
-JWT sessions (no database sessions table). `getServerSession(authOptions)` is called at the top of every protected API route handler via the `auth()` helper exported from `lib/auth.ts`.
+JWT sessions (no database sessions table). `getServerSession(authOptions)` is called at the top of every protected API route handler via the `auth()` helper exported from `packages/core/src/auth.ts`.
 
 ### Role model
 
@@ -678,7 +678,7 @@ New users can only sign in if their email is in the `allowed_emails` table. Admi
 
 ## 10. Model Routing and BYOK
 
-`lib/model-router.ts` exports `getModelForUser(userId, override?)` which resolves the LLM model for each request.
+`packages/core/src/model-router.ts` exports `getModelForUser(userId, override?)` which resolves the LLM model for each request.
 
 ### Resolution priority
 
@@ -717,7 +717,7 @@ interface ModelConfig {
 
 ## 11. BYOK Key Security
 
-`lib/encryption.ts` provides AES-256-GCM encryption for BYOK API keys stored in `user_api_keys`.
+`packages/core/src/encryption.ts` provides AES-256-GCM encryption for BYOK API keys stored in `user_api_keys`.
 
 ### Encryption scheme
 
@@ -751,7 +751,7 @@ A key that neither secret can read is flagged `unreadable` in Settings; requests
 
 ## 12. Session Management
 
-Sessions are persisted in PostgreSQL via the `dashboard_sessions` table. The `lib/session.ts` client talks to the `/api/sessions` REST API.
+Sessions are persisted in PostgreSQL via the `dashboard_sessions` table. The `packages/core/src/session.ts` client talks to the `/api/sessions` REST API.
 
 ### `dashboard_sessions` table
 
@@ -859,14 +859,14 @@ The image swap keeps the save-as-image toolbox icon out of the capture and avoid
 
 #### Data Sources page
 
-The appended page is generated via `extractDataSources(config)` (in `lib/data-explorer-url.ts`) and rendered with jsPDF text/line primitives. It contains:
+The appended page is generated via `extractDataSources(config)` (in `packages/core/src/data-explorer-url.ts`) and rendered with jsPDF text/line primitives. It contains:
 
 - a heading and subtitle
 - a five-column table: **Component**, **Dataflow**, **Source**, **Type**, **Links**
 - per-row clickable **API** and **Data Explorer** URLs (where the endpoint registry supports a Data Explorer deep link)
 - a footer crediting the distinct endpoint names contributing data to the dashboard
 
-The endpoint registry that powers the Source column and Data Explorer link generation lives in `lib/endpoints-registry.ts`.
+The endpoint registry that powers the Source column and Data Explorer link generation lives in `packages/core/src/endpoints-registry.ts`.
 
 ### Static HTML Export
 
@@ -890,7 +890,7 @@ The endpoint registry that powers the Source column and Data Explorer link gener
 
 ### Render errors
 
-sdmx-dashboard-components reports each visual's status through `onVisualRender` and `onRenderComplete`. Failures carry a typed `SDMXRenderError` code (`ERR_FETCH`, `ERR_PARSE`, `ERR_EMPTY`, `ERR_NO_SERIES_DIMENSION`, `ERR_AMBIGUOUS_SERIES`, `ERR_CONCEPT_NOT_FOUND`, `ERR_ENGINE`), which `lib/render-error-hints.ts` turns into a repair hint for the agent.
+sdmx-dashboard-components reports each visual's status through `onVisualRender` and `onRenderComplete`. Failures carry a typed `SDMXRenderError` code (`ERR_FETCH`, `ERR_PARSE`, `ERR_EMPTY`, `ERR_NO_SERIES_DIMENSION`, `ERR_AMBIGUOUS_SERIES`, `ERR_CONCEPT_NOT_FOUND`, `ERR_ENGINE`), which `packages/core/src/render-error-hints.ts` turns into a repair hint for the agent.
 
 ### SDMx fetch errors
 
@@ -978,7 +978,7 @@ Based on the **Oceanic Data-Scapes** spec (`stitch_assets/stitch/oceanic_logic/D
 ### `columns` vs `colums` type mismatch
 
 **Issue:** The library's TypeScript type definitions use `colums` (typo), but the compiled JavaScript runtime uses `columns` (correct spelling).
-**Fix:** All code in this project uses `columns`. The TypeScript types in `lib/types.ts` use the correct spelling.
+**Fix:** All code in this project uses `columns`. The TypeScript types in `packages/core/src/types.ts` use the correct spelling.
 
 ### `dimensionAtObservation=AllDimensions`
 
@@ -1001,7 +1001,7 @@ The pilot deployment implements a full multi-user architecture. What was previou
 | API keys | Platform Google key for free tier; BYOK per user, AES-256-GCM encrypted at rest |
 | Model selection | Per-user BYOK keys + UI model picker; falls back to free-tier Google |
 | MCP gateway | Per-request `MCPClient` (no shared singleton) |
-| CSRF protection | Origin-header check on all mutating routes (`lib/csrf.ts`) |
+| CSRF protection | Origin-header check on all mutating routes (`packages/core/src/csrf.ts`) |
 | Route protection | `proxy.ts` middleware redirects unauthenticated users to `/login` |
 
 ### Database schema summary
@@ -1050,11 +1050,11 @@ This section matches §2.1 of the SPC IT review (kept outside the public reposit
 |-------|-----------|-------|
 | Source code | GitHub, `PacificCommunity/sdmx-surfer` | `main` is production. `.github/workflows/ci.yml` runs lint, tests and the build on every pull request and every push to `main`. `.github/workflows/refresh-index.yml` rebuilds `models/dataflow-index.json` and `models/dataflow-coverage.json` daily (16:10 UTC) and commits them; it holds `MCP_GATEWAY_URL`, `MCP_AUTH_TOKEN` and `GOOGLE_AI_API_KEY` as repository secrets |
 | Next.js app | Vercel (paid plan) | Production `sdmxsurfer.net` builds from `main`. Development `sdmx-surfer.vercel.app` builds from `dev`, against its own database branch, with a banner pointing to production. Functions run in Sydney (`"regions": ["syd1"]` in `vercel.json`). The paid plan is needed for `maxDuration = 300` on the agent route and for zero-data-retention routing on AI Gateway |
-| PostgreSQL | Neon, AWS `ap-southeast-2` (Sydney) | Separate branches for production and development. `lib/db/index.ts` uses `drizzle-orm/neon-http` (no transactions) |
-| MCP gateway | Railway, Singapore (`asia-southeast1`), project `sdmx-mcp-gateway` | Docker image of the public `Baffelan/sdmx-mcp-gateway` repo; stateless. Exposes `/mcp` and requires `Authorization: Bearer $MCP_AUTH_TOKEN`, sent by `lib/mcp-client.ts` |
+| PostgreSQL | Neon, AWS `ap-southeast-2` (Sydney) | Separate branches for production and development. `packages/core/src/db/index.ts` uses `drizzle-orm/neon-http` (no transactions) |
+| MCP gateway | Railway, Singapore (`asia-southeast1`), project `sdmx-mcp-gateway` | Docker image of the public `Baffelan/sdmx-mcp-gateway` repo; stateless. Exposes `/mcp` and requires `Authorization: Bearer $MCP_AUTH_TOKEN`, sent by `packages/core/src/mcp-client.ts` |
 | Email | Resend | Sign-in links from `surfer@sdmxsurfer.net`. The receiving domain `in.sdmxsurfer.net` serves the email-proof sign-up, built but switched off |
 | DNS | Hover | `sdmxsurfer.net` is the interim domain; the target is `surfer.pacificdata.org` |
-| Language models | Vercel AI Gateway (OpenAI, Anthropic, Google) | Same Vercel team; every request asks for zero data retention and no prompt training (`providerOptionsFor` in `lib/model-router.ts`) |
+| Language models | Vercel AI Gateway (OpenAI, Anthropic, Google) | Same Vercel team; every request asks for zero data retention and no prompt training (`providerOptionsFor` in `packages/core/src/model-router.ts`) |
 
 ### Vercel configuration
 
@@ -1093,7 +1093,7 @@ npm run build-coverage # refresh models/dataflow-coverage.json
 
 ### Semantic search index
 
-`/explore` and the agent's catalogue search use `models/dataflow-index.json`. It holds dataflow metadata and Google `gemini-embedding-001` embeddings (`lib/embeddings.ts`), built by `scripts/build-index.ts` and refreshed daily by GitHub Actions. A search query is embedded at request time with the same model, so `GOOGLE_AI_API_KEY` must be set in production.
+`/explore` and the agent's catalogue search use `models/dataflow-index.json`. It holds dataflow metadata and Google `gemini-embedding-001` embeddings (`packages/core/src/embeddings.ts`), built by `scripts/build-index.ts` and refreshed daily by GitHub Actions. A search query is embedded at request time with the same model, so `GOOGLE_AI_API_KEY` must be set in production.
 
 ---
 

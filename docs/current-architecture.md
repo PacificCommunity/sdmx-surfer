@@ -6,7 +6,7 @@
 
 ## 1. What This App Is
 
-Data Surfer is a Next.js App Router application for building SDMx dashboards through chat.
+Data Surfer is a Next.js App Router application for building SDMx dashboards through chat. It is the Pacific Data Hub's deployment of SDMx Surfer, whose shared code lives in workspace packages (see Code layout below).
 
 At a high level, the app combines:
 
@@ -48,6 +48,26 @@ This repository contains the production app, not only a prototype shell. Some ol
 - NextAuth (Auth.js v5) with OAuth providers, email magic links, passwords and inbound-email proof
 - Resend for outbound magic links and inbound (Receiving) proof emails
 - Postgres via Drizzle for persistence
+
+### Code layout: packages, apps and profiles
+
+The code is an npm-workspaces monorepo, the first step of splitting SDMx Surfer from its Pacific Data Hub specialisation (`docs/superpowers/specs/2026-12-06-phase-c-architecture.md`):
+
+| Workspace | Role |
+|---|---|
+| `packages/core` (`@sdmx-surfer/core`) | Server and shared logic: route handlers, auth, the agent loop, MCP client, dashboard pipeline, persistence, the profile and plugin contracts, `withSurfer()`, the `surfer` CLI |
+| `packages/ui` (`@sdmx-surfer/ui`) | Components, page modules and `styles.css` |
+| `packages/country-snapshots` | The Country Snapshots plugin |
+| repository root | The PDH app (sdmxsurfer.net): PDH profile, stylesheet, assets, indexes, snapshot content |
+| `apps/reference` | An unbranded app on BIS, built and tested alongside; the template for adopters |
+
+How an app is assembled:
+
+- **Profile.** Each app supplies one profile (`SurferProfile`, client-safe) and one agent profile (`SurferAgentProfile`, server only). Core imports them as `@sdmx-surfer/profile` and `@sdmx-surfer/agent-profile`; the app maps those names to `surfer.config.ts` and `surfer.agent.ts` for webpack and Turbopack (`withSurfer()`), TypeScript and Vitest. Everything organisation-specific is read from there: the product name and wordmark, brand surfaces and theme, the default provider, the providers in scope, map presets, catalogue taxonomy, copy, footer, embed origins and plugins.
+- **Route files.** Next needs pages, layouts, route handlers and the proxy as files in the app, and reads their segment config (`maxDuration`, `dynamic`, `runtime`) and the proxy matcher statically. So core, UI and each plugin declare their files in a route manifest, and `npm run surfer -- routes sync` writes the app's one-line re-exports with that config as literals, along with `proxy.ts` and `instrumentation-client.ts`. `tests/routes.test.ts` fails when an app's files differ from the manifests.
+- **Providers.** One MCP gateway serves every deployment. Core adds the profile's default provider to every gateway call that can name one and does not, and when the profile lists `data.endpoints`, refuses other providers in the agent's tool calls, the app's own gateway calls, dashboard data URLs, the SDMx proxy, the CSP and the prompt.
+- **Plugins.** A profile lists the plugins it runs. Each declares the plugin API it was written for (checked when the config loads), a peer range on core, its route manifest, and links for the header, footer or Explore; the profile may reorder or hide links by id. Country Snapshots reads its catalogue and copy from two modules the app supplies, so its engine carries no MFAT or Pacific content.
+- **Boundaries.** Core imports neither UI nor a plugin, UI imports no plugin, no package imports an app file, and every package declares what it imports. Lint rules and tests enforce each of these.
 
 ## 3. Route Model and Access Rights
 
@@ -93,7 +113,7 @@ These require both authentication and `session.user.role === "admin"`:
 
 The admin restriction is enforced in the route handlers, not by middleware matcher rules alone.
 
-The `/admin` overview (`/api/admin/overview`) shows the live AI Gateway credit balance and total used (`lib/gateway-credits.ts`, `GET https://ai-gateway.vercel.sh/v1/credits`; the key is shared by dev and production, so both figures cover every deployment using it), last-24-hour spend and turns overall and per user from `usage_logs` (window computed with the DB's `now()` because `created_at` is a zoneless timestamp), and refreshes every 60 s while the tab is visible. Logged `usage_logs` costs are a lower bound: every multi-step turn from August to 9 Nov 2026 went unlogged (fixed in commit a907336), so totals covering that period undercount; the gateway total is authoritative.
+The `/admin` overview (`/api/admin/overview`) shows the live AI Gateway credit balance and total used (`packages/core/src/gateway-credits.ts`, `GET https://ai-gateway.vercel.sh/v1/credits`; the key is shared by dev and production, so both figures cover every deployment using it), last-24-hour spend and turns overall and per user from `usage_logs` (window computed with the DB's `now()` because `created_at` is a zoneless timestamp), and refreshes every 60 s while the tab is visible. Logged `usage_logs` costs are a lower bound: every multi-step turn from August to 9 Nov 2026 went unlogged (fixed in commit a907336), so totals covering that period undercount; the gateway total is authoritative.
 
 ## 4. Core User Flows
 
@@ -239,16 +259,16 @@ This projection boundary must be preserved in any cleanup or component extractio
 
 ### What a dashboard config may make a browser do
 
-Configs come from the model, the JSON editor and forks of published dashboards, and every viewer's browser acts on them. `lib/dashboard-safety.ts` holds the rules:
+Configs come from the model, the JSON editor and forks of published dashboards, and every viewer's browser acts on them. `packages/core/src/dashboard-safety.ts` holds the rules:
 
-- **Data references** (`data`) may only reach the SDMX providers in `lib/endpoints-registry.ts` and the map layer hosts (`MAP_LAYER_HOSTS`: `geonode.pacificdata.org`, `www.spc.int`). Each token of the data expression is resolved with the browser's URL parser, so spellings like `//host`, `https:\\host` or `provider@host` are judged by where the browser would really go. `dataLink`/`metadataLink` must be http(s).
+- **Data references** (`data`) may only reach the SDMX providers in `packages/core/src/endpoints-registry.ts` and the map layer hosts (`MAP_LAYER_HOSTS`: `geonode.pacificdata.org`, `www.spc.int`). Each token of the data expression is resolved with the browser's URL parser, so spellings like `//host`, `https:\\host` or `provider@host` are judged by where the browser would really go. `dataLink`/`metadataLink` must be http(s).
 - **Text carries no HTML.** The chart library writes map titles and tooltips with `innerHTML`, and ECharts renders tooltip formatter strings as HTML, so tags are stripped from every string except `data`.
 
-Where they apply: the JSON editor and native tool input (schema refinement in `lib/dashboard-schema.ts`); both `update_dashboard` tools, which refuse the config and tell the model why; session saves (markup stripped); publishing (refused); and `GET /api/public/dashboards/[id]`, which turns an offending panel into a note and strips markup, so dashboards published before the rules are covered too.
+Where they apply: the JSON editor and native tool input (schema refinement in `packages/core/src/dashboard-schema.ts`); both `update_dashboard` tools, which refuse the config and tell the model why; session saves (markup stripped); publishing (refused); and `GET /api/public/dashboards/[id]`, which turns an offending panel into a note and strips markup, so dashboards published before the rules are covered too.
 
-The agent's own reach is limited in `lib/mcp-tool-policy.ts`: the gateway fetches whatever `data_url` `probe_data_url` and `suggest_nonempty_queries` receive, so those calls are refused unless the URL is a plain http(s) URL on a registered provider. The model has no other network tool.
+The agent's own reach is limited in `packages/core/src/mcp-tool-policy.ts`: the gateway fetches whatever `data_url` `probe_data_url` and `suggest_nonempty_queries` receive, so those calls are refused unless the URL is a plain http(s) URL on a registered provider. The model has no other network tool.
 
-A Content-Security-Policy on every response (`lib/content-security-policy.ts`, set in `next.config.ts`) limits `connect-src` to this site, the providers and the map layer hosts, and images to the basemap and colour-scheme hosts. Scripts still allow `'unsafe-inline'` for Next.js's inline bootstrap, so the CSP limits where data can go, not whether injected markup runs; stripping markup covers that.
+A Content-Security-Policy on every response (`packages/core/src/content-security-policy.ts`, set in `next.config.ts`) limits `connect-src` to this site, the providers and the map layer hosts, and images to the basemap and colour-scheme hosts. Scripts still allow `'unsafe-inline'` for Next.js's inline bootstrap, so the CSP limits where data can go, not whether injected markup runs; stripping markup covers that.
 
 ## 7. Authentication and Authorization Model
 
@@ -256,11 +276,11 @@ Authentication is Auth.js (NextAuth v5) with JWT sessions; admission is by allow
 
 ### Auth model
 
-- providers (`lib/auth.ts`): Google / Microsoft Entra ID / GitHub when configured, email magic link, password (`credentials`), and `email-proof`
-- admission (`lib/admission.ts` `isEmailAdmitted`, shared by every path): break-glass `AUTH_BOOTSTRAP_ADMINS`, an `allowed_domains` rule (exact host or `.suffix`), or the `allowed_emails` invite list; OAuth providers named in `AUTH_OPEN_SIGNUP_PROVIDERS` admit anyone
+- providers (`packages/core/src/auth.ts`): Google / Microsoft Entra ID / GitHub when configured, email magic link, password (`credentials`), and `email-proof`
+- admission (`packages/core/src/admission.ts` `isEmailAdmitted`, shared by every path): break-glass `AUTH_BOOTSTRAP_ADMINS`, an `allowed_domains` rule (exact host or `.suffix`), or the `allowed_emails` invite list; OAuth providers named in `AUTH_OPEN_SIGNUP_PROVIDERS` admit anyone
 - GitHub and Microsoft addresses are verified in the `signIn` callback before any rule runs
 - self-service passwords: a user proves an admitted address by sending one email to `verify-<code>@INBOUND_EMAIL_DOMAIN`; the Resend webhook accepts it only on DMARC pass with an exact From match, and the starting browser (cookie secret) completes via the `email-proof` provider, which creates the account or sets the new password. State in `email_proofs`; see `docs/email-proof-signup.md`
-- unverified password signup (opt-in, `UNVERIFIED_SIGNUP_DOMAINS`): addresses at the listed domains create a password account via `POST /api/auth/signup` without proving the address (first come first served; admission rules still apply; existing accounts are never modified, 409 instead; throttled 5/IP/hour and 20/hour from `auth_events` `unverified_signup` rows). See `lib/unverified-signup.ts` and `docs/email-proof-signup.md`
+- unverified password signup (opt-in, `UNVERIFIED_SIGNUP_DOMAINS`): addresses at the listed domains create a password account via `POST /api/auth/signup` without proving the address (first come first served; admission rules still apply; existing accounts are never modified, 409 instead; throttled 5/IP/hour and 20/hour from `auth_events` `unverified_signup` rows). See `packages/core/src/unverified-signup.ts` and `docs/email-proof-signup.md`
 - session enriched with:
   - `userId`
   - `role`
@@ -312,9 +332,9 @@ This matters for maintainability because there are effectively two config layers
 
 ### Indicator coverage
 
-`models/dataflow-coverage.json` records, for every SPC dataflow, which areas and years carry observations per indicator (indicator × area × year counts). It is built by `scripts/build-coverage.ts` (`npm run build-coverage`) from public .Stat REST and refreshed by the same daily workflow as the dataflow index, right after it. It is kept out of `models/dataflow-index.json` because `lib/embeddings.ts` loads the index whole.
+`models/dataflow-coverage.json` records, for every SPC dataflow, which areas and years carry observations per indicator (indicator × area × year counts). It is built by `scripts/build-coverage.ts` (`npm run build-coverage`) from public .Stat REST and refreshed by the same daily workflow as the dataflow index, right after it. It is kept out of `models/dataflow-index.json` because `packages/core/src/embeddings.ts` loads the index whole.
 
-Readers go through `lib/coverage/load.ts`, a lazy, memoised, server-only read:
+Readers go through `packages/core/src/coverage/load.ts`, a lazy, memoised, server-only read:
 
 - `/explore` cards show a one-line summary per flow ("560 indicators · 25 areas · 1980–2026"), sent by `/api/explore`
 - `/explore/[id]` has an "Indicator coverage" section fed one flow (`?coverage=1`) or one indicator (`?coverage=1&indicator=X`) at a time by `/api/explore/[id]`, so the page never ships the artifact
@@ -394,9 +414,9 @@ Before general cleanup or deduplication work, these invariants should be treated
 
 ### Current maintainability hotspots
 
-- `app/dashboard/[id]/page.tsx` and `app/p/[id]/page.tsx` are structurally similar but differ in access rights and controls
-- `components/dashboard-preview.tsx` carries many concerns in one component
-- `app/builder/page.tsx` holds significant orchestration state
+- `packages/ui/src/pages/dashboard/[id]/page.tsx` and `packages/ui/src/pages/p/[id]/page.tsx` are structurally similar but differ in access rights and controls
+- `packages/ui/src/components/dashboard-preview.tsx` carries many concerns in one component
+- `packages/ui/src/pages/builder/page.tsx` holds significant orchestration state
 - older docs do not cleanly distinguish target-state architecture from implemented behavior
 
 These are good refactor candidates, but only after the route/access model above is treated as fixed behavior to preserve.
