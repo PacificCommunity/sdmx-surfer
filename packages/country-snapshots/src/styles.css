@@ -1,0 +1,6 @@
+/* Country Snapshots' styles. It uses UI's tokens and classes and has no rules
+   of its own; @source lets Tailwind find the classes its components use
+   wherever the package is installed. An app using the plugin imports this
+   after @sdmx-surfer/ui/styles.css. */
+
+@source "./";

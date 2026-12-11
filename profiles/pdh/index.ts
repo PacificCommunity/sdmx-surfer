@@ -30,7 +30,7 @@ export const pdhProfile: SurferProfile = {
     logo: { src: "/brand/logos/logo_horizontal_white_orange.svg", alt: "Pacific Data Hub" },
   },
 
-  // The tokens themselves are app/globals.css's defaults, which are PDH's, so
+  // The PDH tokens are set by the app's stylesheet (app/globals.css), so
   // nothing is overridden here. The theme mirrors them for charts and export.
   brand: {
     cssVars: {},

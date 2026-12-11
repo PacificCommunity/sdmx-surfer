@@ -102,8 +102,9 @@ export interface SurferProfile {
 
   brand: {
     /**
-     * CSS custom properties set on <html>, over the defaults in
-     * app/globals.css: `--color-*` tokens, `--page-pattern`.
+     * CSS custom properties set on <html> at runtime, over the app's
+     * stylesheet (app/globals.css, itself over @sdmx-surfer/ui/styles.css's
+     * neutral defaults): `--color-*` tokens, `--page-pattern`.
      */
     cssVars: Readonly<Record<string, string>>;
     /** Backgrounds (CSS `background`) of the branded fields. */

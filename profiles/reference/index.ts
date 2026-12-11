@@ -10,9 +10,11 @@ import type { BrandThemeColors, SurferProfile } from "@sdmx-surfer/core/profile/
 
 const REPOSITORY = "https://github.com/PacificCommunity/sdmx-surfer";
 
-// Slate and teal, with an amber accent. Each value overrides the token of the
-// same name in app/globals.css. Checked pairs: white on primary 11.6:1, dark
-// text (on-surface) on tertiary 7.7:1 (the active nav item), link on white 6.2:1.
+// Slate and teal, with an amber accent: the neutral defaults of
+// @sdmx-surfer/ui/styles.css, which this profile uses unchanged. Mirrored here
+// for what cannot read CSS (the chart theme and export). Checked pairs: white
+// on primary 11.6:1, dark text (on-surface) on tertiary 7.7:1 (the active nav
+// item), link on white 6.2:1.
 const TOKENS = {
   primary: "#1f3a4d",
   "primary-dark": "#172c3b",
@@ -51,7 +53,7 @@ const THEME: BrandThemeColors = {
     tertiary: TOKENS.tertiary,
     tertiaryContainer: TOKENS["tertiary-container"],
     primaryContainer: TOKENS["primary-container"],
-    // The neutral surfaces and text are globals.css's, unchanged.
+    // The neutral surfaces and text are the stylesheet's, unchanged.
     surface: "#f9fafb",
     surfaceLow: "#f2f3f5",
     surfaceHigh: "#e8eaed",
@@ -76,11 +78,8 @@ export const referenceProfile: SurferProfile = {
   hub: null,
 
   brand: {
-    cssVars: {
-      ...Object.fromEntries(Object.entries(TOKENS).map(([name, value]) => ["--color-" + name, value])),
-      ...Object.fromEntries(CHART_PALETTE.map((value, i) => ["--color-chart-" + (i + 1), value])),
-      "--page-pattern": "none",
-    },
+    // The stylesheet's neutral defaults are this profile's palette.
+    cssVars: {},
     surfaces: {
       header: TOKENS.primary,
       // White copy sits on the dark end (11.6:1); the teal runs out under the
