@@ -1,4 +1,5 @@
 import { createMCPClient, type MCPClient } from "@ai-sdk/mcp";
+import { endpointArgumentRefusal } from "@/lib/deployment-providers";
 import { withDefaultEndpoint } from "@/lib/mcp-default-endpoint";
 
 const MCP_URL = process.env.MCP_GATEWAY_URL || "http://localhost:8000/mcp";
@@ -143,6 +144,10 @@ async function executeTool(
   const tool = tools[toolName];
   if (!tool?.execute) {
     throw new Error("MCP tool not found: " + toolName);
+  }
+  const refusal = endpointArgumentRefusal(args);
+  if (refusal) {
+    throw new Error("MCP call " + toolName + " refused: " + refusal);
   }
   return unwrapToolResult(
     await tool.execute(withDefaultEndpoint(tool, args), { toolCallId: "mcp-" + Date.now(), messages: [] }),

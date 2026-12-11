@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { PROXIED_HOST_NAMES } from "@/lib/proxied-hosts";
+import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@/lib/proxied-hosts";
 
 // Client-side fetch wrapper: rewrites fetches to SDMx hosts that either need
 // a subscription key or block CORS so they go through /api/sdmx-proxy, where
@@ -46,7 +46,7 @@ export function SdmxProxyBoot() {
       if (urlStr) {
         try {
           const host = new URL(urlStr, window.location.origin).host;
-          if (PROXIED_HOST_NAMES.has(host)) {
+          if (DEPLOYMENT_PROXIED_HOST_NAMES.has(host)) {
             return original(
               "/api/sdmx-proxy?url=" + encodeURIComponent(urlStr),
               carriedInit,

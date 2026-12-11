@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { endpointArgumentRefusal } from "@/lib/deployment-providers";
 import { callSharedMcpTool } from "@/lib/mcp-client";
 import {
   normaliseReferenceMetadata,
@@ -130,6 +131,10 @@ export async function GET(req: Request) {
   const endpoint = (url.searchParams.get("endpoint") ?? "").trim();
   if (!dataflowId) {
     return Response.json({ error: "missing dataflow" }, { status: 400 });
+  }
+  const refusal = endpointArgumentRefusal({ endpoint });
+  if (refusal) {
+    return Response.json({ error: refusal }, { status: 400 });
   }
 
   const dataKey = (url.searchParams.get("key") ?? "").trim();

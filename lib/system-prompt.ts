@@ -1,3 +1,4 @@
+import { DEPLOYMENT_PROVIDERS, type DeploymentProviders } from "@/lib/deployment-providers";
 import { agentProfile } from "@/lib/profile/agent";
 import { profile } from "@/lib/profile";
 import type { MapPreset, SurferAgentProfile } from "@/lib/profile/types";
@@ -22,6 +23,8 @@ export function getSystemPrompt(): string {
     conversationStrategy(a),
     configSchemaDocs(profile.data.geoDimension, profile.data.mapPresets),
     DISCOVERY_WORKFLOW,
+    endpointRules(DEPLOYMENT_PROVIDERS, profile.data.defaultEndpoint),
+    DATA_URL_TIPS,
     ...a.conventions,
     UNITS_AND_SCALE,
     "## Example Dashboard Configs\n\n" + examplesAsText(a),
@@ -317,17 +320,45 @@ If probe_data_url returns status = \`empty\`:
 2. It returns ranked alternatives that have been verified to return data.
 3. Pick the top suggestion and use its URL.
 4. Tell the user what changed: "The exact query had no data, so I broadened the filter to include all sexes."
-5. If no suggestions are usable, skip this panel and tell the user the data doesn't exist.
+5. If no suggestions are usable, skip this panel and tell the user the data doesn't exist.`;
 
-### Choosing which endpoint to target
+/**
+ * Which providers the agent may name, from the deployment's scope: the list
+ * and its default, the examples drawn from it, and the OECD sub-agency rules
+ * only where OECD is in scope.
+ */
+function endpointRules(providers: DeploymentProviders, defaultKey: string): string {
+  const keys = providers.endpoints.map((endpoint) => endpoint.key);
+  const listed = keys.map((key) => "`" + key + "`").join(", ");
+  const other = keys.find((key) => key !== defaultKey);
+  const sections = [
+    "### Choosing which endpoint to target\n\n" +
+      "Most endpoint-scoped MCP tools accept an optional `endpoint=<KEY>` argument. This deployment uses these providers: " +
+      listed + ". Pass `endpoint=` on each call that needs a specific provider. A call with no `endpoint=` goes to this deployment's default provider, `" +
+      defaultKey + "`.",
+  ];
+  const bullets: string[] = [];
+  if (providers.restricted) {
+    bullets.push(
+      "- Other providers are not available here, and calls naming them are refused. If the user asks for one, say it is not available in this service and offer what the listed providers have.",
+    );
+  }
+  if (other) {
+    bullets.push(
+      "- When the user clearly names a provider (\"use " + other + " data\"), pass `endpoint=` on each call that provider serves.",
+      "- When a tool response indicates the dataflow is known on another endpoint (e.g., \"Dataflow 'DF_X' not found on endpoint '" + other + "'. Known on: ['" + defaultKey + "']. Pass endpoint='" + defaultKey + "' to target it directly.\"), retry the same call with `endpoint='" + defaultKey + "'` before asking the user or guessing.",
+      "- Mix providers in a single turn freely. You can call `list_dataflows(endpoint='" + defaultKey + "')` and `list_dataflows(endpoint='" + other + "')` in sequence (or in parallel).",
+    );
+  }
+  if (bullets.length > 0) sections[0] += "\n\n" + bullets.join("\n");
+  if (keys.includes("OECD")) {
+    sections.push(oecdAgencyRules(keys.filter((key) => key !== "OECD")));
+  }
+  return sections.join("\n\n");
+}
 
-Most endpoint-scoped MCP tools accept an optional \`endpoint=<KEY>\` argument (e.g., \`SPC\`, \`ECB\`, \`UNICEF\`, \`STATSNZ\`, \`OECD\`, \`ABS\`, \`ILO\`, \`BIS\`, \`ESTAT\`, \`IMF\`, \`FBOS\`, \`SBS\`). Pass \`endpoint=\` on each call that needs a specific provider. A call with no \`endpoint=\` goes to this deployment's default provider, \`${profile.data.defaultEndpoint}\`.
-
-- When the user clearly names a provider ("use ECB data", "show me the Eurostat series"), pass \`endpoint=\` on each call that provider serves.
-- When a tool response indicates the dataflow is known on another endpoint (e.g., "Dataflow 'DF_X' not found on endpoint 'ECB'. Known on: ['SPC']. Pass endpoint='SPC' to target it directly."), retry the same call with \`endpoint='SPC'\` before asking the user or guessing.
-- Mix providers in a single turn freely. You can call \`list_dataflows(endpoint='SPC')\` and \`list_dataflows(endpoint='ECB')\` in sequence (or in parallel).
-
-### Passing agency_id for sub-agency flows
+function oecdAgencyRules(otherKeys: readonly string[]): string {
+  return `### Passing agency_id for sub-agency flows
 
 Some dataflows are owned by an agency different from the endpoint's default. OECD is the clearest case: flows like \`DSD_RDS_GERD@DF_GERD_SOF\` are owned by sub-agencies such as \`OECD.STI.STP\`, not by plain \`OECD\`. The \`@\` in a dataflow id is a reliable signal that a sub-agency is involved.
 
@@ -335,10 +366,13 @@ Some dataflows are owned by an agency different from the endpoint's default. OEC
 - **Do not hunt for the agency if it is not handed to you.** The \`agency\` field can come back empty (observed on OECD \`@\`-flows), and \`get_dataflow_structure\` does not report an agency at all. In that case simply omit \`agency_id\` and let the gateway resolve it (see the wildcard retry below); do not spend extra tool calls looking for it.
 - \`probe_data_url\` uses \`agency_id\` to build the URL from \`dataflow_id\` and \`filters\`; it ignores \`agency_id\` when you pass a \`data_url\`, which already names the agency.
 - \`agency_id\` is orthogonal to \`endpoint\`. \`endpoint\` picks the provider (base URL); \`agency_id\` picks the owning agency inside that provider. A typical OECD sub-agency call passes both: \`endpoint="OECD"\` and \`agency_id="OECD.STI.STP"\`.
-- If you omit \`agency_id\` on an OECD \`@\`-flow, the gateway auto-retries once with the \`agency="all"\` wildcard and recovers the sub-agency from the response. That makes initial discovery tolerant, but it costs an extra round-trip; pass \`agency_id\` explicitly when you already know it.
-- For non-OECD providers (SPC, ECB, UNICEF, FBOS, SBS, ABS, ILO, STATSNZ, BIS, ESTAT, IMF), omitting \`agency_id\` resolves to the endpoint's default agency, which is correct.
+- If you omit \`agency_id\` on an OECD \`@\`-flow, the gateway auto-retries once with the \`agency="all"\` wildcard and recovers the sub-agency from the response. That makes initial discovery tolerant, but it costs an extra round-trip; pass \`agency_id\` explicitly when you already know it.` +
+    (otherKeys.length > 0
+      ? "\n- For non-OECD providers (" + otherKeys.join(", ") + "), omitting `agency_id` resolves to the endpoint's default agency, which is correct."
+      : "");
+}
 
-Tips:
+const DATA_URL_TIPS = `Tips:
 - The app appends dimensionAtObservation=AllDimensions to every data URL; you do not need to add it.
 - Add lastNObservations=1 for latest-value dashboards (append \`&lastNObservations=1\` to the \`data_url\`).
 - For time series, pass start_period/end_period to the probe rather than editing the URL.

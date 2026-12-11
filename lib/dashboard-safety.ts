@@ -4,8 +4,8 @@
 // copied from published dashboards, and every viewer's browser acts on them.
 // Three rules keep a crafted config from turning that against the viewer:
 //
-//   1. Data references (`data`) may only fetch from the registered SDMX
-//      providers (lib/endpoints-registry.ts) and the map layer hosts below.
+//   1. Data references (`data`) may only fetch from the deployment's SDMX
+//      providers (lib/deployment-providers.ts) and the map layer hosts below.
 //      Links (`dataLink`, `metadataLink`) must be plain http(s).
 //   2. Text carries no HTML. The library writes map titles and tooltips with
 //      innerHTML and ECharts renders tooltip formatter strings as HTML, so
@@ -15,7 +15,7 @@
 //      (lib/extra-options.ts) and cannot draw figures of its own.
 
 import { z } from "zod";
-import { detectEndpoint } from "@/lib/endpoints-registry";
+import { DEPLOYMENT_PROVIDERS } from "@/lib/deployment-providers";
 import { profile } from "@/lib/profile";
 import { translateDashboardExtraOptions } from "@/lib/extra-options";
 import type { SDMXDashboardConfig } from "@/lib/types";
@@ -48,7 +48,7 @@ export function disallowedDataHosts(expression: string): string[] {
     // EPSG:3857, {iso_ter1}, dataflow ids: not network references.
     if (url.protocol !== "https:" && url.protocol !== "http:") continue;
     if (url.host === "relative.invalid") continue;
-    if (detectEndpoint(url.href).key !== "UNKNOWN") continue;
+    if (DEPLOYMENT_PROVIDERS.forUrl(url.href)) continue;
     if (profile.data.mapLayerHosts.includes(url.host)) continue;
     hosts.push(url.host);
   }

@@ -17,8 +17,12 @@
  *
  * Adding a new provider means one entry here, optional env var(s), and one
  * entry in lib/endpoints-registry.ts. The path allowlist narrows what can be
- * requested so the proxy doesn't become an open forwarder for the host.
+ * requested so the proxy doesn't become an open forwarder for the host. Only
+ * hosts of the deployment's providers (lib/deployment-providers.ts) are
+ * proxied.
  */
+
+import { DEPLOYMENT_PROVIDERS, type DeploymentProviders } from "./deployment-providers";
 
 export interface ProxiedHostConfig {
   reason: "key" | "cors";
@@ -63,6 +67,19 @@ export const PROXIED_HOSTS: Record<string, ProxiedHostConfig> = {
   },
 };
 
-export const PROXIED_HOST_NAMES: ReadonlySet<string> = new Set(
-  Object.keys(PROXIED_HOSTS),
+/** The proxied hosts that belong to providers in scope. */
+export function proxiedHostsFor(
+  providers: DeploymentProviders,
+): Readonly<Record<string, ProxiedHostConfig>> {
+  return Object.fromEntries(
+    Object.entries(PROXIED_HOSTS).filter(([host]) => providers.forUrl("https://" + host + "/")),
+  );
+}
+
+/** What this deployment's proxy forwards. */
+export const DEPLOYMENT_PROXIED_HOSTS: Readonly<Record<string, ProxiedHostConfig>> =
+  proxiedHostsFor(DEPLOYMENT_PROVIDERS);
+
+export const DEPLOYMENT_PROXIED_HOST_NAMES: ReadonlySet<string> = new Set(
+  Object.keys(DEPLOYMENT_PROXIED_HOSTS),
 );

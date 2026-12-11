@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { PROXIED_HOSTS, PROXIED_HOST_NAMES } from "@/lib/proxied-hosts";
+import { DEPLOYMENT_PROXIED_HOST_NAMES, PROXIED_HOSTS } from "@/lib/proxied-hosts";
 
 describe("PROXIED_HOSTS allowlist", () => {
-  it("exposes the same set of hosts in PROXIED_HOST_NAMES", () => {
-    expect([...PROXIED_HOST_NAMES].sort()).toEqual(
+  it("proxies every listed host when the profile does not narrow the providers", () => {
+    expect([...DEPLOYMENT_PROXIED_HOST_NAMES].sort()).toEqual(
       Object.keys(PROXIED_HOSTS).sort(),
     );
   });

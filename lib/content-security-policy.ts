@@ -1,14 +1,14 @@
 // Content-Security-Policy for every response (set in next.config.ts).
 //
 // Its main job is connect-src: pages may only talk to this site, the
-// registered SDMX providers and the map layer hosts. A dashboard config or
+// deployment's SDMX providers and the map layer hosts. A dashboard config or
 // injected script then has nowhere else to send data, and a viewer's browser
 // cannot be made to fetch from arbitrary hosts.
 //
 // Imported by next.config.ts, which does not resolve the "@/" alias, so this
 // file and its imports use relative paths.
 
-import { ENDPOINTS } from "./endpoints-registry";
+import { DEPLOYMENT_PROVIDERS } from "./deployment-providers";
 import { profile } from "./profile";
 
 // Published dashboards (/p/[id]) may be framed by the sites the organisation
@@ -24,7 +24,7 @@ export function contentSecurityPolicy(
   isDevelopment: boolean,
   frameAncestors: readonly string[],
 ): string {
-  const dataOrigins = [...ENDPOINTS.flatMap((e) => e.apiHosts), ...profile.data.mapLayerHosts]
+  const dataOrigins = [...DEPLOYMENT_PROVIDERS.endpoints.flatMap((e) => e.apiHosts), ...profile.data.mapLayerHosts]
     .map((host) => "https://" + host)
     .join(" ");
   return [

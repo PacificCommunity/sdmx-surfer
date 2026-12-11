@@ -103,6 +103,12 @@ export interface SurferProfile {
   data: {
     /** Registry key (lib/endpoints-registry.ts) of the organisation's own provider. */
     defaultEndpoint: string;
+    /**
+     * Registry keys of the providers this deployment may use; the default
+     * must be among them. Omitted, every provider in the registry is in
+     * scope. Enforced by lib/deployment-providers.ts.
+     */
+    endpoints?: readonly string[];
     /** The default provider's public data portal, for credits. */
     portal: { name: string; url: string };
     /** Hosts map layers may load from, besides the SDMx providers. */

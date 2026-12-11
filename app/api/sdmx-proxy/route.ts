@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { declaresOversizeBody, readCappedBody } from "@/lib/capped-body";
-import { PROXIED_HOSTS } from "@/lib/proxied-hosts";
+import { DEPLOYMENT_PROXIED_HOSTS } from "@/lib/proxied-hosts";
 import { consumeRateLimit, type RateLimitPolicy } from "@/lib/rate-limit";
 import { requestIp } from "@/lib/request-ip";
 
@@ -13,7 +13,8 @@ import { requestIp } from "@/lib/request-ip";
 //
 // Defenses (since published dashboards at /p/[id] and the gallery are served
 // unauthenticated, this route is necessarily public):
-//   - Host allowlist — only hosts in lib/proxied-hosts.ts are forwarded.
+//   - Host allowlist — only hosts in lib/proxied-hosts.ts that belong to the
+//     deployment's providers are forwarded.
 //   - Path allowlist per host — narrows what the proxy will relay so it can't
 //     become an open forwarder for unrelated URLs on the same domain.
 //   - https required on the target URL.
@@ -108,7 +109,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "https required" }, { status: 400 });
   }
 
-  const config = PROXIED_HOSTS[parsed.host];
+  const config = DEPLOYMENT_PROXIED_HOSTS[parsed.host];
   if (!config) {
     return NextResponse.json({ error: "host not allowed" }, { status: 403 });
   }
