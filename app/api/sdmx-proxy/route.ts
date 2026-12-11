@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { declaresOversizeBody, readCappedBody } from "@/lib/capped-body";
-import { DEPLOYMENT_PROXIED_HOSTS } from "@/lib/proxied-hosts";
-import { consumeRateLimit, type RateLimitPolicy } from "@/lib/rate-limit";
-import { requestIp } from "@/lib/request-ip";
+import { declaresOversizeBody, readCappedBody } from "@sdmx-surfer/core/capped-body";
+import { DEPLOYMENT_PROXIED_HOSTS } from "@sdmx-surfer/core/proxied-hosts";
+import { consumeRateLimit, type RateLimitPolicy } from "@sdmx-surfer/core/rate-limit";
+import { requestIp } from "@sdmx-surfer/core/request-ip";
 
 // ---------------------------------------------------------------------------
 // GET /api/sdmx-proxy?url=… — forward SDMx fetches for hosts that either need

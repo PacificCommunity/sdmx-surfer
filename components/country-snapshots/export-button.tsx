@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { swapCanvasesForImages } from "@/lib/export-dashboard";
+import { swapCanvasesForImages } from "@sdmx-surfer/ui/lib/export-dashboard";
 
 /**
  * Count visible loading skeletons inside the PDF capture target. All our

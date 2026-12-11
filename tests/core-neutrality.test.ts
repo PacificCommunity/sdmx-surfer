@@ -9,12 +9,12 @@ afterAll(() => {
   delete process.env.NEXT_PUBLIC_SURFER_PROFILE;
 });
 
-import { profile } from "@/lib/profile";
-import { getSystemPrompt } from "@/lib/system-prompt";
-import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@/lib/dashboard-authoring";
-import { withDefaultEndpoint } from "@/lib/mcp-default-endpoint";
-import { isPluginEnabled } from "@/lib/plugins";
-import { NAVIGATION } from "@/lib/navigation";
+import { profile } from "@sdmx-surfer/core/profile";
+import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
+import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@sdmx-surfer/core/dashboard-authoring";
+import { withDefaultEndpoint } from "@sdmx-surfer/core/mcp-default-endpoint";
+import { isPluginEnabled } from "@sdmx-surfer/core/deployment";
+import { NAVIGATION } from "@sdmx-surfer/core/navigation";
 
 const PDH_SPECIFICS = /Pacific|GEO_PICT|pacificdata|EEZ|EPSG:3832|pacific-eez|Samoa|PICT/;
 

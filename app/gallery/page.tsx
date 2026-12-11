@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { SurferLogo } from "@/components/surfer-logo";
-import { AppHeader } from "@/components/app-header";
-import { AppFooter } from "@/components/app-footer";
-import { BrandField } from "@/components/brand-field";
+import { SurferLogo } from "@sdmx-surfer/ui/components/surfer-logo";
+import { AppHeader } from "@sdmx-surfer/ui/components/app-header";
+import { AppFooter } from "@sdmx-surfer/ui/components/app-footer";
+import { BrandField } from "@sdmx-surfer/ui/components/brand-field";
 
 interface PublishedDashboardSummary {
   id: string;

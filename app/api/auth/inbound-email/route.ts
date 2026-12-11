@@ -2,15 +2,15 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, eq, isNull } from "drizzle-orm";
 import { Resend, type WebhookEventPayload } from "resend";
-import { db, emailProofs, authEvents } from "@/lib/db";
+import { db, emailProofs, authEvents } from "@sdmx-surfer/core/db";
 import {
   emailProofConfig,
   emailProofVerdict,
   parseVerifyAddress,
   proofStateProblem,
   type EmailProofRejection,
-} from "@/lib/email-proof";
-import type { EmailProof } from "@/lib/db/schema";
+} from "@sdmx-surfer/core/email-proof";
+import type { EmailProof } from "@sdmx-surfer/core/db/schema";
 
 export const runtime = "nodejs";
 

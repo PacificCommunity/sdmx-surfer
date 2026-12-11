@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SurferProfile } from "@/lib/profile/types";
+import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
 
 // A deployment that uses SPC and BIS only, as a profile would declare it.
-vi.mock("@/lib/profile", async (importOriginal) => {
+vi.mock("@sdmx-surfer/core/profile", async (importOriginal) => {
   const actual = await importOriginal<{ profile: SurferProfile }>();
   return {
     profile: {
@@ -12,12 +12,14 @@ vi.mock("@/lib/profile", async (importOriginal) => {
   };
 });
 
-import { deploymentProviders, endpointArgumentRefusal } from "@/lib/deployment-providers";
-import { contentSecurityPolicy } from "@/lib/content-security-policy";
-import { disallowedDataHosts } from "@/lib/dashboard-safety";
-import { dataUrlRefusal, filterMcpTools } from "@/lib/mcp-tool-policy";
-import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@/lib/proxied-hosts";
-import { getSystemPrompt } from "@/lib/system-prompt";
+import { deploymentProviders, endpointArgumentRefusal } from "@sdmx-surfer/core/deployment-providers";
+import { contentSecurityPolicy } from "@sdmx-surfer/core/content-security-policy";
+import { DEPLOYMENT_PROVIDERS } from "@sdmx-surfer/core/deployment";
+import { profile } from "@sdmx-surfer/core/profile";
+import { disallowedDataHosts } from "@sdmx-surfer/core/dashboard-safety";
+import { dataUrlRefusal, filterMcpTools } from "@sdmx-surfer/core/mcp-tool-policy";
+import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@sdmx-surfer/core/proxied-hosts";
+import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
 
 const SPC_URL = "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ.MIDYEARPOPEST._T._T";
 const BIS_URL = "https://stats.bis.org/api/v1/data/WS_CBPOL/M.US";
@@ -41,11 +43,11 @@ describe("a profile's provider list", () => {
 
 describe("a deployment narrowed to SPC and BIS", () => {
   it("refuses gateway calls that name another provider, in every endpoint argument", () => {
-    expect(endpointArgumentRefusal({ endpoint: "BIS" })).toBeNull();
-    expect(endpointArgumentRefusal({ endpoint: "ECB" })).toBe(
+    expect(endpointArgumentRefusal({ endpoint: "BIS" }, DEPLOYMENT_PROVIDERS)).toBeNull();
+    expect(endpointArgumentRefusal({ endpoint: "ECB" }, DEPLOYMENT_PROVIDERS)).toBe(
       "endpoint='ECB' is not a provider this deployment uses. Available: SPC, BIS",
     );
-    expect(endpointArgumentRefusal({ endpoint_a: "SPC", endpoint_b: "OECD" })).toMatch(/^endpoint_b='OECD'/);
+    expect(endpointArgumentRefusal({ endpoint_a: "SPC", endpoint_b: "OECD" }, DEPLOYMENT_PROVIDERS)).toMatch(/^endpoint_b='OECD'/);
   });
 
   it("refuses the agent's tool calls before they reach the gateway", async () => {
@@ -80,7 +82,7 @@ describe("a deployment narrowed to SPC and BIS", () => {
     expect(disallowedDataHosts(SPC_URL + " / " + BIS_URL)).toEqual([]);
     expect(disallowedDataHosts(ECB_URL)).toEqual(["data-api.ecb.europa.eu"]);
     expect(DEPLOYMENT_PROXIED_HOST_NAMES.size).toBe(0);
-    const connectSrc = contentSecurityPolicy(false, ["'self'"])
+    const connectSrc = contentSecurityPolicy(profile, false, ["'self'"])
       .split("; ")
       .find((directive) => directive.startsWith("connect-src"));
     expect(connectSrc).toContain("https://stats.bis.org");

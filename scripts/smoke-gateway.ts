@@ -29,8 +29,8 @@ import { z } from "zod";
 import { gateway } from "@ai-sdk/gateway";
 import { anthropic } from "@ai-sdk/anthropic";
 import { type ProviderOptions } from "@ai-sdk/provider-utils";
-import { toGatewaySlug } from "@/lib/model-router";
-import { PLATFORM_MODELS } from "@/lib/platform-models";
+import { toGatewaySlug } from "@sdmx-surfer/core/model-router";
+import { PLATFORM_MODELS } from "@sdmx-surfer/core/platform-models";
 
 const MODEL_ID = "claude-sonnet-4-6"; // canonical (dashed) form used in DB / DEFAULT_MODELS
 const PROMPT = "Reply with exactly one word: ok";

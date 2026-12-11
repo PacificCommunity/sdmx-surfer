@@ -1,10 +1,10 @@
 import { generateText } from "ai";
 import { z } from "zod";
-import { sharedMcpTools } from "@/lib/mcp-client";
-import { getModelForUser } from "@/lib/model-router";
-import { auth } from "@/lib/auth";
-import { checkCsrf } from "@/lib/csrf";
-import { chatDisabled, chatDisabledResponse } from "@/lib/chat-availability";
+import { sharedMcpTools } from "@sdmx-surfer/core/mcp-client";
+import { getModelForUser } from "@sdmx-surfer/core/model-router";
+import { auth } from "@sdmx-surfer/core/auth";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { chatDisabled, chatDisabledResponse } from "@sdmx-surfer/core/chat-availability";
 import {
   buildStableSystemMessage,
   buildSnapshotTools,

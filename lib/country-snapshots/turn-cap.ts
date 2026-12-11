@@ -1,6 +1,6 @@
-import { db, usageLogs } from "@/lib/db";
+import { db, usageLogs } from "@sdmx-surfer/core/db";
 import { and, gte } from "drizzle-orm";
-import { usageOfPerson } from "@/lib/usage-caps";
+import { usageOfPerson } from "@sdmx-surfer/core/usage-caps";
 
 const DEFAULT_DAILY_TURNS = 10;
 

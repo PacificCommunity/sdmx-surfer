@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { desc, eq, sql } from "drizzle-orm";
-import { auth } from "@/lib/auth";
+import { auth } from "@sdmx-surfer/core/auth";
 import {
   db,
   allowedEmails,
@@ -9,10 +9,10 @@ import {
   authVerificationTokens,
   usageLogs,
   authEvents,
-} from "@/lib/db";
-import { checkCsrf } from "@/lib/csrf";
-import { deriveJoinedAt, hasSignedUp } from "@/lib/admin-query";
-import { buildInvitationBody, INVITATION_SUBJECT } from "@/lib/magic-link-email";
+} from "@sdmx-surfer/core/db";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { deriveJoinedAt, hasSignedUp } from "@sdmx-surfer/core/admin-query";
+import { buildInvitationBody, INVITATION_SUBJECT } from "@sdmx-surfer/core/magic-link-email";
 
 // ---------------------------------------------------------------------------
 // Input validation

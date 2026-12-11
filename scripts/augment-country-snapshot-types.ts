@@ -44,7 +44,7 @@ import {
   type ChartTypesCache,
   type ChartTypeEntry,
 } from "../lib/country-snapshots/chart-types";
-import { withMCPClient, callMcpTool } from "../lib/mcp-client";
+import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/mcp-client";
 
 const CACHE_PATH = "lib/country-snapshots/chart-types.generated.ts";
 

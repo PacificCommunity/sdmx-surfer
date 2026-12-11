@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { auth } from "@/lib/auth";
+import { auth } from "@sdmx-surfer/core/auth";
 import { AdminTabs } from "./_components/AdminTabs";
 
 export default async function AdminLayout({

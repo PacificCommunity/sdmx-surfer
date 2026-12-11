@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { BrandField } from "@/components/brand-field";
-import { AppFooter } from "@/components/app-footer";
+import { BrandField } from "@sdmx-surfer/ui/components/brand-field";
+import { AppFooter } from "@sdmx-surfer/ui/components/app-footer";
 
 export const metadata = { title: "Page not found — Data Surfer" };
 

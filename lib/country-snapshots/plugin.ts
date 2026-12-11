@@ -4,7 +4,7 @@
 //
 // Reached from next.config.ts through surfer.config.ts, so relative imports only.
 
-import { PLUGIN_API_VERSION, type SurferPlugin } from "../plugins/types";
+import { PLUGIN_API_VERSION, type SurferPlugin } from "@sdmx-surfer/core/plugins/types";
 
 export const COUNTRY_SNAPSHOTS_PLUGIN_ID = "countrysnapshots";
 

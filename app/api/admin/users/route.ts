@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { count, sum, sql, gte, isNull } from "drizzle-orm";
-import { auth } from "@/lib/auth";
-import { db, authUsers, usageLogs, dashboardSessions, authEvents } from "@/lib/db";
-import { USAGE_EPOCH, COST_TRUSTED_FROM } from "@/lib/admin-epoch";
-import { deriveJoinedAt } from "@/lib/admin-query";
-import { adminAccountEmail } from "@/lib/account-deletion";
+import { auth } from "@sdmx-surfer/core/auth";
+import { db, authUsers, usageLogs, dashboardSessions, authEvents } from "@sdmx-surfer/core/db";
+import { USAGE_EPOCH, COST_TRUSTED_FROM } from "@sdmx-surfer/core/admin-epoch";
+import { deriveJoinedAt } from "@sdmx-surfer/core/admin-query";
+import { adminAccountEmail } from "@sdmx-surfer/core/account-deletion";
 
 // ---------------------------------------------------------------------------
 // GET /api/admin/users — list all users enriched with usage stats

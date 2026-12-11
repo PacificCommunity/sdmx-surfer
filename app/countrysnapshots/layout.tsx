@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
-import { isPluginEnabled } from "@/lib/plugins";
+import { isPluginEnabled } from "@sdmx-surfer/core/deployment";
 import { COUNTRY_SNAPSHOTS_PLUGIN_ID } from "@/lib/country-snapshots/plugin";
-import { AppHeader, type Wordmark } from "@/components/app-header";
-import { AppFooter } from "@/components/app-footer";
+import { AppHeader, type Wordmark } from "@sdmx-surfer/ui/components/app-header";
+import { AppFooter } from "@sdmx-surfer/ui/components/app-footer";
 
 // Country Snapshots is a much longer word at the same cap height as Data
 // Surfer, so it is set smaller to keep the bar from being all wordmark.

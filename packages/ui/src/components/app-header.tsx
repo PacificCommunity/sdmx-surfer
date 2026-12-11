@@ -1,0 +1,116 @@
+import Link from "next/link";
+import { BrandField } from "./brand-field";
+import { CORE_PRODUCT_NAME, NAVIGATION } from "@sdmx-surfer/core/navigation";
+import { profile } from "@sdmx-surfer/core/profile";
+
+export interface Wordmark {
+  /** The product's name, as the wordmark's alt text. */
+  name: string;
+  /** White wordmark for the dark bar. */
+  src: string;
+  /** Tailwind height class; a long name is set smaller to keep the bar balanced. */
+  heightClass: string;
+}
+
+const DATA_SURFER_WORDMARK: Wordmark = {
+  name: CORE_PRODUCT_NAME,
+  src: "/brand/wordmark/data-surfer-white.svg",
+  heightClass: "h-11",
+};
+
+/**
+ * The tool header: the hub's logo (profile.hub), then the product's wordmark.
+ *
+ * Every PDH tool wears the same bar with its own name: `.STAT EXPL⊙RER`,
+ * `MICR⊙DATA LIBRΛRY`, `PACIFIC MΛP`. So the bar takes the wordmark as a
+ * prop rather than being forked per product; a plugin with its own name
+ * (Country Snapshots) passes its own.
+ *
+ * Sized and coloured like the live tool bars (.Stat, Microdata): 64px, the
+ * navy-to-blue gradient, the pattern in a band at the right. The active nav
+ * item is the brand orange with dark text: white on #e37b0a is 3.0:1, below
+ * AA at this size, and dark text holds 5.6:1.
+ */
+export function AppHeader({
+  wordmark = DATA_SURFER_WORDMARK,
+  home = "/",
+  active,
+  items = NAVIGATION.header,
+  actions,
+  sticky = false,
+  wide = false,
+}: {
+  wordmark?: Wordmark;
+  /** Where the logo links: the product's own home. */
+  home?: string;
+  active?: string;
+  /** Nav links; the deployment's header navigation (navigation.ts) unless a page passes its own. */
+  items?: ReadonlyArray<{ href: string; label: string }>;
+  /** Page-specific controls, rendered after the nav. Style for a dark bar. */
+  actions?: React.ReactNode;
+  sticky?: boolean;
+  /** Full width, for app screens such as the builder, instead of the page container. */
+  wide?: boolean;
+}) {
+  return (
+    <BrandField
+      variant="header"
+      className={sticky ? "sticky top-0 z-50" : undefined}
+    >
+      <div
+        className={
+          "flex h-16 items-center justify-between gap-6 px-6 " +
+          (wide ? "" : "mx-auto max-w-7xl")
+        }
+      >
+        <Link href={home} className="flex shrink-0 items-center gap-3">
+          {profile.hub && (
+            <>
+              <img
+                src={profile.hub.logo.src}
+                alt={profile.hub.logo.alt}
+                className="h-8 w-auto"
+              />
+              <span
+                aria-hidden
+                className="h-7 w-px"
+                style={{ background: "rgba(255,255,255,.35)" }}
+              />
+            </>
+          )}
+          {/* The box is padded so its centre is the CAP centre, not the
+              bounding-box centre, which the florin's descender would otherwise
+              pull off. So items-center is correct here and no nudge is needed.
+              Caps are 49% of the image height, hence the larger h. */}
+          <img src={wordmark.src} alt={wordmark.name} className={wordmark.heightClass + " w-auto"} />
+        </Link>
+
+        <div className="flex min-w-0 items-center gap-3">
+          {items.length > 0 && (
+            <nav className="flex items-center gap-1 text-base">
+              {items.map((item) => {
+                const isActive = active === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={isActive ? "page" : undefined}
+                    className={
+                      "rounded-[var(--radius-sm)] px-2 py-0.5 transition-colors " +
+                      (isActive
+                        ? "bg-tertiary text-on-surface"
+                        : "text-white hover:bg-white/10")
+                    }
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
+          {actions}
+        </div>
+      </div>
+    </BrandField>
+  );
+}

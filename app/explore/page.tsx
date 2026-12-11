@@ -1,20 +1,20 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { primaryCategoryIcon } from "@/lib/category-icons";
+import { primaryCategoryIcon } from "@sdmx-surfer/core/category-icons";
 import Link from "next/link";
-import { AppHeader } from "@/components/app-header";
-import { AppFooter } from "@/components/app-footer";
-import { BrandField } from "@/components/brand-field";
-import { NAVIGATION } from "@/lib/navigation";
-import { profile } from "@/lib/profile";
+import { AppHeader } from "@sdmx-surfer/ui/components/app-header";
+import { AppFooter } from "@sdmx-surfer/ui/components/app-footer";
+import { BrandField } from "@sdmx-surfer/ui/components/brand-field";
+import { NAVIGATION } from "@sdmx-surfer/core/navigation";
+import { profile } from "@sdmx-surfer/core/profile";
 import {
   FRAMEWORKS,
   frameworkEntry,
   isFramework,
   isTopic,
   topicBadgeColors,
-} from "@/lib/catalogue-taxonomy";
+} from "@sdmx-surfer/core/catalogue-taxonomy";
 
 interface Category {
   scheme: string;

@@ -4,11 +4,11 @@ import { Suspense, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
-import { AppFooter } from "@/components/app-footer";
-import { BrandField } from "@/components/brand-field";
-import type { OAuthProviderInfo } from "@/lib/oauth-providers";
+import { AppFooter } from "@sdmx-surfer/ui/components/app-footer";
+import { BrandField } from "@sdmx-surfer/ui/components/brand-field";
+import type { OAuthProviderInfo } from "@sdmx-surfer/core/oauth-providers";
 import { EmailProofPanel, type PasswordPolicy } from "./email-proof-panel";
-import { profile } from "@/lib/profile";
+import { profile } from "@sdmx-surfer/core/profile";
 
 function getSafeCallbackUrl(rawCallbackUrl: string | null): string {
   if (!rawCallbackUrl) return "/";

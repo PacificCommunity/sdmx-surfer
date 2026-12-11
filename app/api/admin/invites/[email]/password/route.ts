@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { auth } from "@/lib/auth";
-import { db, allowedEmails, authUsers, authEvents } from "@/lib/db";
-import { checkCsrf } from "@/lib/csrf";
-import { generatePassphrase } from "@/lib/passphrase";
-import { hashPassword } from "@/lib/password";
+import { auth } from "@sdmx-surfer/core/auth";
+import { db, allowedEmails, authUsers, authEvents } from "@sdmx-surfer/core/db";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { generatePassphrase } from "@sdmx-surfer/core/passphrase";
+import { hashPassword } from "@sdmx-surfer/core/password";
 
 /**
  * POST   /api/admin/invites/[email]/password

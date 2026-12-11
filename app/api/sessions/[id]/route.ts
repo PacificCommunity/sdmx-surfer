@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, eq, isNull } from "drizzle-orm";
-import { auth } from "@/lib/auth";
-import { db, dashboardSessions } from "@/lib/db";
-import { checkCsrf } from "@/lib/csrf";
-import { sanitizeDashboard } from "@/lib/dashboard-safety";
+import { auth } from "@sdmx-surfer/core/auth";
+import { db, dashboardSessions } from "@sdmx-surfer/core/db";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { sanitizeDashboard } from "@sdmx-surfer/core/dashboard-safety";
 
 // A session read/write is a single indexed query; anything over a few seconds
 // means the DB is misbehaving. Cap the function so the client sees a quick

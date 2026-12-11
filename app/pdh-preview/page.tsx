@@ -9,7 +9,7 @@
  * removes the whole experiment.
  */
 
-import { BrandField } from "@/components/brand-field";
+import { BrandField } from "@sdmx-surfer/ui/components/brand-field";
 
 const BLUE = "#223b83";
 const TURQUOISE = "#00a6c8";

@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BRAND_THEME } from "@/lib/brand-theme";
-import { primaryCategoryIcon } from "@/lib/category-icons";
-import { frameworkEntry, isFramework, isTopic, topicBadgeColors } from "@/lib/catalogue-taxonomy";
-import { profile } from "@/lib/profile";
+import { BRAND_THEME } from "@sdmx-surfer/ui/lib/brand-theme";
+import { primaryCategoryIcon } from "@sdmx-surfer/core/category-icons";
+import { frameworkEntry, isFramework, isTopic, topicBadgeColors } from "@sdmx-surfer/core/catalogue-taxonomy";
+import { profile } from "@sdmx-surfer/core/profile";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { AppHeader } from "@/components/app-header";
-import { AppFooter } from "@/components/app-footer";
+import { AppHeader } from "@sdmx-surfer/ui/components/app-header";
+import { AppFooter } from "@sdmx-surfer/ui/components/app-footer";
 import { IndicatorCoverage } from "./indicator-coverage";
 
 interface Dimension {

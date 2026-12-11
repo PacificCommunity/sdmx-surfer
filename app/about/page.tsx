@@ -1,7 +1,7 @@
-import { AppHeader } from "@/components/app-header";
-import { AppFooter } from "@/components/app-footer";
-import { BrandField } from "@/components/brand-field";
-import { profile } from "@/lib/profile";
+import { AppHeader } from "@sdmx-surfer/ui/components/app-header";
+import { AppFooter } from "@sdmx-surfer/ui/components/app-footer";
+import { BrandField } from "@sdmx-surfer/ui/components/brand-field";
+import { profile } from "@sdmx-surfer/core/profile";
 
 export const metadata = {
   title: "About · Data Surfer",

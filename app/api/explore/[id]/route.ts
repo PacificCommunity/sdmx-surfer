@@ -1,7 +1,7 @@
-import { callSharedMcpTool } from "@/lib/mcp-client";
-import { getDataflowEntry } from "@/lib/embeddings";
-import { loadCoverage } from "@/lib/coverage/load";
-import { indicatorGrid, listIndicators } from "@/lib/coverage/query";
+import { callSharedMcpTool } from "@sdmx-surfer/core/mcp-client";
+import { getDataflowEntry } from "@sdmx-surfer/core/embeddings";
+import { loadCoverage } from "@sdmx-surfer/core/coverage/load";
+import { indicatorGrid, listIndicators } from "@sdmx-surfer/core/coverage/query";
 
 /**
  * Everything this route returns is reference material about a dataflow:

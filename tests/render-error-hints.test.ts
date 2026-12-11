@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   describeRenderError,
   findStackedTreemaps,
-} from "@/lib/render-error-hints";
-import type { SDMXDashboardConfig } from "@/lib/types";
+} from "@sdmx-surfer/core/render-error-hints";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
 
 const config: SDMXDashboardConfig = {
   id: "revenue",

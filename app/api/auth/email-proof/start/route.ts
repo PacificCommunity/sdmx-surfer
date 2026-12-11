@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { checkBotId } from "botid/server";
 import { z } from "zod";
 import { and, count, eq, gte, lt } from "drizzle-orm";
-import { db, emailProofs, authEvents } from "@/lib/db";
-import { checkCsrf } from "@/lib/csrf";
-import { hashPassword, validatePasswordShape } from "@/lib/password";
-import { isEmailAdmitted } from "@/lib/admission";
-import { requestIp } from "@/lib/request-ip";
-import { profile } from "@/lib/profile";
+import { db, emailProofs, authEvents } from "@sdmx-surfer/core/db";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { hashPassword, validatePasswordShape } from "@sdmx-surfer/core/password";
+import { isEmailAdmitted } from "@sdmx-surfer/core/admission";
+import { requestIp } from "@sdmx-surfer/core/request-ip";
+import { profile } from "@sdmx-surfer/core/profile";
 import {
   EMAIL_PROOF_COMPLETION_MS,
   EMAIL_PROOF_COOKIE,
@@ -22,7 +22,7 @@ import {
   normaliseProofEmail,
   proofMessage,
   verifyAddressFor,
-} from "@/lib/email-proof";
+} from "@sdmx-surfer/core/email-proof";
 
 export const runtime = "nodejs";
 

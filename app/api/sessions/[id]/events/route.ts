@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { and, eq, isNull } from "drizzle-orm";
-import { auth } from "@/lib/auth";
-import { db, dashboardSessions } from "@/lib/db";
-import { checkCsrf } from "@/lib/csrf";
-import { clientAgentEventsBodySchema } from "@/lib/agent-event-schema";
-import { clientEventRows, recordAgentEvents } from "@/lib/agent-events";
+import { auth } from "@sdmx-surfer/core/auth";
+import { db, dashboardSessions } from "@sdmx-surfer/core/db";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { clientAgentEventsBodySchema } from "@sdmx-surfer/core/agent-event-schema";
+import { clientEventRows, recordAgentEvents } from "@sdmx-surfer/core/agent-events";
 
 // ---------------------------------------------------------------------------
 // POST /api/sessions/[id]/events — what happened to a dashboard in the

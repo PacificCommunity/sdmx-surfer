@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { and, desc, isNotNull, isNull } from "drizzle-orm";
-import { db, dashboardSessions } from "@/lib/db";
+import { db, dashboardSessions } from "@sdmx-surfer/core/db";
 
 export const dynamic = "force-dynamic";
 

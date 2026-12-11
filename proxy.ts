@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import { NextResponse } from "next/server";
-import { authConfig } from "./lib/auth.config";
-import { loginPathWithCallback } from "./lib/login-redirect";
+import { authConfig } from "@sdmx-surfer/core/auth.config";
+import { loginPathWithCallback } from "@sdmx-surfer/core/login-redirect";
 
 // Edge middleware: decode the session JWT and gate routes via the `authorized`
 // callback in authConfig. Uses ONLY the edge-safe base config (no DB adapter,

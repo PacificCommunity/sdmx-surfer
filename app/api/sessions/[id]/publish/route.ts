@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, eq, isNull } from "drizzle-orm";
-import { auth } from "@/lib/auth";
-import { db, dashboardSessions } from "@/lib/db";
-import { checkCsrf } from "@/lib/csrf";
-import { checkDashboardQuota } from "@/lib/usage-caps";
-import { dashboardReferenceProblems } from "@/lib/dashboard-safety";
-import { publishRow, recordAgentEvents } from "@/lib/agent-events";
-import type { SDMXDashboardConfig } from "@/lib/types";
+import { auth } from "@sdmx-surfer/core/auth";
+import { db, dashboardSessions } from "@sdmx-surfer/core/db";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { checkDashboardQuota } from "@sdmx-surfer/core/usage-caps";
+import { dashboardReferenceProblems } from "@sdmx-surfer/core/dashboard-safety";
+import { publishRow, recordAgentEvents } from "@sdmx-surfer/core/agent-events";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
 
 export const maxDuration = 25;
 

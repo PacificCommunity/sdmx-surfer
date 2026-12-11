@@ -2,8 +2,8 @@
 // identity, the conventions of its default provider (BIS), and one example.
 // lib/system-prompt.ts supplies the generic rest.
 
-import type { SurferAgentProfile } from "../../lib/profile/types";
-import type { DashboardAuthoringConfig } from "../../lib/dashboard-authoring";
+import type { SurferAgentProfile } from "@sdmx-surfer/core/profile/types";
+import type { DashboardAuthoringConfig } from "@sdmx-surfer/core/dashboard-authoring";
 
 const BIS_CONVENTIONS = `## SDMx Conventions for the default provider (BIS)
 

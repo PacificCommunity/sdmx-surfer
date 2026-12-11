@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const authMock = vi.fn();
-vi.mock("@/lib/auth", () => ({ auth: () => authMock() }));
+vi.mock("@sdmx-surfer/core/auth", () => ({ auth: () => authMock() }));
 
 const rowsMock = vi.fn();
-vi.mock("@/lib/db", () => ({
+vi.mock("@sdmx-surfer/core/db", () => ({
   db: {
     select: () => ({
       from: () => ({
@@ -16,7 +16,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { GET } from "@/app/api/settings/keys/route";
-import { encryptApiKey } from "@/lib/encryption";
+import { encryptApiKey } from "@sdmx-surfer/core/encryption";
 
 const SECRET = "settings-keys-test-secret-16-chars";
 

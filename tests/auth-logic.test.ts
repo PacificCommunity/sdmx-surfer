@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const mockAllowedEmails = new Map<string, boolean>();
 const mockUsers = new Map<string, { id: string; role: string }>();
 
-vi.mock("@/lib/db", () => ({
+vi.mock("@sdmx-surfer/core/db", () => ({
   db: {
     select: vi.fn().mockReturnValue({
       from: vi.fn().mockReturnValue({

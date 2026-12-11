@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Mock the database module before importing model-router
-vi.mock("@/lib/db", () => ({
+vi.mock("@sdmx-surfer/core/db", () => ({
   db: {
     select: vi.fn().mockReturnValue({
       from: vi.fn().mockReturnValue({
@@ -13,16 +13,16 @@ vi.mock("@/lib/db", () => ({
 }));
 
 // Mock encryption — just return the input (no real crypto needed for routing tests)
-vi.mock("@/lib/encryption", () => ({
+vi.mock("@sdmx-surfer/core/encryption", () => ({
   decryptApiKey: vi.fn((encrypted: string) => {
     if (encrypted === "CORRUPT") throw new Error("Decryption failed");
     return "decrypted-" + encrypted;
   }),
 }));
 
-import { getModelForUser } from "@/lib/model-router";
-import { db } from "@/lib/db";
-import { PLATFORM_MODELS } from "@/lib/platform-models";
+import { getModelForUser } from "@sdmx-surfer/core/model-router";
+import { db } from "@sdmx-surfer/core/db";
+import { PLATFORM_MODELS } from "@sdmx-surfer/core/platform-models";
 
 /** Build a mock chain: select().from().where().orderBy().limit() → rows */
 function mockDbRows(rows: unknown[]) {

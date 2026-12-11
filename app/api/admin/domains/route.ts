@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { desc, eq } from "drizzle-orm";
-import { auth } from "@/lib/auth";
-import { db, allowedDomains } from "@/lib/db";
-import { checkCsrf } from "@/lib/csrf";
-import { domainRuleProblem, normaliseDomain } from "@/lib/signup-policy";
+import { auth } from "@sdmx-surfer/core/auth";
+import { db, allowedDomains } from "@sdmx-surfer/core/db";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { domainRuleProblem, normaliseDomain } from "@sdmx-surfer/core/signup-policy";
 
 /**
  * Institutional domains admitted without an invite.

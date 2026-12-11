@@ -23,9 +23,9 @@ const mock = vi.hoisted(() => ({
   failOn: null as string | null,
 }));
 
-vi.mock("@/lib/db", async () => {
+vi.mock("@sdmx-surfer/core/db", async () => {
   // vi.mock is hoisted above the static imports, so the schema loads here.
-  const schema = await import("@/lib/db/schema");
+  const schema = await import("@sdmx-surfer/core/db/schema");
   const run = async (op: string, table: PgTable, s: Omit<Statement, "label">) => {
     const name = getTableName(table);
     const label = op + " " + name + (s.set ? " set " + Object.keys(s.set).join(",") : "");
@@ -70,10 +70,10 @@ const authMock = vi.hoisted(() => ({
   auth: vi.fn(),
   signOut: vi.fn(),
 }));
-vi.mock("@/lib/auth", () => authMock);
+vi.mock("@sdmx-surfer/core/auth", () => authMock);
 
 const forgetRecentPass = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/session-revalidation", () => ({ forgetRecentPass }));
+vi.mock("@sdmx-surfer/core/session-revalidation", () => ({ forgetRecentPass }));
 
 import {
   adminAccountEmail,
@@ -81,7 +81,7 @@ import {
   deletionConfirmed,
   magicLinkRefSuffix,
   tombstoneEmail,
-} from "@/lib/account-deletion";
+} from "@sdmx-surfer/core/account-deletion";
 import { DELETE } from "@/app/api/account/route";
 
 const dialect = new PgDialect();

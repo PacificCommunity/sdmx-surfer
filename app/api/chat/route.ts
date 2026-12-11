@@ -1,39 +1,39 @@
 import { streamText, tool, convertToModelMessages, stepCountIs, type UIMessage } from "ai";
-import { sharedMcpTools } from "@/lib/mcp-client";
-import { getModelForUser, STREAM_TIMEOUT } from "@/lib/model-router";
-import { auth } from "@/lib/auth";
-import { checkCsrf } from "@/lib/csrf";
-import { checkChatAllowed } from "@/lib/usage-caps";
-import { chatDisabled, chatDisabledResponse } from "@/lib/chat-availability";
+import { sharedMcpTools } from "@sdmx-surfer/core/mcp-client";
+import { getModelForUser, STREAM_TIMEOUT } from "@sdmx-surfer/core/model-router";
+import { auth } from "@sdmx-surfer/core/auth";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { checkChatAllowed } from "@sdmx-surfer/core/usage-caps";
+import { chatDisabled, chatDisabledResponse } from "@sdmx-surfer/core/chat-availability";
 import { z } from "zod";
 import {
   getConfigTitle,
-} from "@/lib/dashboard-schema";
+} from "@sdmx-surfer/core/dashboard-schema";
 import {
   compileDashboardToolConfig,
   dashboardToolConfigSchema,
-} from "@/lib/dashboard-authoring";
-import { DASHBOARD_PACING_STEPS, getSystemPrompt } from "@/lib/system-prompt";
+} from "@sdmx-surfer/core/dashboard-authoring";
+import { DASHBOARD_PACING_STEPS, getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
 import {
   extractKnowledgeFromMessages,
   formatKnowledgeSummary,
-} from "@/lib/tier2-knowledge";
-import { createRequestLogger } from "@/lib/logger";
-import { createTurnTimer } from "@/lib/turn-timings";
-import { resolveDataflowNamesFromConfig } from "@/lib/dataflow-names";
-import { dashboardReferenceProblems, droppedOptionsNotice, sanitizeDashboard } from "@/lib/dashboard-safety";
-import { indicatorCoverageTool } from "@/lib/coverage/tool";
-import { profile } from "@/lib/profile";
-import { sanitizeToolInputs } from "@/lib/sanitize-messages";
-import { filterMcpTools } from "@/lib/mcp-tool-policy";
-import { currentDashboardContext } from "@/lib/dashboard-messages";
+} from "@sdmx-surfer/core/tier2-knowledge";
+import { createRequestLogger } from "@sdmx-surfer/core/logger";
+import { createTurnTimer } from "@sdmx-surfer/core/turn-timings";
+import { resolveDataflowNamesFromConfig } from "@sdmx-surfer/core/dataflow-names";
+import { dashboardReferenceProblems, droppedOptionsNotice, sanitizeDashboard } from "@sdmx-surfer/core/dashboard-safety";
+import { indicatorCoverageTool } from "@sdmx-surfer/core/coverage/tool";
+import { profile } from "@sdmx-surfer/core/profile";
+import { sanitizeToolInputs } from "@sdmx-surfer/core/sanitize-messages";
+import { filterMcpTools } from "@sdmx-surfer/core/mcp-tool-policy";
+import { currentDashboardContext } from "@sdmx-surfer/core/dashboard-messages";
 import {
   createTurnEvents,
   dashboardAppliedRow,
   dashboardRejectedRow,
   toolEventRow,
-} from "@/lib/agent-events";
-import type { SDMXDashboardConfig } from "@/lib/types";
+} from "@sdmx-surfer/core/agent-events";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
 
 // Upper bounds on user-controlled strings before they touch the model.
 // The chat turn cap is generous — well above typical long sessions — while

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { db, dashboardSessions } from "@/lib/db";
-import { sanitizeDashboard, visualReferenceProblems } from "@/lib/dashboard-safety";
-import type { SDMXDashboardConfig } from "@/lib/types";
+import { db, dashboardSessions } from "@sdmx-surfer/core/db";
+import { sanitizeDashboard, visualReferenceProblems } from "@sdmx-surfer/core/dashboard-safety";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
 
 export const dynamic = "force-dynamic";
 

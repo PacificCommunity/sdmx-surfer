@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { auth } from "@/lib/auth";
-import { db, allowedEmails } from "@/lib/db";
-import { checkCsrf } from "@/lib/csrf";
+import { auth } from "@sdmx-surfer/core/auth";
+import { db, allowedEmails } from "@sdmx-surfer/core/db";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
 
 // ---------------------------------------------------------------------------
 // DELETE /api/admin/invites/[email] — remove an email from the allowlist

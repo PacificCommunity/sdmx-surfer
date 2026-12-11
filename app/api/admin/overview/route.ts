@@ -12,7 +12,7 @@ import {
   inArray,
   type SQL,
 } from "drizzle-orm";
-import { auth } from "@/lib/auth";
+import { auth } from "@sdmx-surfer/core/auth";
 import {
   db,
   authUsers,
@@ -20,11 +20,11 @@ import {
   dashboardSessions,
   allowedEmails,
   authEvents,
-} from "@/lib/db";
-import { USAGE_EPOCH, COST_TRUSTED_FROM } from "@/lib/admin-epoch";
-import { hasSignedUp } from "@/lib/admin-query";
-import { fetchGatewayCredits } from "@/lib/gateway-credits";
-import { adminAccountEmail } from "@/lib/account-deletion";
+} from "@sdmx-surfer/core/db";
+import { USAGE_EPOCH, COST_TRUSTED_FROM } from "@sdmx-surfer/core/admin-epoch";
+import { hasSignedUp } from "@sdmx-surfer/core/admin-query";
+import { fetchGatewayCredits } from "@sdmx-surfer/core/gateway-credits";
+import { adminAccountEmail } from "@sdmx-surfer/core/account-deletion";
 
 /**
  * A zoneless usage_logs timestamp as a UTC ISO string. The column is written

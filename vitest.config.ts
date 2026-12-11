@@ -10,6 +10,9 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "."),
+      // The modules this app supplies to @sdmx-surfer/core (surfer.config.ts).
+      "@sdmx-surfer/profile": path.resolve(__dirname, "surfer.config.ts"),
+      "@sdmx-surfer/agent-profile": path.resolve(__dirname, "surfer.agent.ts"),
     },
   },
 });

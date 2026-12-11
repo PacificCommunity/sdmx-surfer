@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
-import { checkCsrf } from "@/lib/csrf";
-import { db, dashboardSessions } from "@/lib/db";
-import { loginPathWithCallback } from "@/lib/login-redirect";
+import { auth } from "@sdmx-surfer/core/auth";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { db, dashboardSessions } from "@sdmx-surfer/core/db";
+import { loginPathWithCallback } from "@sdmx-surfer/core/login-redirect";
 import {
   getSnapshotCatalogue,
   getCountry,
@@ -13,7 +13,7 @@ import {
   buildSnapshotConfig,
   toNativeDashboardConfig,
 } from "@/lib/country-snapshots/config-builder";
-import { sanitizeDashboard } from "@/lib/dashboard-safety";
+import { sanitizeDashboard } from "@sdmx-surfer/core/dashboard-safety";
 
 const SNAPSHOT_ROOT = "/countrysnapshots";
 

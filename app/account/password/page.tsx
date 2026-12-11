@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { auth } from "@/lib/auth";
-import { SurferLogo } from "@/components/surfer-logo";
+import { auth } from "@sdmx-surfer/core/auth";
+import { SurferLogo } from "@sdmx-surfer/ui/components/surfer-logo";
 import { ChangePasswordForm } from "./change-password-form";
 
 export default async function AccountPasswordPage() {

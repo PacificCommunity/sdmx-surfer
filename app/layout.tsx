@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import "bootstrap/dist/css/bootstrap-grid.min.css";
 import "sdmx-dashboard-components/dist/style.css";
 import "./globals.css";
-import { BRAND_GOOGLE_FONTS_HREF } from "@/lib/brand-theme";
+import { BRAND_GOOGLE_FONTS_HREF } from "@sdmx-surfer/ui/lib/brand-theme";
 import { SdmxProxyBoot } from "./sdmx-proxy-boot";
-import { DevHostBanner } from "@/components/dev-host-banner";
-import { profile } from "@/lib/profile";
+import { DevHostBanner } from "@sdmx-surfer/ui/components/dev-host-banner";
+import { profile } from "@sdmx-surfer/core/profile";
 
 export const metadata: Metadata = {
   title: "Data Surfer",

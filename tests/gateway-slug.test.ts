@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { toGatewaySlug } from "@/lib/model-router";
+import { toGatewaySlug } from "@sdmx-surfer/core/model-router";
 
 describe("toGatewaySlug", () => {
   it("translates Anthropic's dash-versioned slugs to the gateway's dot form", () => {

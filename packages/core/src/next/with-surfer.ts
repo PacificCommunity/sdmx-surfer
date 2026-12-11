@@ -1,0 +1,140 @@
+// The Next.js config an SDMx Surfer app needs, around the app's own:
+//
+//   - the profile aliases: core imports "@sdmx-surfer/profile" and
+//     "@sdmx-surfer/agent-profile", which this maps to the app's files for
+//     both bundlers (webpack for builds, Turbopack for dev);
+//   - transpilePackages for core, UI and the app's plugins, which ship
+//     TypeScript source;
+//   - security headers and the CSP, from the app's profile;
+//   - the checks that make a misconfigured profile fail here, at config
+//     time: its providers (deployment-providers.ts) and plugins (plugins/).
+//
+// Runs inside next.config.ts, where no alias applies, so everything it
+// imports takes the profile as an argument. See "next.config" in
+// docs/superpowers/specs/2026-12-06-phase-c-architecture.md.
+
+import path from "node:path";
+import type { NextConfig } from "next";
+import {
+  contentSecurityPolicy,
+  embedFrameAncestors,
+  SAME_ORIGIN_FRAME_ANCESTORS,
+} from "../content-security-policy";
+import { deploymentProviders } from "../deployment-providers";
+import { checkedPlugins } from "../plugins";
+import type { SurferProfile } from "../profile/types";
+
+/** Packages core's own code ships as TypeScript source. */
+const SURFER_PACKAGES = ["@sdmx-surfer/core", "@sdmx-surfer/ui"];
+
+/** Packages that must stay out of the server bundle (they load at runtime). */
+const SERVER_EXTERNAL_PACKAGES = ["@ai-sdk/mcp"];
+
+export interface SurferAppOptions {
+  /** The app's directory: next.config.ts's `__dirname`. */
+  appDir: string;
+  /**
+   * The directory holding the app and every package it compiles from
+   * source; Turbopack only reads files under it. The app's directory unless
+   * the app sits inside a workspace with the packages beside it.
+   */
+  workspaceRoot?: string;
+  /** The app's profile, as its profile module exports it. */
+  profile: SurferProfile;
+  /** The module core reads as "@sdmx-surfer/profile", relative to appDir. */
+  profileModule?: string;
+  /** The module core reads as "@sdmx-surfer/agent-profile", relative to appDir. */
+  agentProfileModule?: string;
+  /** Plugin packages the app uses, compiled from source like core. */
+  pluginPackages?: readonly string[];
+}
+
+export function withSurfer(options: SurferAppOptions, config: NextConfig = {}): NextConfig {
+  const {
+    appDir,
+    workspaceRoot = appDir,
+    profile,
+    profileModule = "surfer.config.ts",
+    agentProfileModule = "surfer.agent.ts",
+    pluginPackages = [],
+  } = options;
+
+  deploymentProviders(profile.data);
+  checkedPlugins(profile.plugins);
+
+  const aliases = {
+    "@sdmx-surfer/profile": path.join(appDir, profileModule),
+    "@sdmx-surfer/agent-profile": path.join(appDir, agentProfileModule),
+  };
+  // Turbopack resolves alias targets as module requests from the project
+  // directory, so they are relative to it rather than absolute.
+  const turbopackAliases = Object.fromEntries(
+    Object.entries(aliases).map(([name, file]) => [name, "./" + path.relative(appDir, file)]),
+  );
+
+  return {
+    ...config,
+    turbopack: {
+      ...config.turbopack,
+      root: workspaceRoot,
+      resolveAlias: { ...config.turbopack?.resolveAlias, ...turbopackAliases },
+    },
+    transpilePackages: [...SURFER_PACKAGES, ...pluginPackages, ...(config.transpilePackages ?? [])],
+    serverExternalPackages: [...SERVER_EXTERNAL_PACKAGES, ...(config.serverExternalPackages ?? [])],
+    webpack(webpackConfig, context) {
+      webpackConfig.resolve.alias = { ...webpackConfig.resolve.alias, ...aliases };
+      return config.webpack ? config.webpack(webpackConfig, context) : webpackConfig;
+    },
+    async headers() {
+      return [...surferHeaders(profile), ...((await config.headers?.()) ?? [])];
+    },
+  };
+}
+
+/**
+ * Security headers for every response. The CSP's sources are complementary,
+ * so each path gets exactly one: overriding a catch-all instead would not do,
+ * since a later entry can replace the CSP but cannot remove X-Frame-Options,
+ * which has no allow-list form and would block the organisation's embeds.
+ */
+function surferHeaders(profile: SurferProfile) {
+  const isDevelopment = process.env.NODE_ENV !== "production";
+  const common = [
+    { key: "X-Content-Type-Options", value: "nosniff" },
+    { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+    {
+      key: "Permissions-Policy",
+      value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()",
+    },
+    // Locally the site is plain http on localhost, where HSTS would only
+    // pin a stale policy in the developer's browser.
+    ...(isDevelopment
+      ? []
+      : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]),
+  ];
+  return [
+    {
+      source: "/((?!p/.).*)",
+      headers: [
+        ...common,
+        {
+          key: "Content-Security-Policy",
+          value: contentSecurityPolicy(profile, isDevelopment, SAME_ORIGIN_FRAME_ANCESTORS),
+        },
+        // For browsers that predate CSP frame-ancestors.
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      ],
+    },
+    {
+      // Published dashboards, embeddable from the profile's sites.
+      source: "/p/(.+)",
+      headers: [
+        ...common,
+        {
+          key: "Content-Security-Policy",
+          value: contentSecurityPolicy(profile, isDevelopment, embedFrameAncestors(profile)),
+        },
+      ],
+    },
+  ];
+}

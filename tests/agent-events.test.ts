@@ -6,9 +6,9 @@ const mock = vi.hoisted(() => ({
   auth: null as null | { user: { userId: string } },
 }));
 
-vi.mock("@/lib/auth", () => ({ auth: async () => mock.auth }));
-vi.mock("@/lib/db", async () => {
-  const schema = await import("@/lib/db/schema");
+vi.mock("@sdmx-surfer/core/auth", () => ({ auth: async () => mock.auth }));
+vi.mock("@sdmx-surfer/core/db", async () => {
+  const schema = await import("@sdmx-surfer/core/db/schema");
   return {
     ...schema,
     db: {
@@ -30,10 +30,10 @@ import {
   recordAgentEvents,
   sessionRef,
   toolEventRow,
-} from "@/lib/agent-events";
-import { classifyDashboardChange } from "@/lib/dashboard-change";
+} from "@sdmx-surfer/core/agent-events";
+import { classifyDashboardChange } from "@sdmx-surfer/core/dashboard-change";
 import { POST } from "@/app/api/sessions/[id]/events/route";
-import type { SDMXDashboardConfig, SDMXVisualConfig } from "@/lib/types";
+import type { SDMXDashboardConfig, SDMXVisualConfig } from "@sdmx-surfer/core/types";
 
 const APP = "http://localhost:3000";
 const PDH = "https://stats-sdmx-disseminate.pacificdata.org/rest/data/DF_POP_PROJ/A.FJ..?startPeriod=2020";

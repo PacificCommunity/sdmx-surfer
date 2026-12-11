@@ -34,11 +34,11 @@ import {
   leafPaths,
   translateExtraOptions,
   translateStoredSession,
-} from "../lib/extra-options";
+} from "@sdmx-surfer/core/extra-options";
 
 // Imported dynamically, after dotenv has run: `lib/db` reads DATABASE_URL at
 // module load, and ESM evaluates static imports before any statement here.
-const { db, dashboardSessions } = await import("../lib/db");
+const { db, dashboardSessions } = await import("@sdmx-surfer/core/db");
 
 /** Rows per query; messages can be large. */
 const BATCH = 20;

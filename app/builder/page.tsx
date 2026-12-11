@@ -5,12 +5,12 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { useChat } from "@ai-sdk/react";
 import type { UIMessage } from "ai";
 import { DefaultChatTransport } from "ai";
-import { ChatPanel } from "@/components/chat-panel";
-import { DashboardPreview } from "@/components/dashboard-preview";
-import { PublishDialog } from "@/components/publish-dialog";
-import { AppHeader } from "@/components/app-header";
-import type { SDMXDashboardConfig } from "@/lib/types";
-import { useConfigHistory } from "@/lib/use-config-history";
+import { ChatPanel } from "@sdmx-surfer/ui/components/chat-panel";
+import { DashboardPreview } from "@sdmx-surfer/ui/components/dashboard-preview";
+import { PublishDialog } from "@sdmx-surfer/ui/components/publish-dialog";
+import { AppHeader } from "@sdmx-surfer/ui/components/app-header";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import { useConfigHistory } from "@sdmx-surfer/ui/lib/use-config-history";
 import {
   generateSessionId,
   saveSession,
@@ -23,12 +23,12 @@ import {
   type PublishInput,
   type SessionData,
   type SessionSummary,
-} from "@/lib/session";
-import { getDashboardTitle } from "@/lib/dashboard-text";
-import { extractDashboardConfig } from "@/lib/dashboard-messages";
-import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "@/lib/chat-ui";
-import { PLATFORM_MODELS } from "@/lib/platform-models";
-import type { ClientAgentEvent } from "@/lib/agent-event-schema";
+} from "@sdmx-surfer/core/session";
+import { getDashboardTitle } from "@sdmx-surfer/core/dashboard-text";
+import { extractDashboardConfig } from "@sdmx-surfer/core/dashboard-messages";
+import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "@sdmx-surfer/core/chat-ui";
+import { PLATFORM_MODELS } from "@sdmx-surfer/core/platform-models";
+import type { ClientAgentEvent } from "@sdmx-surfer/core/agent-event-schema";
 
 function syncDashboardConfigIntoMessages(
   messages: UIMessage[],
@@ -312,8 +312,8 @@ export default function BuilderPage() {
               configJsonRef.current = JSON.stringify(forkedConfig);
 
               // Build context for the AI describing the existing dashboard
-              const { extractDataSources } = await import("@/lib/data-explorer-url");
-              const { getDashboardTitle: getTitle } = await import("@/lib/dashboard-text");
+              const { extractDataSources } = await import("@sdmx-surfer/core/data-explorer-url");
+              const { getDashboardTitle: getTitle } = await import("@sdmx-surfer/core/dashboard-text");
               const sources = extractDataSources(forkedConfig);
               const sourcesSummary = sources
                 .map((s) => s.componentTitle + " (" + s.componentType + ", dataflow: " + s.dataflowId + ")")

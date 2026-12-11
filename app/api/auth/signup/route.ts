@@ -2,13 +2,13 @@ import { NextResponse } from "next/server";
 import { checkBotId } from "botid/server";
 import { z } from "zod";
 import { and, count, eq, gte } from "drizzle-orm";
-import { db, authUsers, authEvents } from "@/lib/db";
-import { checkCsrf } from "@/lib/csrf";
-import { hashPassword, validatePasswordShape } from "@/lib/password";
-import { isEmailAdmitted } from "@/lib/admission";
-import { requestIp } from "@/lib/request-ip";
-import { normaliseProofEmail } from "@/lib/email-proof";
-import { emailDomain } from "@/lib/signup-policy";
+import { db, authUsers, authEvents } from "@sdmx-surfer/core/db";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { hashPassword, validatePasswordShape } from "@sdmx-surfer/core/password";
+import { isEmailAdmitted } from "@sdmx-surfer/core/admission";
+import { requestIp } from "@sdmx-surfer/core/request-ip";
+import { normaliseProofEmail } from "@sdmx-surfer/core/email-proof";
+import { emailDomain } from "@sdmx-surfer/core/signup-policy";
 import {
   UNVERIFIED_SIGNUP_EVENT,
   UNVERIFIED_SIGNUP_GLOBAL_HOURLY_LIMIT,
@@ -16,7 +16,7 @@ import {
   describeDomainRules,
   unverifiedSignupAllows,
   unverifiedSignupDomains,
-} from "@/lib/unverified-signup";
+} from "@sdmx-surfer/core/unverified-signup";
 
 export const runtime = "nodejs";
 

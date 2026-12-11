@@ -1,4 +1,4 @@
-import { getSystemPrompt as getBaseSystemPrompt } from "@/lib/system-prompt";
+import { getSystemPrompt as getBaseSystemPrompt } from "@sdmx-surfer/core/system-prompt";
 import { getMode, renderCatalogueForPrompt } from "./catalogue-access";
 
 export type SnapshotContext = {

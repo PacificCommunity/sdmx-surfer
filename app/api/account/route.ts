@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { auth, signOut } from "@/lib/auth";
-import { checkCsrf } from "@/lib/csrf";
-import { requestIp } from "@/lib/request-ip";
-import { deleteAccount, deletionConfirmed } from "@/lib/account-deletion";
+import { auth, signOut } from "@sdmx-surfer/core/auth";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { requestIp } from "@sdmx-surfer/core/request-ip";
+import { deleteAccount, deletionConfirmed } from "@sdmx-surfer/core/account-deletion";
 
 const deleteSchema = z.object({
   confirmEmail: z.string().max(320),

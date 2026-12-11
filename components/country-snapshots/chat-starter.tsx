@@ -3,11 +3,11 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import type { SDMXDashboardConfig } from "@/lib/types";
-import { SDMXDashboardDynamic } from "@/components/sdmx-dashboard-dynamic";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import { SDMXDashboardDynamic } from "@sdmx-surfer/ui/components/sdmx-dashboard-dynamic";
 import { ChatMarkdown } from "./chat-markdown";
-import { CHAT_UI_THROTTLE_MS } from "@/lib/chat-ui";
-import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@/lib/chat-availability";
+import { CHAT_UI_THROTTLE_MS } from "@sdmx-surfer/core/chat-ui";
+import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@sdmx-surfer/core/chat-availability";
 
 // Curated examples. Kept regionally-neutral and varied across themes.
 const EXAMPLES = [

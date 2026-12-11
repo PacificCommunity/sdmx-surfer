@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, count, eq, gte, like } from "drizzle-orm";
 import { randomInt } from "node:crypto";
-import { db, allowedEmails, authEvents, authUsers } from "@/lib/db";
-import { checkCsrf } from "@/lib/csrf";
-import { hashPassword } from "@/lib/password";
-import { generatePassphrase } from "@/lib/passphrase";
-import { requestIp } from "@/lib/request-ip";
+import { db, allowedEmails, authEvents, authUsers } from "@sdmx-surfer/core/db";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { hashPassword } from "@sdmx-surfer/core/password";
+import { generatePassphrase } from "@sdmx-surfer/core/passphrase";
+import { requestIp } from "@sdmx-surfer/core/request-ip";
 import {
   TRAINEE_EMAIL_DOMAIN,
   TRAINING_CLAIM_DENIED_EVENT,
@@ -17,7 +17,7 @@ import {
   traineeSlot,
   trainingClaimThrottled,
   trainingEnabled,
-} from "@/lib/training-access";
+} from "@sdmx-surfer/core/training-access";
 
 /**
  * Hand a workshop participant their own throwaway account.

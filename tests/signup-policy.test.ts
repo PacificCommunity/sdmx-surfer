@@ -13,7 +13,7 @@ import {
   normaliseDomain,
   openSignupProviders,
   signupIsOpenFor,
-} from "@/lib/signup-policy";
+} from "@sdmx-surfer/core/signup-policy";
 
 const KEYS = ["AUTH_OPEN_SIGNUP_PROVIDERS", "AUTH_BOOTSTRAP_ADMINS"];
 const ORIGINAL: Record<string, string | undefined> = {};

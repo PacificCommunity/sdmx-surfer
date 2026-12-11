@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
-import { auth } from "@/lib/auth";
-import { db, authEvents } from "@/lib/db";
-import { USAGE_EPOCH } from "@/lib/admin-epoch";
-import { extractDataSources } from "@/lib/data-explorer-url";
-import { requestIp } from "@/lib/request-ip";
+import { auth } from "@sdmx-surfer/core/auth";
+import { db, authEvents } from "@sdmx-surfer/core/db";
+import { USAGE_EPOCH } from "@sdmx-surfer/core/admin-epoch";
+import { extractDataSources } from "@sdmx-surfer/core/data-explorer-url";
+import { requestIp } from "@sdmx-surfer/core/request-ip";
 
 // ---------------------------------------------------------------------------
 // GET /api/admin/activity — usage analytics for the Activity admin tab.

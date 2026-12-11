@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
-import { db, emailProofs } from "@/lib/db";
+import { db, emailProofs } from "@sdmx-surfer/core/db";
 import {
   emailProofStatus,
   proofSecretFromCookieHeader,
   proofSecretMatches,
-} from "@/lib/email-proof";
+} from "@sdmx-surfer/core/email-proof";
 
 export const runtime = "nodejs";
 

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("@/lib/db", () => ({
+vi.mock("@sdmx-surfer/core/db", () => ({
   db: {
     execute: vi.fn(),
   },
@@ -32,8 +32,8 @@ import {
   retryAfterSeconds,
   slidingWindowAt,
   type RateLimitPolicy,
-} from "@/lib/rate-limit";
-import { db } from "@/lib/db";
+} from "@sdmx-surfer/core/rate-limit";
+import { db } from "@sdmx-surfer/core/db";
 import { lt } from "drizzle-orm";
 
 interface CapturedSql {

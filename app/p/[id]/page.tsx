@@ -3,15 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { SurferLogo } from "@/components/surfer-logo";
-import { getDashboardSubtitle, getDashboardTitle } from "@/lib/dashboard-text";
-import { SDMXDashboardDynamic } from "@/components/sdmx-dashboard-dynamic";
-import { DataSourcesPanel, DashboardSourceFooter } from "@/components/data-sources-panel";
-import { DashboardExportMenu } from "@/components/dashboard-export-menu";
-import { AppHeader } from "@/components/app-header";
-import { AppFooter } from "@/components/app-footer";
-import type { SDMXDashboardConfig } from "@/lib/types";
-import { PUBLISHED_DASHBOARD_NOTICE } from "@/lib/published-notice";
+import { SurferLogo } from "@sdmx-surfer/ui/components/surfer-logo";
+import { getDashboardSubtitle, getDashboardTitle } from "@sdmx-surfer/core/dashboard-text";
+import { SDMXDashboardDynamic } from "@sdmx-surfer/ui/components/sdmx-dashboard-dynamic";
+import { DataSourcesPanel, DashboardSourceFooter } from "@sdmx-surfer/ui/components/data-sources-panel";
+import { DashboardExportMenu } from "@sdmx-surfer/ui/components/dashboard-export-menu";
+import { AppHeader } from "@sdmx-surfer/ui/components/app-header";
+import { AppFooter } from "@sdmx-surfer/ui/components/app-footer";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import { PUBLISHED_DASHBOARD_NOTICE } from "@sdmx-surfer/core/published-notice";
 
 const DASHBOARD_CARD_SCROLL_CLASS =
   "max-w-full overflow-x-auto rounded-[var(--radius-xl)] bg-surface-card p-8 shadow-ambient";

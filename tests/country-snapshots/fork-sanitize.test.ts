@@ -3,8 +3,8 @@ import type * as ConfigBuilder from "@/lib/country-snapshots/config-builder";
 
 const valuesMock = vi.fn();
 
-vi.mock("@/lib/auth", () => ({ auth: async () => ({ user: { userId: "u1" } }) }));
-vi.mock("@/lib/db", () => ({
+vi.mock("@sdmx-surfer/core/auth", () => ({ auth: async () => ({ user: { userId: "u1" } }) }));
+vi.mock("@sdmx-surfer/core/db", () => ({
   dashboardSessions: {},
   db: {
     insert: () => ({

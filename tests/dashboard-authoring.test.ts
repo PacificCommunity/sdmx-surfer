@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   compileDashboardToolConfig,
   dashboardToolConfigSchema,
-} from "@/lib/dashboard-authoring";
+} from "@sdmx-surfer/core/dashboard-authoring";
 
 describe("dashboard authoring compiler", () => {
   it("compiles KPI intent visuals into native value visuals", () => {

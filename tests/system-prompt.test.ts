@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getSystemPrompt } from "@/lib/system-prompt";
+import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
 
 describe("system prompt treemap rules", () => {
   const prompt = getSystemPrompt();

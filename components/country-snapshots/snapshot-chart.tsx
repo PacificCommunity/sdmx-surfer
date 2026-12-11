@@ -2,8 +2,8 @@
 
 import type { ComponentProps } from "react";
 import dynamic from "next/dynamic";
-import { BRAND_CHART_THEME } from "@/lib/brand-theme";
-import { applyTimeAxisDefaults } from "@/lib/time-axis";
+import { BRAND_CHART_THEME } from "@sdmx-surfer/ui/lib/brand-theme";
+import { applyTimeAxisDefaults } from "@sdmx-surfer/ui/lib/time-axis";
 
 /**
  * Dynamic wrappers for the library components so ECharts and OpenLayers

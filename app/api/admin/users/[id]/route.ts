@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { eq, count } from "drizzle-orm";
-import { auth } from "@/lib/auth";
-import { db, authUsers } from "@/lib/db";
-import { checkCsrf } from "@/lib/csrf";
+import { auth } from "@sdmx-surfer/core/auth";
+import { db, authUsers } from "@sdmx-surfer/core/db";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
 
 // ---------------------------------------------------------------------------
 // Input validation

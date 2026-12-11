@@ -3,8 +3,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const authMock = vi.fn();
 const returningMock = vi.fn();
 
-vi.mock("@/lib/auth", () => ({ auth: () => authMock() }));
-vi.mock("@/lib/db", () => ({
+vi.mock("@sdmx-surfer/core/auth", () => ({ auth: () => authMock() }));
+vi.mock("@sdmx-surfer/core/db", () => ({
   dashboardSessions: {},
   db: {
     insert: () => ({ values: () => ({ returning: returningMock }) }),

@@ -18,9 +18,9 @@
  *                                                     over snapshot flows)
  */
 import { readFileSync } from "node:fs";
-import { withMCPClient, callMcpTool } from "../lib/mcp-client";
-import { normaliseReferenceMetadata } from "../lib/reference-metadata";
-import { profile } from "../lib/profile";
+import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/mcp-client";
+import { normaliseReferenceMetadata } from "@sdmx-surfer/core/reference-metadata";
+import { profile } from "@sdmx-surfer/core/profile";
 
 const BATCH = 6;
 

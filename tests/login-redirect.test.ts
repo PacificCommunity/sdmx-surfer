@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { loginPathWithCallback } from "@/lib/login-redirect";
+import { loginPathWithCallback } from "@sdmx-surfer/core/login-redirect";
 
 describe("loginPathWithCallback", () => {
   it("round-trips a same-origin path with its query string", () => {

@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { SurferLogo } from "@/components/surfer-logo";
+import { SurferLogo } from "@sdmx-surfer/ui/components/surfer-logo";
 
 /**
  * Intermediate page for magic link sign-in.

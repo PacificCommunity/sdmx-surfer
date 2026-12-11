@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { cronAuthorized, runRetention } from "@/lib/retention";
+import { cronAuthorized, runRetention } from "@sdmx-surfer/core/retention";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

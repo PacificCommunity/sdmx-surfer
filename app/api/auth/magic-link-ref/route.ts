@@ -1,4 +1,4 @@
-import { db, authMagicLinkRefs } from "@/lib/db";
+import { db, authMagicLinkRefs } from "@sdmx-surfer/core/db";
 import { eq, and, gt, isNull } from "drizzle-orm";
 
 /**

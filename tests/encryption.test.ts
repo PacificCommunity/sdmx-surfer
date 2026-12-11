@@ -4,7 +4,7 @@ import {
   decryptApiKey,
   decryptApiKeyWithGeneration,
   isApiKeyReadable,
-} from "@/lib/encryption";
+} from "@sdmx-surfer/core/encryption";
 
 beforeAll(() => {
   // Set a test secret — must be present for encryption to work

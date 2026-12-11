@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { isEmailAdmitted, type AdmissionLookups } from "@/lib/admission";
+import { isEmailAdmitted, type AdmissionLookups } from "@sdmx-surfer/core/admission";
 
 function lookups(rules: string[], invited: string[]) {
   return {

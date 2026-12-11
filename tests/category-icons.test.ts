@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import {
   categoryIconPath,
   primaryCategoryIcon,
-} from "@/lib/category-icons";
+} from "@sdmx-surfer/core/category-icons";
 
 describe("category pictograms", () => {
   it("maps the subject categories that have a pictogram", () => {

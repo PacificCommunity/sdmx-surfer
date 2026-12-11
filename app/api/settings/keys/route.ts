@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
-import { auth } from "@/lib/auth";
-import { db, userApiKeys } from "@/lib/db";
-import { checkCsrf } from "@/lib/csrf";
-import { encryptApiKey, isApiKeyReadable } from "@/lib/encryption";
-import { PLATFORM_MODELS } from "@/lib/platform-models";
+import { auth } from "@sdmx-surfer/core/auth";
+import { db, userApiKeys } from "@sdmx-surfer/core/db";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
+import { encryptApiKey, isApiKeyReadable } from "@sdmx-surfer/core/encryption";
+import { PLATFORM_MODELS } from "@sdmx-surfer/core/platform-models";
 
 // ---------------------------------------------------------------------------
 // Input validation schemas

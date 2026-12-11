@@ -5,14 +5,14 @@ import {
   listSessions,
   deleteSession,
   type SessionSummary,
-} from "@/lib/session";
+} from "@sdmx-surfer/core/session";
 import { signOut } from "next-auth/react";
-import { AppFooter } from "@/components/app-footer";
-import { AppHeader } from "@/components/app-header";
-import { BrandField } from "@/components/brand-field";
-import { Florin } from "@/components/florin";
-import { profile } from "@/lib/profile";
-import type { StarterIcon } from "@/lib/profile/types";
+import { AppFooter } from "@sdmx-surfer/ui/components/app-footer";
+import { AppHeader } from "@sdmx-surfer/ui/components/app-header";
+import { BrandField } from "@sdmx-surfer/ui/components/brand-field";
+import { Florin } from "@sdmx-surfer/ui/components/florin";
+import { profile } from "@sdmx-surfer/core/profile";
+import type { StarterIcon } from "@sdmx-surfer/core/profile/types";
 
 // Backgrounds of the hero's cards, in order: two tinted, the rest glass.
 const STAT_TONES = ["bg-accent-light/20", "bg-secondary-fixed-dim/20", "bg-white/10", "bg-white/10"];

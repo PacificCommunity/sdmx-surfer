@@ -15,7 +15,7 @@
 import "dotenv/config";
 import { writeFileSync } from "node:fs";
 import { catalogue } from "../lib/country-snapshots/catalogue.generated";
-import { withMCPClient, callMcpTool } from "../lib/mcp-client";
+import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/mcp-client";
 
 const OUT_PATH = "data/country-snapshots/dataflow-dimensions.json";
 

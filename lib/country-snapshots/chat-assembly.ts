@@ -3,16 +3,16 @@ import { z } from "zod";
 import {
   compileDashboardToolConfig,
   dashboardToolConfigSchema,
-} from "@/lib/dashboard-authoring";
-import { resolveDataflowNamesFromConfig } from "@/lib/dataflow-names";
-import { dashboardReferenceProblems, droppedOptionsNotice, sanitizeDashboard } from "@/lib/dashboard-safety";
-import { getConfigTitle } from "@/lib/dashboard-schema";
+} from "@sdmx-surfer/core/dashboard-authoring";
+import { resolveDataflowNamesFromConfig } from "@sdmx-surfer/core/dataflow-names";
+import { dashboardReferenceProblems, droppedOptionsNotice, sanitizeDashboard } from "@sdmx-surfer/core/dashboard-safety";
+import { getConfigTitle } from "@sdmx-surfer/core/dashboard-schema";
 import { getMode, catalogueTool } from "./catalogue-access";
 import {
   buildSnapshotSystemPromptParts,
   type SnapshotContext,
 } from "./system-prompt";
-import { filterMcpTools } from "@/lib/mcp-tool-policy";
+import { filterMcpTools } from "@sdmx-surfer/core/mcp-tool-policy";
 
 /**
  * Shared request assembly for the snapshot chat — used by BOTH the chat

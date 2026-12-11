@@ -6,6 +6,9 @@
   "author": "Giulio Valentino Dalla Riva (SDD, The Pacific Community)",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "report:provenance": "tsx scripts/provenance-coverage.mts",
     "dev": "next dev --turbopack",
@@ -34,6 +37,8 @@
     "@codemirror/view": "^6.40.0",
     "@neondatabase/serverless": "^1.1.0",
     "@node-rs/argon2": "^2.0.2",
+    "@sdmx-surfer/core": "0.1.0",
+    "@sdmx-surfer/ui": "0.1.0",
     "@tailwindcss/postcss": "^4.2.2",
     "@types/node": "^25.5.0",
     "@types/react": "^19.2.14",

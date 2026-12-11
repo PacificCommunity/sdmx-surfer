@@ -34,7 +34,7 @@ vi.mock("@ai-sdk/mcp", () => ({
 
 async function freshModule() {
   vi.resetModules();
-  return import("@/lib/mcp-client");
+  return import("@sdmx-surfer/core/mcp-client");
 }
 
 describe("shared MCP client", () => {

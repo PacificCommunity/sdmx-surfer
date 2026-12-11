@@ -6,7 +6,7 @@
 //
 // Reached from next.config.ts through surfer.config.ts, so relative imports only.
 
-import type { BrandThemeColors, SurferProfile } from "../../lib/profile/types";
+import type { BrandThemeColors, SurferProfile } from "@sdmx-surfer/core/profile/types";
 
 const REPOSITORY = "https://github.com/PacificCommunity/sdmx-surfer";
 

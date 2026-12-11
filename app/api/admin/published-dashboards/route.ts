@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
-import { auth } from "@/lib/auth";
-import { db, authUsers, dashboardSessions } from "@/lib/db";
+import { auth } from "@sdmx-surfer/core/auth";
+import { db, authUsers, dashboardSessions } from "@sdmx-surfer/core/db";
 
 export async function GET() {
   const session = await auth();

@@ -1,13 +1,14 @@
-import { auth } from "@/lib/auth";
-import { endpointArgumentRefusal } from "@/lib/deployment-providers";
-import { callSharedMcpTool } from "@/lib/mcp-client";
+import { auth } from "@sdmx-surfer/core/auth";
+import { DEPLOYMENT_PROVIDERS } from "@sdmx-surfer/core/deployment";
+import { endpointArgumentRefusal } from "@sdmx-surfer/core/deployment-providers";
+import { callSharedMcpTool } from "@sdmx-surfer/core/mcp-client";
 import {
   normaliseReferenceMetadata,
   resolveDrillDown,
   withResolvedFields,
   type DataflowProvenance,
   type DrillDownOutcome,
-} from "@/lib/reference-metadata";
+} from "@sdmx-surfer/core/reference-metadata";
 
 export const maxDuration = 25;
 
@@ -132,7 +133,7 @@ export async function GET(req: Request) {
   if (!dataflowId) {
     return Response.json({ error: "missing dataflow" }, { status: 400 });
   }
-  const refusal = endpointArgumentRefusal({ endpoint });
+  const refusal = endpointArgumentRefusal({ endpoint }, DEPLOYMENT_PROVIDERS);
   if (refusal) {
     return Response.json({ error: refusal }, { status: 400 });
   }

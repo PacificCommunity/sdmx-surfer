@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { checkedPlugins, isPluginEnabled } from "@/lib/plugins";
-import { PLUGIN_API_VERSION, type NavContribution, type SurferPlugin } from "@/lib/plugins/types";
-import { composeNavigation, CORE_NAV, NAVIGATION } from "@/lib/navigation";
+import { isPluginEnabled } from "@sdmx-surfer/core/deployment";
+import { checkedPlugins } from "@sdmx-surfer/core/plugins";
+import { PLUGIN_API_VERSION, type NavContribution, type SurferPlugin } from "@sdmx-surfer/core/plugins/types";
+import { composeNavigation, CORE_NAV, NAVIGATION } from "@sdmx-surfer/core/navigation";
 
 const plugin = (id: string, nav: NavContribution[] = [], apiVersion = PLUGIN_API_VERSION): SurferPlugin => ({
   id,

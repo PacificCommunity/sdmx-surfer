@@ -25,6 +25,12 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "@sdmx-surfer/profile": [
+        "./surfer.config.ts"
+      ],
+      "@sdmx-surfer/agent-profile": [
+        "./surfer.agent.ts"
       ]
     }
   },

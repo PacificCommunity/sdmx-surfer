@@ -1,19 +1,19 @@
-// The one place this deployment chooses its organisation profile. Core code
-// reads it through lib/profile and never imports profiles/ itself, so
-// another organisation adopts SDMx Surfer by adding a profile here.
+// The one place this deployment chooses its organisation profile. Core
+// imports it as "@sdmx-surfer/profile", an alias this app maps to this file
+// (next.config.ts, tsconfig.json, vitest.config.ts), and never imports
+// profiles/ itself, so another organisation adopts SDMx Surfer by adding a
+// profile here. The agent's part is in surfer.agent.ts.
 //
 // NEXT_PUBLIC_SURFER_PROFILE picks it at build time ("pdh" when unset); it is
 // public because client components read the profile too. An unknown name
 // fails the build.
 //
-// Imported (through lib/profile) by next.config.ts, which does not resolve
-// "@/", so relative paths only.
+// next.config.ts imports this file directly, where no alias applies, so it
+// and the profiles use relative paths for app files.
 
 import { pdhProfile } from "./profiles/pdh";
-import { pdhAgentProfile } from "./profiles/pdh/agent";
 import { referenceProfile } from "./profiles/reference";
-import { referenceAgentProfile } from "./profiles/reference/agent";
-import type { SurferAgentProfile, SurferProfile } from "./lib/profile/types";
+import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
 
 export type ProfileName = "pdh" | "reference";
 
@@ -27,13 +27,4 @@ function chosenProfileName(): ProfileName {
 
 export const profileName: ProfileName = chosenProfileName();
 
-export const surferProfile: SurferProfile =
-  profileName === "reference" ? referenceProfile : pdhProfile;
-
-/**
- * Server only: the organisation's part of the agent's system prompt. Kept a
- * separate expression from surferProfile so client bundles, which never read
- * it, drop the prompt text.
- */
-export const surferAgentProfile: SurferAgentProfile =
-  profileName === "reference" ? referenceAgentProfile : pdhAgentProfile;
+export const profile: SurferProfile = profileName === "reference" ? referenceProfile : pdhProfile;

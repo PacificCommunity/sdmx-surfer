@@ -6,8 +6,8 @@ import {
   prepareDashboardEdit,
   removeVisual,
   withText,
-} from "@/lib/dashboard-edit";
-import type { SDMXDashboardConfig, SDMXVisualConfig } from "@/lib/types";
+} from "@sdmx-surfer/core/dashboard-edit";
+import type { SDMXDashboardConfig, SDMXVisualConfig } from "@sdmx-surfer/core/types";
 
 const PDH =
   "https://stats-sdmx-disseminate.pacificdata.org/rest/data/DF_POP_PROJ/A..MIDYEARPOPEST._T._T?dimensionAtObservation=AllDimensions";

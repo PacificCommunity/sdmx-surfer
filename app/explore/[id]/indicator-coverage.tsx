@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { areaKind } from "@/lib/coverage/roles";
-import { yearBins, type IndicatorGrid, type IndicatorListItem } from "@/lib/coverage/query";
-import type { FlowCoverage } from "@/lib/coverage/types";
+import { areaKind } from "@sdmx-surfer/core/coverage/roles";
+import { yearBins, type IndicatorGrid, type IndicatorListItem } from "@sdmx-surfer/core/coverage/query";
+import type { FlowCoverage } from "@sdmx-surfer/core/coverage/types";
 
 interface CoverageOverview {
   detail: FlowCoverage["detail"];

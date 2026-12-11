@@ -18,7 +18,7 @@ config({ path: ".env.local" });
 import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import { Resend } from "resend";
-import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "../lib/magic-link-email";
+import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "@sdmx-surfer/core/magic-link-email";
 
 const { values } = parseArgs({
   options: {

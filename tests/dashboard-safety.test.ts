@@ -6,8 +6,8 @@ import {
   sanitizeDashboard,
   stripMarkup,
   visualReferenceProblems,
-} from "@/lib/dashboard-safety";
-import { dataUrlRefusal, filterMcpTools } from "@/lib/mcp-tool-policy";
+} from "@sdmx-surfer/core/dashboard-safety";
+import { dataUrlRefusal, filterMcpTools } from "@sdmx-surfer/core/mcp-tool-policy";
 
 const SPC = "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ.MIDYEARPOPEST._T._T";
 const EEZ = "https://geonode.pacificdata.org/geoserver/gwc/service/tms/1.0.0/geonode%3Aglobal_eez_200nm_split@EPSG%3A3857@pbf/{z}/{x}/{-y}.pbf";

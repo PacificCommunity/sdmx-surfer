@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
-import { checkCsrf } from "@/lib/csrf";
+import { auth } from "@sdmx-surfer/core/auth";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
 
 export async function POST(req: Request) {
   const csrfError = checkCsrf(req);

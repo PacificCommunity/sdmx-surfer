@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@/lib/proxied-hosts";
+import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@sdmx-surfer/core/proxied-hosts";
 
 // Client-side fetch wrapper: rewrites fetches to SDMx hosts that either need
 // a subscription key or block CORS so they go through /api/sdmx-proxy, where

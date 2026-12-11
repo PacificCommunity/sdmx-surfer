@@ -33,7 +33,7 @@ if (!process.env.POSTGRES_URL && process.env.DATABASE_URL) {
 }
 
 import { sql } from "@vercel/postgres";
-import { TRAINEE_EMAIL_DOMAIN } from "../lib/training-access";
+import { TRAINEE_EMAIL_DOMAIN } from "@sdmx-surfer/core/training-access";
 
 const PATTERN = "trainee-%@" + TRAINEE_EMAIL_DOMAIN;
 const park = process.argv.includes("--park");
@@ -77,7 +77,7 @@ async function main() {
   // as anonymous owners of their usage_logs, so the spend they caused is never
   // lost from the budget. lib/db reads the database URL at import time, hence
   // the dynamic import after dotenv.
-  const { deleteAccount } = await import("../lib/account-deletion");
+  const { deleteAccount } = await import("@sdmx-surfer/core/account-deletion");
   let deleted = 0;
   for (const row of rows) {
     if (await deleteAccount(row.id as string, null)) deleted += 1;

@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   apiUrlToExplorerUrl,
   extractDataSources,
-} from "../lib/data-explorer-url";
-import { detectEndpoint } from "../lib/endpoints-registry";
+} from "@sdmx-surfer/core/data-explorer-url";
+import { detectEndpoint } from "@sdmx-surfer/core/endpoints-registry";
 
 // Real `build_data_url` outputs captured from the MCP gateway (2026-04-22
 // per-endpoint probe). Every working provider hands out BARE-FLOW URLs

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AppFooter } from "@/components/app-footer";
+import { AppFooter } from "@sdmx-surfer/ui/components/app-footer";
 import { DangerZone } from "./danger-zone";
 
 // ---------------------------------------------------------------------------

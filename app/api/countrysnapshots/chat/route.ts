@@ -1,12 +1,12 @@
 import { streamText, convertToModelMessages, stepCountIs } from "ai";
 import { and, eq } from "drizzle-orm";
-import { sharedMcpTools } from "@/lib/mcp-client";
-import { getModelForUser, STREAM_TIMEOUT } from "@/lib/model-router";
-import { sanitizeToolInputs } from "@/lib/sanitize-messages";
-import { createRequestLogger } from "@/lib/logger";
-import { db, dashboardSessions } from "@/lib/db";
-import { auth } from "@/lib/auth";
-import { checkCsrf } from "@/lib/csrf";
+import { sharedMcpTools } from "@sdmx-surfer/core/mcp-client";
+import { getModelForUser, STREAM_TIMEOUT } from "@sdmx-surfer/core/model-router";
+import { sanitizeToolInputs } from "@sdmx-surfer/core/sanitize-messages";
+import { createRequestLogger } from "@sdmx-surfer/core/logger";
+import { db, dashboardSessions } from "@sdmx-surfer/core/db";
+import { auth } from "@sdmx-surfer/core/auth";
+import { checkCsrf } from "@sdmx-surfer/core/csrf";
 import { type SnapshotContext } from "@/lib/country-snapshots/system-prompt";
 import {
   buildSystemMessages,
@@ -15,8 +15,8 @@ import {
   modeFor,
 } from "@/lib/country-snapshots/chat-assembly";
 import { checkTurnCap } from "@/lib/country-snapshots/turn-cap";
-import { checkGlobalBudget } from "@/lib/usage-caps";
-import { chatDisabled, chatDisabledResponse } from "@/lib/chat-availability";
+import { checkGlobalBudget } from "@sdmx-surfer/core/usage-caps";
+import { chatDisabled, chatDisabledResponse } from "@sdmx-surfer/core/chat-availability";
 
 // Per-page snapshot chats are read-only and tightly capped. The index
 // (entry-page) mode is a full builder agent and needs more room.

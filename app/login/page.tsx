@@ -1,8 +1,8 @@
 import { LoginView } from "./login-view";
-import { enabledOAuthProviders } from "@/lib/oauth-providers";
-import { emailProofConfig } from "@/lib/email-proof";
-import { PASSWORD_POLICY } from "@/lib/password";
-import { unverifiedSignupDomains } from "@/lib/unverified-signup";
+import { enabledOAuthProviders } from "@sdmx-surfer/core/oauth-providers";
+import { emailProofConfig } from "@sdmx-surfer/core/email-proof";
+import { PASSWORD_POLICY } from "@sdmx-surfer/core/password";
+import { unverifiedSignupDomains } from "@sdmx-surfer/core/unverified-signup";
 
 /**
  * Server shell for the sign-in page.

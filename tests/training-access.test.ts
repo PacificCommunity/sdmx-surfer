@@ -9,7 +9,7 @@ import {
   traineeSlot,
   trainingClaimThrottled,
   trainingEnabled,
-} from "@/lib/training-access";
+} from "@sdmx-surfer/core/training-access";
 
 describe("trainingEnabled", () => {
   it("is on when the mode is set and a code is configured", () => {
