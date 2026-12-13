@@ -9,6 +9,14 @@
 // fails when the app's files differ, so an upgrade that adds a route or
 // changes a duration cannot ship half-applied. See "The app's files" in
 // docs/superpowers/specs/2026-12-06-phase-c-architecture.md.
+//
+// A plugin reaches an app as a SurferExtension, listed once in the app's
+// surfer.routes.ts (ROUTES.extensions): its routes, the modules the app
+// supplies to it and its stylesheet. The aliases for Next, vitest and tsc,
+// the packages to compile and the app's generated stylesheet all derive from
+// ROUTES (app-routes.ts), so the app writes none of them by hand.
+
+import type { SurferPlugin } from "../plugins/types";
 
 /** Route segment config, written into the app file as literals. */
 export interface SegmentConfig {
@@ -54,10 +62,33 @@ export interface RouteManifest {
   rootModules?: ReadonlyArray<{ file: string; module: string }>;
 }
 
+/**
+ * A plugin as an app registers it: what a plugin package's factory returns,
+ * given the app's modules (e.g. countrySnapshots({ content, copy })). The app
+ * lists it in ROUTES.extensions and puts its `plugin` in profile.plugins;
+ * withSurfer() and `surfer check` fail when the two disagree.
+ */
+export interface SurferExtension {
+  /** Client-safe; the same object goes in profile.plugins. */
+  plugin: SurferPlugin;
+  /** Its files in the app; routes.plugin must be plugin.id. */
+  routes: RouteManifest;
+  /**
+   * The modules the app supplies to the plugin, by the name the plugin
+   * imports, as paths relative to the app's directory, e.g.
+   * { "@sdmx-surfer/country-snapshots-content": "content/country-snapshots/index.ts" }.
+   */
+  modules: Readonly<Record<string, string>>;
+  /** The plugin's stylesheet, by package path, imported after UI's (e.g. "@sdmx-surfer/country-snapshots/styles.css"). */
+  styles?: string;
+}
+
 /** What an app's surfer.routes.ts exports as ROUTES. */
 export interface AppRoutes {
-  /** Core's, UI's, then each plugin's, in the order their files are written. */
+  /** Core's and UI's, in the order their files are written; plugins come through `extensions`. */
   manifests: readonly RouteManifest[];
+  /** The app's plugins, each with its routes, modules and styles, written after the manifests. */
+  extensions: readonly SurferExtension[];
   /**
    * Directories or files under the app's public/ that signed-out visitors
    * may load (e.g. "brand", for the logos on the sign-in page), as path

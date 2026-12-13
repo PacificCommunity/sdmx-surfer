@@ -8,5 +8,6 @@ import { UI_ROUTES } from "@sdmx-surfer/ui/pages/manifest";
 
 export const ROUTES: AppRoutes = {
   manifests: [CORE_ROUTES, UI_ROUTES],
+  extensions: [],
   publicAssets: [],
 };

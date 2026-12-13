@@ -2,11 +2,20 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkRoutes, planRouteFiles, proxyMatcher, renderRouteFile, syncRoutes } from "@sdmx-surfer/core/cli/routes";
+import {
+  checkRoutes,
+  planRouteFiles,
+  proxyMatcher,
+  renderRouteFile,
+  renderStylesheet,
+  syncRoutes,
+} from "@sdmx-surfer/core/cli/routes";
 import { createDeployment } from "@sdmx-surfer/core/deployment-config";
+import { withSurfer } from "@sdmx-surfer/core/next/with-surfer";
+import { PLUGIN_API_VERSION, type SurferPlugin } from "@sdmx-surfer/core/plugins/types";
 import { checkPluginRoutes } from "@sdmx-surfer/core/routes/plugin-routes";
 import { profile } from "@sdmx-surfer/core/profile";
-import type { AppRoutes, RouteManifest } from "@sdmx-surfer/core/routes/types";
+import type { AppRoutes, RouteManifest, SurferExtension } from "@sdmx-surfer/core/routes/types";
 import { ROUTES as PDH_ROUTES } from "../surfer.routes";
 import { ROUTES as REFERENCE_ROUTES } from "../apps/reference/surfer.routes";
 
@@ -41,30 +50,45 @@ describe("the PDH app's sign-in proxy", () => {
   });
 });
 
-describe("public paths", () => {
-  const plugin = (publicPaths: string[]): RouteManifest => ({
-    source: "@test/plugin",
-    plugin: "maps",
-    files: [{ file: "maps/page.tsx", module: "@test/plugin/pages/maps", exports: ["default"] }],
-    publicPaths,
-  });
-  const routes = (manifest: RouteManifest): AppRoutes => ({ manifests: [manifest], publicAssets: [] });
+const mapsPlugin: SurferPlugin = { id: "maps", name: "Maps", apiVersion: PLUGIN_API_VERSION, nav: [] };
 
-  it("lets a package open only routes it provides", () => {
-    expect(signInRequired(routes(plugin(["maps"])), "/maps/fiji")).toBe(false);
-    expect(() => proxyMatcher(routes(plugin(["admin"])))).toThrow(
-      "@test/plugin lists the public path admin, but none of its own files serves it",
+/** A test extension: the maps plugin with one page, and whatever else a test sets. */
+function mapsExtension(overrides: Partial<SurferExtension> = {}, publicPaths?: string[]): SurferExtension {
+  return {
+    plugin: mapsPlugin,
+    routes: {
+      source: "@test/maps",
+      plugin: "maps",
+      files: [{ file: "maps/page.tsx", module: "@test/maps/pages/maps", exports: ["default"] }],
+      publicPaths,
+    },
+    modules: {},
+    ...overrides,
+  };
+}
+
+describe("public paths", () => {
+  const routes = (publicPaths: string[]): AppRoutes => ({
+    manifests: [],
+    extensions: [mapsExtension({}, publicPaths)],
+    publicAssets: [],
+  });
+
+  it("lets an extension open only routes it provides", () => {
+    expect(signInRequired(routes(["maps"]), "/maps/fiji")).toBe(false);
+    expect(() => proxyMatcher(routes(["admin"]))).toThrow(
+      "@test/maps lists the public path admin, but none of its own files serves it",
     );
   });
 
   it("refuses patterns, empty paths and leading slashes, which could open the whole app", () => {
     for (const path of [".*", "", ")|(", "/maps", "maps(?:/|$)"]) {
-      expect(() => proxyMatcher(routes(plugin([path])))).toThrow(/must be a path prefix/);
+      expect(() => proxyMatcher(routes([path]))).toThrow(/must be a path prefix/);
     }
   });
 
   it("still protects the app when no manifest lists a public path", () => {
-    const bare: AppRoutes = { manifests: [{ source: "@test/core", files: [] }], publicAssets: [] };
+    const bare: AppRoutes = { manifests: [{ source: "@test/core", files: [] }], extensions: [], publicAssets: [] };
     expect(signInRequired(bare, "/builder")).toBe(true);
     expect(signInRequired(bare, "/_next/static/a.js")).toBe(false);
   });
@@ -74,15 +98,20 @@ describe("routes sync", () => {
   let appDir: string;
   beforeEach(() => {
     appDir = mkdtempSync(join(tmpdir(), "surfer-routes-"));
+    // The modules every app supplies to core.
+    writeFileSync(join(appDir, "surfer.config.ts"), "export const profile = {};\n");
+    writeFileSync(join(appDir, "surfer.agent.ts"), "export const agentProfile = {};\n");
   });
   afterEach(() => rmSync(appDir, { recursive: true, force: true }));
 
   const app = (files: RouteManifest["files"], publicPaths?: string[]): AppRoutes => ({
     manifests: [{ source: "@test/pkg", files, publicPaths }],
+    extensions: [],
     publicAssets: [],
   });
   const chat = { file: "api/chat/route.ts", module: "@test/pkg/chat", exports: ["POST"], segment: { maxDuration: 300 } };
   const page = { file: "about/page.tsx", module: "@test/pkg/about", exports: ["default", "metadata"] };
+  const tsconfig = () => JSON.parse(readFileSync(join(appDir, "tsconfig.json"), "utf8"));
 
   it("writes segment config as literals, which Next drops when re-exported", () => {
     const content = renderRouteFile({ ...chat, note: "Long agent turns." }, "@test/pkg");
@@ -94,7 +123,9 @@ describe("routes sync", () => {
     expect(syncRoutes(appDir, app([chat, page], ["about"])).written.sort()).toEqual([
       "app/about/page.tsx",
       "app/api/chat/route.ts",
+      "app/surfer.css",
       "proxy.ts",
+      "tsconfig.json",
     ]);
     expect(readFileSync(join(appDir, "proxy.ts"), "utf8")).toContain("about(?:/|$)");
     expect(checkRoutes(appDir, app([chat, page], ["about"]))).toEqual([]);
@@ -118,24 +149,130 @@ describe("routes sync", () => {
   it("refuses two packages claiming one file, and a public asset the app does not have", () => {
     const twice: AppRoutes = {
       manifests: [{ source: "@test/pkg", files: [chat] }, { source: "@test/other", files: [chat] }],
+      extensions: [],
       publicAssets: [],
     };
     expect(() => planRouteFiles(twice)).toThrow("app/api/chat/route.ts is listed by both @test/pkg and @test/other");
-    expect(() => checkRoutes(appDir, { manifests: [], publicAssets: ["brand"] })).toThrow(
+    expect(() => checkRoutes(appDir, { manifests: [], extensions: [], publicAssets: ["brand"] })).toThrow(
       "Public assets not found in public/: brand",
     );
   });
+
+  it("writes an extension's routes and module paths, and refuses one whose modules the app lacks", () => {
+    const withMaps: AppRoutes = {
+      ...app([chat]),
+      extensions: [mapsExtension({ modules: { "@test/maps-content": "content/maps.ts" } })],
+    };
+    expect(() => checkRoutes(appDir, withMaps)).toThrow(
+      "Modules the app supplies, not found in the app: @test/maps-content (content/maps.ts)",
+    );
+    mkdirSync(join(appDir, "content"));
+    writeFileSync(join(appDir, "content/maps.ts"), "export {};\n");
+    expect(syncRoutes(appDir, withMaps).written).toContain("app/maps/page.tsx");
+    expect(tsconfig().compilerOptions.paths["@test/maps-content"]).toEqual(["./content/maps.ts"]);
+  });
+
+  it("lists UI's stylesheet, then each extension's, and rewrites it when the extensions change", () => {
+    const styled = (...extensions: SurferExtension[]): AppRoutes => ({ ...app([chat]), extensions });
+    const imports = (routes: AppRoutes) =>
+      [...renderStylesheet(routes).matchAll(/^@import "([^"]+)";$/gm)].map(([, module]) => module);
+    const trade = mapsExtension({
+      plugin: { ...mapsPlugin, id: "trade" },
+      routes: { source: "@test/trade", plugin: "trade", files: [] },
+      styles: "@test/trade/styles.css",
+    });
+
+    expect(imports(styled())).toEqual(["@sdmx-surfer/ui/styles.css"]);
+    expect(imports(styled(mapsExtension({ styles: "@test/maps/styles.css" }), trade))).toEqual([
+      "@sdmx-surfer/ui/styles.css",
+      "@test/maps/styles.css",
+      "@test/trade/styles.css",
+    ]);
+
+    syncRoutes(appDir, styled(trade));
+    expect(readFileSync(join(appDir, "app/surfer.css"), "utf8")).toContain('@import "@test/trade/styles.css";');
+    expect(checkRoutes(appDir, styled())).toContainEqual({ path: "app/surfer.css", problem: "differs" });
+    expect(syncRoutes(appDir, styled()).written).toContain("app/surfer.css");
+  });
+
+  it("reports drift in tsconfig.json's alias paths and fixes it, keeping the app's own paths and options", () => {
+    writeFileSync(
+      join(appDir, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          paths: {
+            "@/*": ["./*"],
+            "@sdmx-surfer/profile": ["./profile.ts"],
+            "@sdmx-surfer/country-snapshots-content": ["./content/old.ts"],
+          },
+        },
+        include: ["**/*.ts"],
+      }),
+    );
+    const routes = app([chat]);
+    expect(checkRoutes(appDir, routes)).toContainEqual({ path: "tsconfig.json", problem: "differs" });
+
+    syncRoutes(appDir, routes);
+    expect(tsconfig()).toEqual({
+      compilerOptions: {
+        strict: true,
+        paths: {
+          "@/*": ["./*"],
+          "@sdmx-surfer/profile": ["./surfer.config.ts"],
+          "@sdmx-surfer/agent-profile": ["./surfer.agent.ts"],
+        },
+      },
+      include: ["**/*.ts"],
+    });
+    expect(checkRoutes(appDir, routes)).toEqual([]);
+  });
+
+  it("refuses a tsconfig.json it cannot rewrite faithfully", () => {
+    writeFileSync(join(appDir, "tsconfig.json"), "{\n  // comment\n  \"compilerOptions\": {}\n}\n");
+    expect(() => checkRoutes(appDir, app([chat]))).toThrow(/tsconfig.json must be plain JSON/);
+  });
 });
 
-describe("plugins and their routes", () => {
+describe("plugins and their extensions", () => {
+  const deployment = createDeployment(profile);
+
   it("must agree, so a link never leads to a missing page and a switched-off plugin serves nothing", () => {
-    const deployment = createDeployment(profile);
     expect(() => checkPluginRoutes(deployment, PDH_ROUTES)).not.toThrow();
     expect(() => checkPluginRoutes(deployment, REFERENCE_ROUTES)).toThrow(
-      "Plugins without their route manifest: countrysnapshots",
+      "Plugins without their extension in ROUTES.extensions: countrysnapshots",
     );
     expect(() => checkPluginRoutes(createDeployment({ ...profile, plugins: [] }), PDH_ROUTES)).toThrow(
-      "Route manifests of plugins the profile does not list: countrysnapshots",
+      "Extensions of plugins the profile does not list: countrysnapshots",
     );
+  });
+
+  it("refuses an extension whose routes are another plugin's, and plugin routes listed outside an extension", () => {
+    const [snapshots] = PDH_ROUTES.extensions;
+    const mismatched: AppRoutes = {
+      ...PDH_ROUTES,
+      extensions: [{ ...snapshots, routes: { ...snapshots.routes, plugin: "maps" } }],
+    };
+    expect(() => checkPluginRoutes(deployment, mismatched)).toThrow(
+      "The extension of plugin countrysnapshots brings routes for plugin maps",
+    );
+    const bypassed: AppRoutes = {
+      ...PDH_ROUTES,
+      manifests: [...PDH_ROUTES.manifests, snapshots.routes],
+      extensions: [],
+    };
+    expect(() => checkPluginRoutes(deployment, bypassed)).toThrow(
+      "lists the routes of plugin countrysnapshots in ROUTES.manifests",
+    );
+  });
+
+  it("give Next the extension's package to compile and its modules as aliases", () => {
+    const config = withSurfer({ appDir: process.cwd(), profile, routes: PDH_ROUTES });
+    expect(config.transpilePackages).toContain("@sdmx-surfer/country-snapshots");
+    expect(config.turbopack?.resolveAlias).toMatchObject({
+      "@sdmx-surfer/profile": "./surfer.config.ts",
+      "@sdmx-surfer/country-snapshots-content": "./content/country-snapshots/index.ts",
+      "@sdmx-surfer/country-snapshots-copy": "./content/country-snapshots/copy.ts",
+    });
   });
 });

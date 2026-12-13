@@ -1,15 +1,17 @@
-// The Next.js config an SDMx Surfer app needs, around the app's own:
+// The Next.js config an SDMx Surfer app needs, around the app's own, all
+// derived from the app's profile and its ROUTES (routes/app-routes.ts):
 //
-//   - the profile aliases: core imports "@sdmx-surfer/profile" and
-//     "@sdmx-surfer/agent-profile", which this maps to the app's files for
-//     both bundlers (webpack for builds, Turbopack for dev);
+//   - the module aliases: core imports "@sdmx-surfer/profile" and
+//     "@sdmx-surfer/agent-profile", and each extension the modules it
+//     declares (e.g. Country Snapshots' content), which this maps to the
+//     app's files for both bundlers (webpack for builds, Turbopack for dev);
 //   - transpilePackages for every package the app's routes come from (core,
-//     UI, plugins), which ship TypeScript source;
+//     UI, extensions), which ship TypeScript source;
 //   - security headers and the CSP, from the app's profile;
 //   - the checks that make a misconfigured app fail here, at config time:
 //     the whole deployment (createDeployment: providers, plugins,
 //     navigation, map presets) and the agreement between the profile's
-//     plugins and the app's route manifests.
+//     plugins and the app's extensions.
 //
 // Runs inside next.config.ts, where no alias applies, so everything it
 // imports takes the profile as an argument. See "next.config" in
@@ -24,6 +26,7 @@ import {
   SAME_ORIGIN_FRAME_ANCESTORS,
 } from "../content-security-policy";
 import { createDeployment } from "../deployment-config";
+import { appModuleAliases, appModules, appPackages } from "../routes/app-routes";
 import { checkPluginRoutes } from "../routes/plugin-routes";
 import type { SurferProfile } from "../profile/types";
 import type { AppRoutes } from "../routes/types";
@@ -43,18 +46,8 @@ export interface SurferAppOptions {
   workspaceRoot?: string;
   /** The app's profile, as its profile module exports it. */
   profile: SurferProfile;
-  /** The module core reads as "@sdmx-surfer/profile", relative to appDir. */
-  profileModule?: string;
-  /** The module core reads as "@sdmx-surfer/agent-profile", relative to appDir. */
-  agentProfileModule?: string;
-  /** The app's routes (surfer.routes.ts): the packages to compile, and the plugins to check against the profile. */
+  /** The app's routes (surfer.routes.ts): the packages to compile, the modules to alias, and the plugins to check against the profile. */
   routes: AppRoutes;
-  /**
-   * Further modules the app supplies to packages, by the name the package
-   * imports, relative to appDir: e.g. a plugin's content,
-   * { "@sdmx-surfer/country-snapshots-content": "content/country-snapshots/index.ts" }.
-   */
-  moduleAliases?: Readonly<Record<string, string>>;
 }
 
 /** The nearest directory at or above appDir whose package.json declares workspaces, else appDir. */
@@ -67,31 +60,15 @@ function npmWorkspaceRoot(appDir: string): string {
 }
 
 export function withSurfer(options: SurferAppOptions, config: NextConfig = {}): NextConfig {
-  const {
-    appDir,
-    workspaceRoot = npmWorkspaceRoot(appDir),
-    profile,
-    profileModule = "surfer.config.ts",
-    agentProfileModule = "surfer.agent.ts",
-    routes,
-    moduleAliases = {},
-  } = options;
+  const { appDir, workspaceRoot = npmWorkspaceRoot(appDir), profile, routes } = options;
 
   checkPluginRoutes(createDeployment(profile), routes);
-  const packages = [...new Set(routes.manifests.map((manifest) => manifest.source))];
-
-  const aliases = Object.fromEntries(
-    Object.entries({
-      "@sdmx-surfer/profile": profileModule,
-      "@sdmx-surfer/agent-profile": agentProfileModule,
-      ...moduleAliases,
-    }).map(([name, file]) => [name, path.join(appDir, file)]),
-  );
+  const aliases = appModuleAliases(appDir, routes);
   // Turbopack resolves alias targets as module requests from the project
-  // directory, so they are relative to it, with forward slashes on every
-  // platform, rather than absolute.
+  // directory, so they are relative to it, with forward slashes, rather
+  // than absolute.
   const turbopackAliases = Object.fromEntries(
-    Object.entries(aliases).map(([name, file]) => [name, "./" + path.relative(appDir, file).split(path.sep).join("/")]),
+    Object.entries(appModules(routes)).map(([name, file]) => [name, "./" + file]),
   );
 
   return {
@@ -101,7 +78,7 @@ export function withSurfer(options: SurferAppOptions, config: NextConfig = {}): 
       root: workspaceRoot,
       resolveAlias: { ...config.turbopack?.resolveAlias, ...turbopackAliases },
     },
-    transpilePackages: [...packages, ...(config.transpilePackages ?? [])],
+    transpilePackages: [...appPackages(routes), ...(config.transpilePackages ?? [])],
     serverExternalPackages: [...SERVER_EXTERNAL_PACKAGES, ...(config.serverExternalPackages ?? [])],
     webpack(webpackConfig, context) {
       webpackConfig.resolve.alias = { ...webpackConfig.resolve.alias, ...aliases };

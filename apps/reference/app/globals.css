@@ -1,6 +1,8 @@
 /* This app's styles: SDMx Surfer's, unchanged. An adopter sets its own
-   palette here, after the import, in an @theme block (see the tokens in
-   @sdmx-surfer/ui/styles.css). */
+   palette here, after the imports, in an @theme block (see the tokens in
+   @sdmx-surfer/ui/styles.css). ./surfer.css imports the packages' styles,
+   UI's then each extension's; it is written by
+   `npm run surfer -- routes sync` from surfer.routes.ts. */
 
 @import "tailwindcss";
-@import "@sdmx-surfer/ui/styles.css";
+@import "./surfer.css";

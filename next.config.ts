@@ -14,10 +14,6 @@ export default withSurfer(
     appDir: __dirname,
     profile,
     routes: ROUTES,
-    moduleAliases: {
-      "@sdmx-surfer/country-snapshots-content": "content/country-snapshots/index.ts",
-      "@sdmx-surfer/country-snapshots-copy": "content/country-snapshots/copy.ts",
-    },
   },
   {
     outputFileTracingIncludes: {

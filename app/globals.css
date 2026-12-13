@@ -2,11 +2,13 @@
    pattern (guidelines V1.0, 2025; docs/pdh-visual-alignment.md). The neutral
    defaults and every shared rule are in @sdmx-surfer/ui/styles.css; this file
    sets only what is PDH's. profile.brand.theme in profiles/pdh mirrors these
-   values for what cannot read CSS (charts, export): keep them in step. */
+   values for what cannot read CSS (charts, export): keep them in step.
+
+   ./surfer.css imports the packages' styles, UI's then each extension's; it
+   is written by `npm run surfer -- routes sync` from surfer.routes.ts. */
 
 @import "tailwindcss";
-@import "@sdmx-surfer/ui/styles.css";
-@import "@sdmx-surfer/country-snapshots/styles.css";
+@import "./surfer.css";
 
 @theme {
   /* Primary: Pantone Dark Blue C. primary-dark is the pressed and hover

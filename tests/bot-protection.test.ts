@@ -3,6 +3,7 @@ import { join } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { BOT_PROTECTED_REQUESTS } from "@sdmx-surfer/core/bot-protection";
+import { routeManifests } from "@sdmx-surfer/core/routes/app-routes";
 import { ROUTES } from "../surfer.routes";
 
 // A handler that calls checkBotId() for a request the browser does not
@@ -30,7 +31,7 @@ function callsCheckBotId(file: string): boolean {
   return found;
 }
 
-const handlers = ROUTES.manifests.flatMap((manifest) => {
+const handlers = routeManifests(ROUTES).flatMap((manifest) => {
   const srcRoot = PACKAGE_SRC[manifest.source];
   if (!srcRoot) return [];
   const prefix = manifest.source + "/";

@@ -1,9 +1,10 @@
-// Country Snapshots as an SDMx Surfer plugin: what a profile lists to switch
-// it on. Its routes are in ./routes/manifest.ts, for the app's
-// surfer.routes.ts.
+// Country Snapshots as an SDMx Surfer plugin: the descriptor a profile lists
+// to switch it on. An app gets it from the extension (./extension.ts), which
+// it registers in surfer.routes.ts, and puts that extension's `plugin` in
+// profile.plugins.
 //
-// Reached from next.config.ts through surfer.config.ts, where no alias
-// applies, so it imports types only.
+// Client-safe and reached from next.config.ts through surfer.config.ts, where
+// no alias applies, so it imports types only.
 
 import type { SurferPlugin } from "@sdmx-surfer/core/plugins/types";
 

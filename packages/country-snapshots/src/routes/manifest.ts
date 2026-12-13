@@ -1,11 +1,13 @@
 // Country Snapshots' files in an app that uses it, for `surfer routes sync`
-// (see @sdmx-surfer/core/routes/types).
+// (see @sdmx-surfer/core/routes/types). The app gets it through the
+// extension (../extension.ts), not by listing it itself.
 
 import type { RouteManifest } from "@sdmx-surfer/core/routes/types";
+import { COUNTRY_SNAPSHOTS_PLUGIN_ID } from "../plugin";
 
 export const COUNTRY_SNAPSHOTS_ROUTES: RouteManifest = {
   source: "@sdmx-surfer/country-snapshots",
-  plugin: "countrysnapshots",
+  plugin: COUNTRY_SNAPSHOTS_PLUGIN_ID,
   files: [
     {
       file: "api/countrysnapshots/chat/route.ts",

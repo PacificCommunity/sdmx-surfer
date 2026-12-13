@@ -5,8 +5,8 @@
 //
 // Reached from next.config.ts through surfer.config.ts, so relative imports only.
 
-import { countrySnapshotsPlugin } from "@sdmx-surfer/country-snapshots/plugin";
 import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
+import { COUNTRY_SNAPSHOTS } from "../../surfer.routes";
 import { DATA_SURFER_FLORIN } from "./florin";
 
 export const pdhProfile: SurferProfile = {
@@ -262,5 +262,6 @@ export const pdhProfile: SurferProfile = {
     ],
   },
 
-  plugins: [countrySnapshotsPlugin],
+  // The plugin of the extension the app registers in surfer.routes.ts.
+  plugins: [COUNTRY_SNAPSHOTS.plugin],
 };

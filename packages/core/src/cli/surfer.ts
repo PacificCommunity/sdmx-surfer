@@ -1,8 +1,8 @@
 // The `surfer` command, run in an app's directory:
 //
-//   npm run surfer -- check          check the app's configuration and route files
-//   npm run surfer -- routes sync    write the app's route files
-//   npm run surfer -- routes check   exit 1 if they differ from the manifests
+//   npm run surfer -- check          check the app's configuration and the files sync writes
+//   npm run surfer -- routes sync    write the app's route files, app/surfer.css and tsconfig.json's alias paths
+//   npm run surfer -- routes check   exit 1 if they differ from ROUTES
 //
 // The app's modules are loaded by path, not through the aliases Next and
 // vitest map: its profile from surfer.config.ts (export profile) and its
@@ -13,6 +13,7 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createDeployment } from "../deployment-config";
+import { CORE_APP_MODULES } from "../routes/app-routes";
 import { checkPluginRoutes } from "../routes/plugin-routes";
 import type { SurferProfile } from "../profile/types";
 import type { AppRoutes } from "../routes/types";
@@ -29,7 +30,7 @@ async function appExport<T>(appDir: string, file: string, name: string): Promise
 
 /** The configuration checks; their messages, or none when it is valid. */
 async function configurationProblems(appDir: string, routes: AppRoutes): Promise<string[]> {
-  const profile = await appExport<SurferProfile>(appDir, "surfer.config.ts", "profile");
+  const profile = await appExport<SurferProfile>(appDir, CORE_APP_MODULES["@sdmx-surfer/profile"], "profile");
   try {
     checkPluginRoutes(createDeployment(profile), routes);
     return [];

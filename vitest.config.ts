@@ -1,5 +1,13 @@
 import { defineConfig } from "vitest/config";
 import path from "node:path";
+import { tsImport } from "tsx/esm/api";
+import { appModuleAliases } from "@sdmx-surfer/core/routes/app-routes";
+import type { AppRoutes } from "@sdmx-surfer/core/routes/types";
+
+// Vite leaves the packages out of this file's bundle and Node loads them as
+// they are, which cannot follow the extensionless imports of the packages'
+// TypeScript source; tsx can, as for the `surfer` CLI.
+const { ROUTES }: { ROUTES: AppRoutes } = await tsImport("./surfer.routes.ts", import.meta.url);
 
 export default defineConfig({
   test: {
@@ -9,15 +17,12 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "."),
-      // The modules this app supplies to @sdmx-surfer/core (surfer.config.ts).
-      "@sdmx-surfer/profile": path.resolve(__dirname, "surfer.config.ts"),
-      "@sdmx-surfer/agent-profile": path.resolve(__dirname, "surfer.agent.ts"),
-      // Content for the Country Snapshots plugin (content/country-snapshots).
-      "@sdmx-surfer/country-snapshots-content": path.resolve(__dirname, "content/country-snapshots/index.ts"),
-      "@sdmx-surfer/country-snapshots-copy": path.resolve(__dirname, "content/country-snapshots/copy.ts"),
+      "@": import.meta.dirname,
+      // The modules this app supplies to core and its extensions, derived
+      // from ROUTES as withSurfer() derives them for Next.
+      ...appModuleAliases(import.meta.dirname, ROUTES),
       // Throws outside a Next server bundle; tests are neither server nor client.
-      "server-only": path.resolve(__dirname, "tests/stubs/server-only.ts"),
+      "server-only": path.resolve(import.meta.dirname, "tests/stubs/server-only.ts"),
     },
   },
 });
