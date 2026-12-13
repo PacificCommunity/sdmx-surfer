@@ -367,16 +367,20 @@ deployments) and the C1 review:
   shared repository becomes `sdmx-surfer-core`: core, UI, the reference app,
   a minimal plugin example and the adopter documentation.
 - **Distribution.** Core and UI are published to npm from `sdmx-surfer-core`
-  at matching versions, under the `@sdmx-surfer` scope (unpublished as of
-  2026-12-13), replacing the git-tag plan above. Who holds publishing rights
-  is still open.
+  at matching versions, under the `@sdmx-surfer` scope, replacing the git-tag
+  plan above. The scope is final, since adopters import by it; the
+  `sdmx-surfer` npm organisation starts under the lead developer's account,
+  and maintainers, an SPC-owned account and CI trusted publishing are added
+  later without renaming anything. Releases start as prereleases until a
+  clean install of the reference app works. The packages stay
+  `"private": true` until then.
 - **Licence.** Code stays PolyForm Noncommercial 1.0.0 and documentation
   CC BY-NC 4.0. A commercial organisation may deploy Surfer, for example for
   a national statistics office, with SPC's agreement.
 
 ## Open questions
 
-- **For C3:** who publishes to npm; the minimum settings an adopter must give;
+- **For C3:** the minimum settings an adopter must give;
   which operations the first supported extension API covers, starting with
   creating a session from a prepared dashboard (the snapshot fork); and a
   packed-install test, including a profile-dependent script outside the
