@@ -1,45 +1,60 @@
 import { describe, it, expect, vi } from "vitest";
 
-// Stub the chart-types cache so tests aren't dependent on the real probed data.
+// Stub the plugin's injected content module so tests are independent of PDH's
+// generated catalogue/chart-types files and stay portable when tests move with
+// the plugin package.
 // II.1 in TO/WS/VU has plenty of points (line); II.2 has 2 points (bar);
 // II.10 is a text indicator with no data source.
-vi.mock("../../content/country-snapshots/chart-types.generated", () => ({
-  chartTypes: {
-    "II.1": {
-      TO: { type: "line", timePoints: 10, detectedAt: "2026-06-08", locked: true },
-      WS: { type: "line", timePoints: 10, detectedAt: "2026-06-08", locked: true },
-      VU: { type: "line", timePoints: 10, detectedAt: "2026-06-08", locked: true },
+vi.mock("@sdmx-surfer/country-snapshots-content", () => ({
+  snapshotContent: {
+    catalogue: { generatedAt: "", sourceFile: "", countries: [], themes: [], indicators: [] },
+    chartTypes: {
+      "II.1": {
+        TO: { type: "line", timePoints: 10, detectedAt: "2026-06-08", locked: true },
+        WS: { type: "line", timePoints: 10, detectedAt: "2026-06-08", locked: true },
+        VU: { type: "line", timePoints: 10, detectedAt: "2026-06-08", locked: true },
+      },
+      "II.2": {
+        TO: { type: "bar", timePoints: 2, detectedAt: "2026-06-08", locked: false },
+        WS: { type: "bar", timePoints: 2, detectedAt: "2026-06-08", locked: false },
+        VU: { type: "bar", timePoints: 2, detectedAt: "2026-06-08", locked: false },
+      },
+      "II.3": {
+        // CHART rendering with sparse data — should render as value, not line
+        TO: { type: "bar", timePoints: 1, detectedAt: "2026-06-08", locked: false },
+        WS: { type: "bar", timePoints: 1, detectedAt: "2026-06-08", locked: false },
+        VU: { type: "bar", timePoints: 1, detectedAt: "2026-06-08", locked: false },
+      },
+      "II.4": {
+        // Only ONE country has data — compare-mode bar would have GEO as a
+        // single-valued dim and the library throws. Must degrade.
+        TO: { type: "bar", timePoints: 2, detectedAt: "2026-06-08", locked: false },
+        WS: { type: "empty", timePoints: 0, detectedAt: "2026-06-08", locked: false },
+        VU: { type: "empty", timePoints: 0, detectedAt: "2026-06-08", locked: false },
+      },
+      "II.5": {
+        // Only one country has data but a LONG series — degrade to plain line.
+        TO: { type: "line", timePoints: 12, detectedAt: "2026-06-08", locked: true },
+        WS: { type: "error", timePoints: 0, detectedAt: "2026-06-08", locked: false },
+        VU: { type: "empty", timePoints: 0, detectedAt: "2026-06-08", locked: false },
+      },
+      "II.6": {
+        // Consolidated (SEX=M+F) with data in multiple countries.
+        TO: { type: "line", timePoints: 10, detectedAt: "2026-06-08", locked: true },
+        WS: { type: "line", timePoints: 10, detectedAt: "2026-06-08", locked: true },
+        VU: { type: "line", timePoints: 10, detectedAt: "2026-06-08", locked: true },
+      },
     },
-    "II.2": {
-      TO: { type: "bar", timePoints: 2, detectedAt: "2026-06-08", locked: false },
-      WS: { type: "bar", timePoints: 2, detectedAt: "2026-06-08", locked: false },
-      VU: { type: "bar", timePoints: 2, detectedAt: "2026-06-08", locked: false },
+    dataflowDimensions: {
+      DF_LIFE: ["FREQ", "GEO_PICT", "INDICATOR"],
+      DF_SMK: ["FREQ", "GEO_PICT", "INDICATOR"],
+      DF_CENSUS: ["FREQ", "GEO_PICT", "INDICATOR"],
+      DF_SPARSE: ["FREQ", "GEO_PICT", "INDICATOR"],
+      DF_LONG: ["FREQ", "GEO_PICT", "INDICATOR"],
+      DF_VITAL2: ["FREQ", "GEO_PICT", "INDICATOR", "SEX"],
+      DF_SDG_SAMPLE: ["FREQ", "REF_AREA", "INDICATOR"],
     },
-    "II.3": {
-      // CHART rendering with sparse data — should render as value, not line
-      TO: { type: "bar", timePoints: 1, detectedAt: "2026-06-08", locked: false },
-      WS: { type: "bar", timePoints: 1, detectedAt: "2026-06-08", locked: false },
-      VU: { type: "bar", timePoints: 1, detectedAt: "2026-06-08", locked: false },
-    },
-    "II.4": {
-      // Only ONE country has data — compare-mode bar would have GEO as a
-      // single-valued dim and the library throws. Must degrade.
-      TO: { type: "bar", timePoints: 2, detectedAt: "2026-06-08", locked: false },
-      WS: { type: "empty", timePoints: 0, detectedAt: "2026-06-08", locked: false },
-      VU: { type: "empty", timePoints: 0, detectedAt: "2026-06-08", locked: false },
-    },
-    "II.5": {
-      // Only one country has data but a LONG series — degrade to plain line.
-      TO: { type: "line", timePoints: 12, detectedAt: "2026-06-08", locked: true },
-      WS: { type: "error", timePoints: 0, detectedAt: "2026-06-08", locked: false },
-      VU: { type: "empty", timePoints: 0, detectedAt: "2026-06-08", locked: false },
-    },
-    "II.6": {
-      // Consolidated (SEX=M+F) with data in multiple countries.
-      TO: { type: "line", timePoints: 10, detectedAt: "2026-06-08", locked: true },
-      WS: { type: "line", timePoints: 10, detectedAt: "2026-06-08", locked: true },
-      VU: { type: "line", timePoints: 10, detectedAt: "2026-06-08", locked: true },
-    },
+    geography: { dimensions: ["GEO_PICT", "REF_AREA", "COUNTRY"], fallback: "GEO_PICT" },
   },
 }));
 
@@ -349,6 +364,29 @@ describe("buildSnapshotConfig", () => {
       expect(cfg.items.find((i) => i.id === "II.1")!.legendConcept).toBe(
         "GEO_PICT",
       );
+    });
+
+    it("derives geoConcept from each dataflow's own dimensions (REF_AREA vs GEO_PICT)", () => {
+      const sdgCatalogue: Catalogue = {
+        ...fixture,
+        indicators: [
+          {
+            id: "II.1",
+            themeId: "II",
+            title: "SDG indicator",
+            rendering: "TABLE",
+            dataflow: "DF_SDG_SAMPLE",
+            apiUrlTemplate: "https://x/SPC,DF_SDG_SAMPLE,/A.[TAG_GEO].SDG",
+          },
+        ],
+      };
+      const cfg = buildSnapshotConfig({
+        country: [fixture.countries[0], fixture.countries[1]],
+        theme: fixture.themes[0],
+        catalogue: sdgCatalogue,
+      });
+      expect(cfg.items[0].geoConcept).toBe("REF_AREA");
+      expect(cfg.items[0].legendConcept).toBe("REF_AREA");
     });
 
     it("compare, split strata → each part legends on geo", () => {

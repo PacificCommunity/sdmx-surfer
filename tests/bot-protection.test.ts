@@ -1,27 +1,51 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { BOT_PROTECTED_REQUESTS } from "@sdmx-surfer/core/bot-protection";
-import { CORE_ROUTES } from "@sdmx-surfer/core/routes/manifest";
+import { ROUTES } from "../surfer.routes";
 
 // A handler that calls checkBotId() for a request the browser does not
 // challenge classifies every real user as a bot; a challenged request whose
-// handler never checks is unprotected. So the list and the handlers must
-// name the same requests.
+// handler never checks is unprotected. So the list and the handlers across
+// every manifest (core and plugins) must name the same requests.
 
-const CORE_SRC = join(process.cwd(), "packages/core/src");
+const PACKAGE_SRC: Record<string, string> = {
+  "@sdmx-surfer/core": join(process.cwd(), "packages/core/src"),
+  "@sdmx-surfer/country-snapshots": join(process.cwd(), "packages/country-snapshots/src"),
+};
 
-const handlers = CORE_ROUTES.files
-  .filter((entry) => entry.file.endsWith("/route.ts"))
-  .map((entry) => ({
-    path: "/" + entry.file.slice(0, -"/route.ts".length),
-    methods: entry.exports,
-    source: readFileSync(join(CORE_SRC, entry.module.slice("@sdmx-surfer/core/".length) + ".ts"), "utf8"),
-  }));
+function callsCheckBotId(file: string): boolean {
+  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+  let found = false;
+  const visit = (node: ts.Node) => {
+    if (found) return;
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "checkBotId") {
+      found = true;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+const handlers = ROUTES.manifests.flatMap((manifest) => {
+  const srcRoot = PACKAGE_SRC[manifest.source];
+  if (!srcRoot) return [];
+  const prefix = manifest.source + "/";
+  return manifest.files
+    .filter((entry) => entry.file.endsWith("/route.ts") && entry.module.startsWith(prefix))
+    .map((entry) => ({
+      path: "/" + entry.file.slice(0, -"/route.ts".length),
+      methods: entry.exports,
+      file: join(srcRoot, entry.module.slice(prefix.length) + ".ts"),
+    }));
+});
 
 describe("BotID", () => {
   it("challenges exactly the requests whose handlers call checkBotId()", () => {
-    const checking = handlers.filter((handler) => handler.source.includes("checkBotId("));
+    const checking = handlers.filter((handler) => callsCheckBotId(handler.file));
     expect(checking.map((handler) => handler.path).sort()).toEqual(
       [...new Set(BOT_PROTECTED_REQUESTS.map((request) => request.path))].sort(),
     );

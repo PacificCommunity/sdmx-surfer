@@ -20,7 +20,7 @@ vi.mock("@sdmx-surfer/core/encryption", () => ({
   }),
 }));
 
-import { getModelForUser } from "@sdmx-surfer/core/model-router";
+import { getModelForUser, toGatewaySlug } from "@sdmx-surfer/core/model-router";
 import { db } from "@sdmx-surfer/core/db";
 import { PLATFORM_MODELS } from "@sdmx-surfer/core/platform-models";
 
@@ -297,5 +297,21 @@ describe("model-router", () => {
       expect(config.providerId).toBe("anthropic");
       expect(config.providerOptions).toBeUndefined();
     });
+  });
+});
+
+describe("toGatewaySlug", () => {
+  it("translates Anthropic's dash-versioned slugs to the gateway's dot form", () => {
+    expect(toGatewaySlug("anthropic", "claude-sonnet-4-6")).toBe("anthropic/claude-sonnet-4.6");
+    expect(toGatewaySlug("anthropic", "claude-haiku-4-5")).toBe("anthropic/claude-haiku-4.5");
+    expect(toGatewaySlug("anthropic", "claude-opus-4-6")).toBe("anthropic/claude-opus-4.6");
+  });
+
+  it("leaves already-dotted, single-segment, mid-string, and non-numeric slugs alone", () => {
+    expect(toGatewaySlug("openai", "gpt-4.1-mini")).toBe("openai/gpt-4.1-mini");
+    expect(toGatewaySlug("google", "gemini-3.1-pro-preview")).toBe("google/gemini-3.1-pro-preview");
+    expect(toGatewaySlug("anthropic", "claude-sonnet-4")).toBe("anthropic/claude-sonnet-4");
+    expect(toGatewaySlug("anthropic", "claude-3-haiku")).toBe("anthropic/claude-3-haiku");
+    expect(toGatewaySlug("mistral", "mistral-large-latest")).toBe("mistral/mistral-large-latest");
   });
 });

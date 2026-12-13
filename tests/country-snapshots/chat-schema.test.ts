@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   snapshotContextSchema,
   chatRequestSchema,
+  buildSystemMessages,
+  buildStableSystemMessage,
+  buildSnapshotTools,
 } from "@sdmx-surfer/country-snapshots/chat-assembly";
 
 // Regression guard for the demo-breaking bug where countryCodes was capped
@@ -63,5 +66,42 @@ describe("chatRequestSchema", () => {
         .success,
     ).toBe(false);
     expect(chatRequestSchema.safeParse(base).success).toBe(true);
+  });
+});
+
+// The Anthropic prompt cache keys on the byte-exact prefix (tools → stable
+// system message). Any drift between the warm route and the chat route
+// silently breaks cache hits.
+describe("snapshot chat / warm cache prefix parity", () => {
+  const indexCtx = { countryCodes: [], themeSlug: "index", indicatorIds: [] };
+  const pageCtx = { countryCodes: ["TO"], themeSlug: "health", indicatorIds: ["II.1"] };
+
+  it("keeps the warm stable system message byte-identical to chat's first system message with message-level cacheControl", () => {
+    const warmStable = buildStableSystemMessage(indexCtx);
+    const [chatStable, chatDynamic] = buildSystemMessages(pageCtx);
+
+    expect(warmStable).toEqual(chatStable);
+    expect(chatStable.providerOptions).toEqual({
+      anthropic: { cacheControl: { type: "ephemeral" } },
+    });
+    expect(chatDynamic).not.toHaveProperty("providerOptions");
+  });
+
+  it("offers update_dashboard in index mode only, and applies the same MCP tool filter in both modes", () => {
+    const rawMcp = {
+      list_dataflows: { description: "list" },
+      get_structure_diagram: { description: "app-only" },
+      update_dashboard: { description: "stale" },
+    };
+    const indexTools = buildSnapshotTools(rawMcp, "index");
+    const pageTools = buildSnapshotTools(rawMcp, "page");
+
+    expect(Object.keys(indexTools)).toContain("list_dataflows");
+    expect(Object.keys(indexTools)).toContain("update_dashboard");
+    expect(Object.keys(indexTools)).not.toContain("get_structure_diagram");
+
+    expect(Object.keys(pageTools)).toContain("list_dataflows");
+    expect(Object.keys(pageTools)).not.toContain("update_dashboard");
+    expect(Object.keys(pageTools)).not.toContain("get_structure_diagram");
   });
 });
