@@ -3,7 +3,7 @@ import {
   filterMcpTools,
   modelFacingMcpTools,
   DEFAULT_MODEL_FACING_MCP_TOOLS,
-} from "@sdmx-surfer/core/mcp-tool-policy";
+} from "@sdmx-surfer/core/internal/mcp-tool-policy";
 import { DEPLOYMENT_PROVIDERS } from "@sdmx-surfer/core/deployment";
 
 // Stand-in for the live gateway surface (19 tools as of v1.26.0).

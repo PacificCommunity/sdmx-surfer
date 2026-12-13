@@ -22,8 +22,8 @@ vi.mock("@sdmx-surfer/core/auth", () => ({
   auth: vi.fn(async () => mock.session),
 }));
 
-vi.mock("@sdmx-surfer/core/password", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@sdmx-surfer/core/password")>();
+vi.mock("@sdmx-surfer/core/internal/password", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@sdmx-surfer/core/internal/password")>();
   return {
     ...actual,
     verifyPassword: mock.verifyPassword,
@@ -37,8 +37,8 @@ vi.mock("resend", () => ({
   },
 }));
 
-vi.mock("@sdmx-surfer/core/db", async () => {
-  const schema = await import("@sdmx-surfer/core/db/schema");
+vi.mock("@sdmx-surfer/core/internal/db", async () => {
+  const schema = await import("@sdmx-surfer/core/internal/db/schema");
   const db = {
     select: () => ({
       from: () => ({

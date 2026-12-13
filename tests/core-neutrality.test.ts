@@ -7,9 +7,9 @@ import { z } from "zod";
 import { profile } from "../apps/reference/surfer.config";
 import { agentProfile } from "../apps/reference/surfer.agent";
 import { createDeployment } from "@sdmx-surfer/core/deployment-config";
-import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
+import { getSystemPrompt } from "@sdmx-surfer/core/internal/system-prompt";
 import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@sdmx-surfer/core/dashboard-authoring";
-import { prepareGatewayRequest } from "@sdmx-surfer/core/gateway-request";
+import { prepareGatewayRequest } from "@sdmx-surfer/core/internal/gateway-request";
 
 const deployment = createDeployment(profile);
 const { mapPresets } = profile.data;

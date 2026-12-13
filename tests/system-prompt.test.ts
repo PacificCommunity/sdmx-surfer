@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { agentProfile } from "@sdmx-surfer/core/profile/agent";
-import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
+import { getSystemPrompt } from "@sdmx-surfer/core/internal/system-prompt";
 
 describe("system prompt invariants", () => {
   const prompt = getSystemPrompt(DEPLOYMENT, agentProfile);

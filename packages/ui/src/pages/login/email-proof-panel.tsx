@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { z } from "zod";
-import { describeDomainRules, unverifiedSignupAllows } from "@sdmx-surfer/core/unverified-signup";
+import { describeDomainRules, unverifiedSignupAllows } from "@sdmx-surfer/core/internal/unverified-signup";
 
 export interface PasswordPolicy {
   minLength: number;

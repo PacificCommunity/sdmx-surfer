@@ -9,11 +9,11 @@ import {
   renderRouteFile,
   renderStylesheet,
   syncRoutes,
-} from "@sdmx-surfer/core/cli/routes";
+} from "@sdmx-surfer/core/internal/cli/routes";
 import { createDeployment } from "@sdmx-surfer/core/deployment-config";
 import { withSurfer } from "@sdmx-surfer/core/next/with-surfer";
 import { PLUGIN_API_VERSION, type SurferPlugin } from "@sdmx-surfer/core/plugins/types";
-import { checkPluginRoutes } from "@sdmx-surfer/core/routes/plugin-routes";
+import { checkPluginRoutes } from "@sdmx-surfer/core/internal/routes/plugin-routes";
 import { profile } from "@sdmx-surfer/core/profile";
 import type { AppRoutes, RouteManifest, SurferExtension } from "@sdmx-surfer/core/routes/types";
 import { ROUTES as PDH_ROUTES } from "../surfer.routes";

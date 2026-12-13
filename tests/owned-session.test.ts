@@ -19,8 +19,8 @@ vi.mock("@sdmx-surfer/core/auth", () => ({
   auth: async () => (store.user ? { user: store.user } : null),
 }));
 
-vi.mock("@sdmx-surfer/core/db", async () => {
-  const schema = await import("@sdmx-surfer/core/db/schema");
+vi.mock("@sdmx-surfer/core/internal/db", async () => {
+  const schema = await import("@sdmx-surfer/core/internal/db/schema");
   // vi.mock factories run before the file's static imports exist.
   const { PgDialect } = await import("drizzle-orm/pg-core");
   const dialect = new PgDialect();
@@ -65,11 +65,11 @@ vi.mock("@sdmx-surfer/core/db", async () => {
 
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { createOwnedSession, saveConversationTurn } from "@sdmx-surfer/core/owned-session";
-import { loadSession } from "@sdmx-surfer/core/session";
+import { loadSession } from "@sdmx-surfer/core/internal/session";
 import { GET as readSession } from "@sdmx-surfer/core/routes/api/sessions/[id]";
 import { POST as autosave } from "@sdmx-surfer/core/routes/api/sessions";
 import { POST as fork } from "@sdmx-surfer/country-snapshots/routes/api/fork";
-import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/catalogue";
+import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/internal/catalogue";
 
 const APP = "http://localhost:3000";
 

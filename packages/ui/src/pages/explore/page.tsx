@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { primaryCategoryIcon } from "@sdmx-surfer/core/category-icons";
+import { primaryCategoryIcon } from "@sdmx-surfer/core/internal/category-icons";
 import Link from "next/link";
 import { AppHeader } from "../../components/app-header";
 import { AppFooter } from "../../components/app-footer";
@@ -13,7 +13,7 @@ import {
   isFramework,
   isTopic,
   topicBadgeColors,
-} from "@sdmx-surfer/core/catalogue-taxonomy";
+} from "@sdmx-surfer/core/internal/catalogue-taxonomy";
 
 interface Category {
   scheme: string;

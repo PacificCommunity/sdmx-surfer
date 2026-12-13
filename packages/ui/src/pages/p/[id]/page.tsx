@@ -4,15 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { SurferLogo } from "../../../components/surfer-logo";
-import { getDashboardSubtitle, getDashboardTitle } from "@sdmx-surfer/core/dashboard-text";
+import { getDashboardSubtitle, getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard-text";
 import { SDMXDashboardDynamic } from "../../../components/sdmx-dashboard-dynamic";
 import { DataSourcesPanel, DashboardSourceFooter } from "../../../components/data-sources-panel";
 import { DashboardExportMenu } from "../../../components/dashboard-export-menu";
 import { AppHeader } from "../../../components/app-header";
 import { AppFooter } from "../../../components/app-footer";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
-import { prepareStoredDashboard, type PreparedDashboard } from "@sdmx-surfer/core/dashboard-preparation";
-import { publishedDashboardNotice } from "@sdmx-surfer/core/published-notice";
+import { prepareStoredDashboard, type PreparedDashboard } from "@sdmx-surfer/core/internal/dashboard-preparation";
+import { publishedDashboardNotice } from "@sdmx-surfer/core/internal/published-notice";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 

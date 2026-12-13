@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@sdmx-surfer/core/deployment";
-import { PROXIED_HOSTS } from "@sdmx-surfer/core/proxied-hosts";
+import { PROXIED_HOSTS } from "@sdmx-surfer/core/internal/proxied-hosts";
 
 describe("PROXIED_HOSTS allowlist", () => {
   it("proxies every listed host when the profile does not narrow the providers", () => {

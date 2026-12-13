@@ -17,9 +17,9 @@ const DETACH = "update usage_logs set session_id";
 const UNLINK = "update auth_users set deleted_email";
 const CLEAR_REFS = "update agent_events set session_ref,turn_ref";
 
-vi.mock("@sdmx-surfer/core/db", async () => {
+vi.mock("@sdmx-surfer/core/internal/db", async () => {
   // vi.mock is hoisted above the static imports, so the schema loads here.
-  const schema = await import("@sdmx-surfer/core/db/schema");
+  const schema = await import("@sdmx-surfer/core/internal/db/schema");
   const qb = new QueryBuilder();
   const run = async (op: string, table: PgTable, where: SQL, set?: object) => {
     const name = getTableName(table);
@@ -40,7 +40,7 @@ vi.mock("@sdmx-surfer/core/db", async () => {
   return { ...schema, db };
 });
 
-import { cronAuthorized, retentionCutoffs, runRetention } from "@sdmx-surfer/core/retention";
+import { cronAuthorized, retentionCutoffs, runRetention } from "@sdmx-surfer/core/internal/retention";
 import { GET } from "@sdmx-surfer/core/routes/api/cron/retention";
 
 const dialect = new PgDialect();

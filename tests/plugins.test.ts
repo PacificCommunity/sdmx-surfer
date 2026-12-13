@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { isPluginEnabled, NAVIGATION } from "@sdmx-surfer/core/deployment";
 import { createDeployment } from "@sdmx-surfer/core/deployment-config";
-import { checkedPlugins } from "@sdmx-surfer/core/plugins";
+import { checkedPlugins } from "@sdmx-surfer/core/internal/plugins";
 import { PLUGIN_API_VERSION, type NavContribution, type SurferPlugin } from "@sdmx-surfer/core/plugins/types";
-import { composeNavigation, coreNavigation } from "@sdmx-surfer/core/navigation";
+import { composeNavigation, coreNavigation } from "@sdmx-surfer/core/internal/navigation";
 import { profile } from "@sdmx-surfer/core/profile";
 
 const CORE_NAV = coreNavigation("Data Surfer");

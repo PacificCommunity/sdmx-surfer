@@ -7,7 +7,7 @@ import {
   exportToHtmlLive,
   exportToJson,
 } from "../lib/export-dashboard";
-import type { PreparedDashboard } from "@sdmx-surfer/core/dashboard-preparation";
+import type { PreparedDashboard } from "@sdmx-surfer/core/internal/dashboard-preparation";
 import { useSurferProfile } from "./surfer-profile";
 
 export type ExportAction = {

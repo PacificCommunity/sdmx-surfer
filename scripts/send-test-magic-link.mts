@@ -18,7 +18,7 @@ config({ path: ".env.local" });
 import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import { Resend } from "resend";
-import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "@sdmx-surfer/core/magic-link-email";
+import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "@sdmx-surfer/core/internal/magic-link-email";
 // The app's configuration, by path: the profile alias resolves only in Next,
 // vitest and tsc.
 import { profile } from "../surfer.config";

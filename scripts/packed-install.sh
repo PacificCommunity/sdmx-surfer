@@ -113,6 +113,7 @@ check_app() {
   fi
 
   step "$app: no server-only text in browser bundles"
+  [ -n "$secret" ] || fail "$app: no server-only marker to look for (this script's bug)"
   if grep -rqF -- "$secret" "$dir/.next/static"; then
     fail "$app: the browser bundles contain server-only text: $secret"
   fi
@@ -141,9 +142,10 @@ check_app() {
 
 for app in "${APPS[@]}"; do
   case "$app" in
-    # Server-only text: the agent profile's opening words, and for PDH a URL
-    # template from the snapshot catalogue.
-    reference) check_app reference 3301 "$(node -e 'process.stdout.write(require("fs").readFileSync(process.argv[1], "utf8").match(/identity:\s*"([^"]{30,})/)[1].slice(0, 40))' "$REPO/apps/reference/profile/agent.ts")" ;;
+    # Server-only text: the agent's identity (core's default, which the
+    # reference app keeps), and for PDH a URL template from the snapshot
+    # catalogue.
+    reference) check_app reference 3301 "$(node -e 'process.stdout.write(require("fs").readFileSync(process.argv[1], "utf8").match(/identity:\s*"([^"]{30,})/)[1].slice(0, 40))' "$REPO/packages/core/src/profile/define-agent.ts")" ;;
     pdh) check_app pdh 3302 "$(node -e 'process.stdout.write(require("fs").readFileSync(process.argv[1], "utf8").match(/"apiUrlTemplate":\s*"([^"]+)"/)[1])' "$REPO/content/country-snapshots/catalogue.generated.ts")" ;;
     *) fail "unknown app $app (reference or pdh)" ;;
   esac

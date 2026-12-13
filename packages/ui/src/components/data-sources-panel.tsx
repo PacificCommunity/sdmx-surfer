@@ -1,6 +1,6 @@
 "use client";
 
-import { extractDataSources, type DataSource } from "@sdmx-surfer/core/data-explorer-url";
+import { extractDataSources, type DataSource } from "@sdmx-surfer/core/internal/data-explorer-url";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
 import { DataflowProvenanceBlock } from "./dataflow-provenance";
 import { useSurferProfile } from "./surfer-profile";

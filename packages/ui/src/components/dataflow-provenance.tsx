@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import type {
   DataflowProvenance,
   ProvenanceScope,
-} from "@sdmx-surfer/core/reference-metadata";
+} from "@sdmx-surfer/core/internal/reference-metadata";
 
 const FAILED: DataflowProvenance = {
   dataflowId: "",

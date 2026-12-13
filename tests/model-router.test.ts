@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Mock the database module before importing model-router
-vi.mock("@sdmx-surfer/core/db", () => ({
+vi.mock("@sdmx-surfer/core/internal/db", () => ({
   db: {
     select: vi.fn().mockReturnValue({
       from: vi.fn().mockReturnValue({
@@ -13,16 +13,16 @@ vi.mock("@sdmx-surfer/core/db", () => ({
 }));
 
 // Mock encryption — just return the input (no real crypto needed for routing tests)
-vi.mock("@sdmx-surfer/core/encryption", () => ({
+vi.mock("@sdmx-surfer/core/internal/encryption", () => ({
   decryptApiKey: vi.fn((encrypted: string) => {
     if (encrypted === "CORRUPT") throw new Error("Decryption failed");
     return "decrypted-" + encrypted;
   }),
 }));
 
-import { getModelForUser, toGatewaySlug } from "@sdmx-surfer/core/model-router";
-import { db } from "@sdmx-surfer/core/db";
-import { PLATFORM_MODELS } from "@sdmx-surfer/core/platform-models";
+import { getModelForUser, toGatewaySlug } from "@sdmx-surfer/core/internal/model-router";
+import { db } from "@sdmx-surfer/core/internal/db";
+import { PLATFORM_MODELS } from "@sdmx-surfer/core/internal/platform-models";
 
 /** Build a mock chain: select().from().where().orderBy().limit() → rows */
 function mockDbRows(rows: unknown[]) {

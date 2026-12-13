@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createDeployment } from "@sdmx-surfer/core/deployment-config";
 import { defineAgentProfile } from "@sdmx-surfer/core/profile/define-agent";
 import { defineProfile } from "@sdmx-surfer/core/profile/define";
-import { NEUTRAL_THEME } from "@sdmx-surfer/core/profile/defaults";
+import { NEUTRAL_THEME } from "@sdmx-surfer/core/internal/profile/defaults";
 import type { SurferProfile, SurferProfileInput } from "@sdmx-surfer/core/profile/types";
 import { referenceProfile } from "../apps/reference/profile";
 

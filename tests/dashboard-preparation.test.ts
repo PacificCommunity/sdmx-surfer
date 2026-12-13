@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   prepareStoredDashboard,
   UNAVAILABLE_PANEL_NOTE,
-} from "@sdmx-surfer/core/dashboard-preparation";
+} from "@sdmx-surfer/core/internal/dashboard-preparation";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
 

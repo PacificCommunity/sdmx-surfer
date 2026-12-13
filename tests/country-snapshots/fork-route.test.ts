@@ -4,7 +4,7 @@ const authMock = vi.fn();
 const returningMock = vi.fn();
 
 vi.mock("@sdmx-surfer/core/auth", () => ({ auth: () => authMock() }));
-vi.mock("@sdmx-surfer/core/db", () => ({
+vi.mock("@sdmx-surfer/core/internal/db", () => ({
   dashboardSessions: {},
   db: {
     insert: () => ({ values: () => ({ returning: returningMock }) }),
@@ -12,7 +12,7 @@ vi.mock("@sdmx-surfer/core/db", () => ({
 }));
 
 import * as forkRoute from "@sdmx-surfer/country-snapshots/routes/api/fork";
-import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/catalogue";
+import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/internal/catalogue";
 
 const APP = "http://localhost:3000";
 const theme = getSnapshotCatalogue().themes[0].slug;

@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("@sdmx-surfer/core/rate-limit", () => ({
+vi.mock("@sdmx-surfer/core/internal/rate-limit", () => ({
   consumeRateLimit: vi.fn(),
 }));
 
 import { NextRequest } from "next/server";
 import { GET } from "@sdmx-surfer/core/routes/api/sdmx-proxy";
-import { declaresOversizeBody, readCappedBody } from "@sdmx-surfer/core/capped-body";
-import { consumeRateLimit } from "@sdmx-surfer/core/rate-limit";
+import { declaresOversizeBody, readCappedBody } from "@sdmx-surfer/core/internal/capped-body";
+import { consumeRateLimit } from "@sdmx-surfer/core/internal/rate-limit";
 
 const MB = 1024 * 1024;
 const STATSNZ_URL = "https://api.data.stats.govt.nz/rest/data/DF_POP/A..T";

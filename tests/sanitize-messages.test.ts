@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeToolInputs } from "@sdmx-surfer/core/sanitize-messages";
+import { sanitizeToolInputs } from "@sdmx-surfer/core/internal/sanitize-messages";
 
 describe("sanitizeToolInputs", () => {
   it("passes through text-only messages unchanged", () => {

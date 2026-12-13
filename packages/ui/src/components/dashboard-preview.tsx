@@ -17,16 +17,16 @@ import { BrandField } from "./brand-field";
 import { useDashboardExport, type ExportAction } from "./dashboard-export-menu";
 import {
   getTextConfigValue,
-} from "@sdmx-surfer/core/dashboard-text";
+} from "@sdmx-surfer/core/internal/dashboard-text";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
 import type { VisualRenderStatus } from "sdmx-dashboard-components";
-import { visualsById, type ClientAgentEvent } from "@sdmx-surfer/core/agent-event-schema";
-import { classifyDashboardChange } from "@sdmx-surfer/core/dashboard-change";
+import { visualsById, type ClientAgentEvent } from "@sdmx-surfer/core/internal/agent-event-schema";
+import { classifyDashboardChange } from "@sdmx-surfer/core/internal/dashboard-change";
 import {
   describeRenderError,
   findStackedTreemaps,
-} from "@sdmx-surfer/core/render-error-hints";
-import { prepareStoredDashboard } from "@sdmx-surfer/core/dashboard-preparation";
+} from "@sdmx-surfer/core/internal/render-error-hints";
+import { prepareStoredDashboard } from "@sdmx-surfer/core/internal/dashboard-preparation";
 import type { Deployment } from "@sdmx-surfer/core/deployment-config";
 
 const SDMXDashboard = SDMXDashboardDynamic;

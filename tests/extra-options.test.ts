@@ -3,7 +3,7 @@ import {
   translateDashboardExtraOptions,
   translateExtraOptions,
   translateStoredSession,
-} from "@sdmx-surfer/core/extra-options";
+} from "@sdmx-surfer/core/internal/extra-options";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
 
 function translate(extraOptions: Record<string, unknown>, type = "line") {

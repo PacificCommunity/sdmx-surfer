@@ -38,7 +38,7 @@ vi.mock("../../content/country-snapshots/catalogue.generated", () => ({
   },
 }));
 
-import { renderCatalogueForPrompt, getMode } from "@sdmx-surfer/country-snapshots/catalogue-access";
+import { renderCatalogueForPrompt, getMode } from "@sdmx-surfer/country-snapshots/internal/catalogue-access";
 
 describe("renderCatalogueForPrompt", () => {
   it("includes every theme title", () => {

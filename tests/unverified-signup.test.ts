@@ -3,7 +3,7 @@ import {
   describeDomainRules,
   parseUnverifiedSignupDomains,
   unverifiedSignupAllows,
-} from "@sdmx-surfer/core/unverified-signup";
+} from "@sdmx-surfer/core/internal/unverified-signup";
 
 describe("parseUnverifiedSignupDomains", () => {
   it("is empty (feature off) when unset or blank", () => {

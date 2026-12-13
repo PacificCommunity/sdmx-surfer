@@ -34,17 +34,17 @@ vi.mock("@ai-sdk/mcp", () => ({
 }));
 
 import { deploymentProviders, endpointArgumentRefusal } from "@sdmx-surfer/core/deployment-providers";
-import { contentSecurityPolicy } from "@sdmx-surfer/core/content-security-policy";
+import { contentSecurityPolicy } from "@sdmx-surfer/core/internal/content-security-policy";
 import { createDeployment } from "@sdmx-surfer/core/deployment-config";
-import { ENDPOINTS } from "@sdmx-surfer/core/endpoints-registry";
+import { ENDPOINTS } from "@sdmx-surfer/core/internal/endpoints-registry";
 import { profile as appProfile } from "@sdmx-surfer/core/profile";
 import { agentProfile } from "@sdmx-surfer/core/profile/agent";
 import { disallowedDataHosts } from "@sdmx-surfer/core/dashboard-safety";
-import { dataUrlRefusal } from "@sdmx-surfer/core/gateway-request";
-import { callSharedMcpTool } from "@sdmx-surfer/core/mcp-client";
-import { filterMcpTools } from "@sdmx-surfer/core/mcp-tool-policy";
-import { proxiedHosts } from "@sdmx-surfer/core/proxied-hosts";
-import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
+import { dataUrlRefusal } from "@sdmx-surfer/core/internal/gateway-request";
+import { callSharedMcpTool } from "@sdmx-surfer/core/internal/mcp-client";
+import { filterMcpTools } from "@sdmx-surfer/core/internal/mcp-tool-policy";
+import { proxiedHosts } from "@sdmx-surfer/core/internal/proxied-hosts";
+import { getSystemPrompt } from "@sdmx-surfer/core/internal/system-prompt";
 
 const profile = { ...appProfile, data: { ...appProfile.data, ...NARROWED } };
 const deployment = createDeployment(profile);

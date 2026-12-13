@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { BOT_PROTECTED_REQUESTS } from "@sdmx-surfer/core/bot-protection";
+import { BOT_PROTECTED_REQUESTS } from "@sdmx-surfer/core/internal/bot-protection";
 import { routeManifests } from "@sdmx-surfer/core/routes/app-routes";
 import { ROUTES } from "../surfer.routes";
 

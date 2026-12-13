@@ -6,11 +6,11 @@ const getModelForUserMock = vi.fn();
 const createMCPClientMock = vi.fn();
 
 vi.mock("@sdmx-surfer/core/auth", () => ({ auth: () => authMock() }));
-vi.mock("@sdmx-surfer/core/db", () => ({ db: {}, dashboardSessions: {} }));
-vi.mock("@sdmx-surfer/core/usage-caps", () => ({
+vi.mock("@sdmx-surfer/core/internal/db", () => ({ db: {}, dashboardSessions: {} }));
+vi.mock("@sdmx-surfer/core/internal/usage-caps", () => ({
   checkChatAllowed: (...args: unknown[]) => checkChatAllowedMock(...args),
 }));
-vi.mock("@sdmx-surfer/core/model-router", () => ({
+vi.mock("@sdmx-surfer/core/internal/model-router", () => ({
   getModelForUser: (...args: unknown[]) => getModelForUserMock(...args),
   STREAM_TIMEOUT: 1000,
 }));

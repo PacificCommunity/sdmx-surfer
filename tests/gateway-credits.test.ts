@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchGatewayCredits } from "@sdmx-surfer/core/gateway-credits";
+import { fetchGatewayCredits } from "@sdmx-surfer/core/internal/gateway-credits";
 
 function stubFetch(response: Response | Error) {
   const fetchMock = vi.fn(async () => {

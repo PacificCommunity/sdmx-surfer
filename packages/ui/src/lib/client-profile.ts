@@ -1,4 +1,4 @@
-import { publishedDashboardNotice } from "@sdmx-surfer/core/published-notice";
+import { publishedDashboardNotice } from "@sdmx-surfer/core/internal/published-notice";
 import type { BrandThemeColors, SurferProfile } from "@sdmx-surfer/core/profile/types";
 
 /**

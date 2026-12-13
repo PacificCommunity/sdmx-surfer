@@ -34,7 +34,10 @@ function existingFile(base: string): string | null {
 function workspaceTarget(from: string, specifier: string): string | null {
   if (specifier.startsWith(".")) return existingFile(resolve(dirname(from), specifier));
   for (const [name, dir] of Object.entries(PACKAGE_SOURCES)) {
-    if (specifier.startsWith(name + "/")) return existingFile(join(ROOT, dir, specifier.slice(name.length + 1)));
+    // A package's internal entries (exports "./internal/*") map to the same source tree.
+    if (specifier.startsWith(name + "/")) {
+      return existingFile(join(ROOT, dir, specifier.slice(name.length + 1).replace(/^internal\//, "")));
+    }
   }
   return null;
 }

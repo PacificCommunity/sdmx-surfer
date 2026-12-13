@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 let mockCount = 0;
 
-vi.mock("@sdmx-surfer/core/db", () => ({
+vi.mock("@sdmx-surfer/core/internal/db", () => ({
   db: {
     select: vi.fn(() => ({
       from: vi.fn(() => ({
@@ -19,8 +19,8 @@ vi.mock("@sdmx-surfer/core/db", () => ({
 }));
 
 import { checkCsrf } from "@sdmx-surfer/core/csrf";
-import { deriveJoinedAt, hasSignedUp } from "@sdmx-surfer/core/admin-query";
-import { isCredentialAttemptThrottled } from "@sdmx-surfer/core/auth-throttle";
+import { deriveJoinedAt, hasSignedUp } from "@sdmx-surfer/core/internal/admin-query";
+import { isCredentialAttemptThrottled } from "@sdmx-surfer/core/internal/auth-throttle";
 
 describe("security helpers", () => {
   beforeEach(() => {

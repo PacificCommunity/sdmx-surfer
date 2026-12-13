@@ -40,17 +40,17 @@ vi.mock("@sdmx-surfer/core/auth", () => ({
   auth: vi.fn(async () => mock.session),
 }));
 
-vi.mock("@sdmx-surfer/core/usage-caps", () => ({
+vi.mock("@sdmx-surfer/core/internal/usage-caps", () => ({
   checkDashboardQuota: vi.fn(async () => mock.quota),
 }));
 
-vi.mock("@sdmx-surfer/core/agent-events", () => ({
+vi.mock("@sdmx-surfer/core/internal/agent-events", () => ({
   publishRow: vi.fn((kind: string) => ({ kind })),
   recordAgentEvents: vi.fn(async () => {}),
 }));
 
-vi.mock("@sdmx-surfer/core/db", async () => {
-  const schema = await import("@sdmx-surfer/core/db/schema");
+vi.mock("@sdmx-surfer/core/internal/db", async () => {
+  const schema = await import("@sdmx-surfer/core/internal/db/schema");
   const selectChain = (columns?: Record<string, unknown>) => ({
     from: (table: PgTable) => {
       const entry: RecordedQuery = {
@@ -118,7 +118,7 @@ vi.mock("next-auth", () => ({
 }));
 
 import { CORE_ROUTES } from "@sdmx-surfer/core/routes/manifest";
-import { UNAVAILABLE_PANEL_NOTE } from "@sdmx-surfer/core/dashboard-preparation";
+import { UNAVAILABLE_PANEL_NOTE } from "@sdmx-surfer/core/internal/dashboard-preparation";
 
 // Admin routes
 import * as adminActivity from "@sdmx-surfer/core/routes/api/admin/activity";

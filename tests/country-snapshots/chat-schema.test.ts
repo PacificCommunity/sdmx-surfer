@@ -7,7 +7,7 @@ import {
   buildSystemMessages,
   buildStableSystemMessage,
   buildSnapshotTools,
-} from "@sdmx-surfer/country-snapshots/chat-assembly";
+} from "@sdmx-surfer/country-snapshots/internal/chat-assembly";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 
 const BASE_PROMPT = "The builder's prompt.";

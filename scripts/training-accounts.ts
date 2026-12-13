@@ -33,7 +33,7 @@ if (!process.env.POSTGRES_URL && process.env.DATABASE_URL) {
 }
 
 import { sql } from "@vercel/postgres";
-import { traineeEmailDomain } from "@sdmx-surfer/core/training-access";
+import { traineeEmailDomain } from "@sdmx-surfer/core/internal/training-access";
 // The app's configuration, loaded by path rather than through the profile
 // alias, which only Next, vitest and tsc resolve.
 import { profile } from "../surfer.config";
@@ -80,7 +80,7 @@ async function main() {
   // as anonymous owners of their usage_logs, so the spend they caused is never
   // lost from the budget. @sdmx-surfer/core/db reads the database URL at import time, hence
   // the dynamic import after dotenv.
-  const { deleteAccount } = await import("@sdmx-surfer/core/account-deletion");
+  const { deleteAccount } = await import("@sdmx-surfer/core/internal/account-deletion");
   let deleted = 0;
   for (const row of rows) {
     if (await deleteAccount(row.id as string, null)) deleted += 1;

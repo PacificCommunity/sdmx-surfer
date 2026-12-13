@@ -685,7 +685,7 @@ async function main() {
 
   const fresh = new Map<string, number[]>();
   if (needEmbedding.length > 0) {
-    const { embedBatch } = await import("@sdmx-surfer/core/embedding-model");
+    const { embedBatch } = await import("@sdmx-surfer/core/internal/embedding-model");
     const vectors = await embedBatch(needEmbedding.map((e) => e.richText));
     needEmbedding.forEach((e, i) => fresh.set(e.id, vectors[i]));
     console.log("  Embedded " + String(vectors.length) + " texts");

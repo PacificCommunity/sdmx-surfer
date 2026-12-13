@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createCountsAccumulator, packYears, summarizeConstraint } from "@sdmx-surfer/core/coverage/aggregate";
-import { createCsvParser } from "@sdmx-surfer/core/coverage/csv";
+import { createCountsAccumulator, packYears, summarizeConstraint } from "@sdmx-surfer/core/internal/coverage/aggregate";
+import { createCsvParser } from "@sdmx-surfer/core/internal/coverage/csv";
 import {
   buildIndicatorIndex,
   formatFlowSummary,
@@ -8,9 +8,9 @@ import {
   summarizeFlow,
   yearBins,
   yearRuns,
-} from "@sdmx-surfer/core/coverage/query";
-import { ALL_INDICATOR, compareAreas, detectRoles, type DimensionRef } from "@sdmx-surfer/core/coverage/roles";
-import type { CoverageArtifact, FlowCoverage } from "@sdmx-surfer/core/coverage/types";
+} from "@sdmx-surfer/core/internal/coverage/query";
+import { ALL_INDICATOR, compareAreas, detectRoles, type DimensionRef } from "@sdmx-surfer/core/internal/coverage/roles";
+import type { CoverageArtifact, FlowCoverage } from "@sdmx-surfer/core/internal/coverage/types";
 
 function parseAll(text: string, chunkSize: number): string[][] {
   const rows: string[][] = [];

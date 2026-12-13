@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createTurnTimer } from "@sdmx-surfer/core/turn-timings";
+import { createTurnTimer } from "@sdmx-surfer/core/internal/turn-timings";
 
 describe("turn timings", () => {
   it("splits each step into model time and tool time", () => {

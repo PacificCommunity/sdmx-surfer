@@ -22,7 +22,7 @@ import { decide } from "@sdmx-surfer/country-snapshots/chart-type-rules";
 import {
   chartTypeFor,
   chartTypeForCompare,
-} from "@sdmx-surfer/country-snapshots/chart-types";
+} from "@sdmx-surfer/country-snapshots/internal/chart-types";
 
 describe("decide()", () => {
   it("0 → empty", () => expect(decide(0)).toBe("empty"));

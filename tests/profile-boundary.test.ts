@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { readSource } from "./helpers/source-imports";
 
@@ -19,6 +19,9 @@ function walk(dir: string): string[] {
 }
 
 function importsProfiles(root: string, file: string): boolean {
+  // Parsing every file in the repository takes seconds; a file that never
+  // mentions "profiles" cannot import from there.
+  if (!readFileSync(file, "utf8").includes("profiles")) return false;
   const profilesDir = resolve(root, "profiles");
   return readSource(file).imports.some(({ specifier }) => {
     if (specifier === "@/profiles" || specifier.startsWith("@/profiles/")) return true;

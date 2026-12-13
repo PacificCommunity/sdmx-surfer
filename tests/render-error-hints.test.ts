@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   describeRenderError,
   findStackedTreemaps,
-} from "@sdmx-surfer/core/render-error-hints";
+} from "@sdmx-surfer/core/internal/render-error-hints";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
 
 const config: SDMXDashboardConfig = {

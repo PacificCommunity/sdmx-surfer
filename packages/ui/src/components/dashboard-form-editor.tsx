@@ -9,8 +9,8 @@ import {
   setField,
   updateVisual,
   withText,
-} from "@sdmx-surfer/core/dashboard-edit";
-import { getTextConfigValue } from "@sdmx-surfer/core/dashboard-text";
+} from "@sdmx-surfer/core/internal/dashboard-edit";
+import { getTextConfigValue } from "@sdmx-surfer/core/internal/dashboard-text";
 import type {
   SDMXComponentType,
   SDMXDashboardConfig,

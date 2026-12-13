@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { loadSession } from "@sdmx-surfer/core/session";
-import { getDashboardSubtitle, getDashboardTitle } from "@sdmx-surfer/core/dashboard-text";
+import { loadSession } from "@sdmx-surfer/core/internal/session";
+import { getDashboardSubtitle, getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard-text";
 import { SDMXDashboardDynamic } from "../../../components/sdmx-dashboard-dynamic";
 import { DataSourcesPanel, DashboardSourceFooter } from "../../../components/data-sources-panel";
 import { DashboardExportMenu } from "../../../components/dashboard-export-menu";
 import { AppHeader } from "../../../components/app-header";
 import { AppFooter } from "../../../components/app-footer";
-import { prepareStoredDashboard, type PreparedDashboard } from "@sdmx-surfer/core/dashboard-preparation";
+import { prepareStoredDashboard, type PreparedDashboard } from "@sdmx-surfer/core/internal/dashboard-preparation";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 
 const DASHBOARD_CARD_SCROLL_CLASS =

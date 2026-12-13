@@ -60,7 +60,7 @@ describe("package boundaries", () => {
           .flatMap(({ specifier }) => {
             if (specifier === CONTENT) return [CONTENT];
             if (specifier.startsWith("@sdmx-surfer/country-snapshots/")) {
-              return [join(pluginRoot, specifier.slice("@sdmx-surfer/country-snapshots/".length))];
+              return [join(pluginRoot, specifier.slice("@sdmx-surfer/country-snapshots/".length).replace(/^internal\//, ""))];
             }
             return specifier.startsWith(".") ? [resolve(dirname(file), specifier)] : [];
           }),

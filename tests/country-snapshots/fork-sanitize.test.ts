@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
-import type * as ConfigBuilder from "@sdmx-surfer/country-snapshots/config-builder";
+import type * as ConfigBuilder from "@sdmx-surfer/country-snapshots/internal/config-builder";
 
 const valuesMock = vi.fn();
 
 vi.mock("@sdmx-surfer/core/auth", () => ({ auth: async () => ({ user: { userId: "u1" } }) }));
-vi.mock("@sdmx-surfer/core/db", () => ({
+vi.mock("@sdmx-surfer/core/internal/db", () => ({
   dashboardSessions: {},
   db: {
     insert: () => ({
@@ -17,7 +17,7 @@ vi.mock("@sdmx-surfer/core/db", () => ({
 }));
 // A snapshot whose generated text carries markup: the fork must store it
 // cleaned, as every other route that stores a dashboard does.
-vi.mock("@sdmx-surfer/country-snapshots/config-builder", async (importOriginal) => {
+vi.mock("@sdmx-surfer/country-snapshots/internal/config-builder", async (importOriginal) => {
   const original = await importOriginal<typeof ConfigBuilder>();
   return {
     ...original,
@@ -30,7 +30,7 @@ vi.mock("@sdmx-surfer/country-snapshots/config-builder", async (importOriginal) 
 });
 
 import { POST } from "@sdmx-surfer/country-snapshots/routes/api/fork";
-import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/catalogue";
+import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/internal/catalogue";
 
 const APP = "http://localhost:3000";
 

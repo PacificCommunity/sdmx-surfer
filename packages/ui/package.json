@@ -7,10 +7,20 @@
   "type": "module",
   "exports": {
     "./styles.css": "./src/styles.css",
-    "./components/*": "./src/components/*.tsx",
-    "./lib/*": "./src/lib/*.ts",
+    "./components/app-header": "./src/components/app-header.tsx",
+    "./components/app-footer": "./src/components/app-footer.tsx",
+    "./components/root-layout": "./src/components/root-layout.tsx",
+    "./components/brand-field": "./src/components/brand-field.tsx",
+    "./components/sdmx-dashboard-dynamic": "./src/components/sdmx-dashboard-dynamic.tsx",
+    "./components/surfer-profile": "./src/components/surfer-profile.tsx",
+    "./lib/brand-theme": "./src/lib/brand-theme.ts",
+    "./lib/export-dashboard": "./src/lib/export-dashboard.ts",
+    "./lib/time-axis": "./src/lib/time-axis.ts",
     "./pages/manifest": "./src/pages/manifest.ts",
-    "./pages/*": "./src/pages/*.tsx"
+    "./pages/*": "./src/pages/*.tsx",
+    "./internal/components/*": "./src/components/*.tsx",
+    "./internal/lib/*": "./src/lib/*.ts",
+    "./internal/pages/*": "./src/pages/*.ts"
   },
   "files": [
     "src"

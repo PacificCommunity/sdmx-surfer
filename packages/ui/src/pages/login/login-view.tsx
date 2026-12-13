@@ -6,7 +6,7 @@ import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { AppFooter } from "../../components/app-footer";
 import { BrandField } from "../../components/brand-field";
-import type { OAuthProviderInfo } from "@sdmx-surfer/core/oauth-providers";
+import type { OAuthProviderInfo } from "@sdmx-surfer/core/internal/oauth-providers";
 import { EmailProofPanel, type PasswordPolicy } from "./email-proof-panel";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";

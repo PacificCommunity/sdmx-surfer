@@ -39,8 +39,8 @@ import {
   summarizeConstraint,
   type AvailableConstraintResponse,
   type CountsAccumulator,
-} from "@sdmx-surfer/core/coverage/aggregate";
-import { createCsvParser } from "@sdmx-surfer/core/coverage/csv";
+} from "@sdmx-surfer/core/internal/coverage/aggregate";
+import { createCsvParser } from "@sdmx-surfer/core/internal/coverage/csv";
 import {
   ALL_INDICATOR,
   compareAreas,
@@ -48,7 +48,7 @@ import {
   parseCodelistRef,
   type DimensionRef,
   type FlowRoles,
-} from "@sdmx-surfer/core/coverage/roles";
+} from "@sdmx-surfer/core/internal/coverage/roles";
 import {
   COVERAGE_FORMAT_VERSION,
   type AreaRange,
@@ -57,7 +57,7 @@ import {
   type FlowCoverage,
   type RangeFlowCoverage,
   type RangeIndicator,
-} from "@sdmx-surfer/core/coverage/types";
+} from "@sdmx-surfer/core/internal/coverage/types";
 
 // Same base as scripts/build-index.ts; it serves data as well as structure.
 const STAT_BASE = "https://stats-nsi-stable.pacificdata.org/rest";

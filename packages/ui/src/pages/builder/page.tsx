@@ -23,12 +23,12 @@ import {
   type PublishInput,
   type SessionData,
   type SessionSummary,
-} from "@sdmx-surfer/core/session";
-import { getDashboardTitle } from "@sdmx-surfer/core/dashboard-text";
-import { extractDashboardConfig } from "@sdmx-surfer/core/dashboard-messages";
+} from "@sdmx-surfer/core/internal/session";
+import { getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard-text";
+import { extractDashboardConfig } from "@sdmx-surfer/core/internal/dashboard-messages";
 import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "@sdmx-surfer/core/chat-ui";
-import { PLATFORM_MODELS } from "@sdmx-surfer/core/platform-models";
-import type { ClientAgentEvent } from "@sdmx-surfer/core/agent-event-schema";
+import { PLATFORM_MODELS } from "@sdmx-surfer/core/internal/platform-models";
+import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/agent-event-schema";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 
@@ -343,8 +343,8 @@ export default function BuilderPage() {
               configJsonRef.current = JSON.stringify(forkedConfig);
 
               // Build context for the AI describing the existing dashboard
-              const { extractDataSources } = await import("@sdmx-surfer/core/data-explorer-url");
-              const { getDashboardTitle: getTitle } = await import("@sdmx-surfer/core/dashboard-text");
+              const { extractDataSources } = await import("@sdmx-surfer/core/internal/data-explorer-url");
+              const { getDashboardTitle: getTitle } = await import("@sdmx-surfer/core/internal/dashboard-text");
               const sources = extractDataSources(forkedConfig);
               const sourcesSummary = sources
                 .map((s) => s.componentTitle + " (" + s.componentType + ", dataflow: " + s.dataflowId + ")")

@@ -4,7 +4,7 @@ const authMock = vi.fn();
 vi.mock("@sdmx-surfer/core/auth", () => ({ auth: () => authMock() }));
 
 const rowsMock = vi.fn();
-vi.mock("@sdmx-surfer/core/db", () => ({
+vi.mock("@sdmx-surfer/core/internal/db", () => ({
   db: {
     select: () => ({
       from: () => ({
@@ -16,7 +16,7 @@ vi.mock("@sdmx-surfer/core/db", () => ({
 }));
 
 import { GET } from "@sdmx-surfer/core/routes/api/settings/keys";
-import { encryptApiKey } from "@sdmx-surfer/core/encryption";
+import { encryptApiKey } from "@sdmx-surfer/core/internal/encryption";
 
 const SECRET = "settings-keys-test-secret-16-chars";
 

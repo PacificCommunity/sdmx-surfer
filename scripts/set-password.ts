@@ -28,7 +28,7 @@ import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { randomUUID } from "node:crypto";
 import { sql } from "@vercel/postgres";
-import { generatePassphrase } from "@sdmx-surfer/core/passphrase";
+import { generatePassphrase } from "@sdmx-surfer/core/internal/passphrase";
 
 const args = process.argv.slice(2);
 const email = args.find((a) => !a.startsWith("--"));
@@ -61,8 +61,8 @@ async function readPasswordFromStdin(): Promise<string> {
 async function main() {
   // Imported here, after dotenv: both modules load @sdmx-surfer/core/db, which reads the
   // connection string when it loads, and static imports run before config().
-  const { isEmailAdmitted } = await import("@sdmx-surfer/core/admission");
-  const { hashPassword, validatePasswordShape } = await import("@sdmx-surfer/core/password");
+  const { isEmailAdmitted } = await import("@sdmx-surfer/core/internal/admission");
+  const { hashPassword, validatePasswordShape } = await import("@sdmx-surfer/core/internal/password");
 
   // 1. Check admission.
   if (!(await isEmailAdmitted(normalizedEmail))) {

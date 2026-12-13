@@ -8,7 +8,7 @@ import {
   type RecentPass,
   type RevalidationLookups,
   type RevalidationUser,
-} from "@sdmx-surfer/core/session-revalidation";
+} from "@sdmx-surfer/core/internal/session-revalidation";
 
 const NOW = 1_800_000_000_000;
 

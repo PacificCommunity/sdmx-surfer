@@ -16,20 +16,20 @@ vi.mock("@sdmx-surfer/core/auth", () => ({
   auth: vi.fn(async () => mock.session),
 }));
 
-vi.mock("@sdmx-surfer/core/usage-caps", () => ({
+vi.mock("@sdmx-surfer/core/internal/usage-caps", () => ({
   checkChatAllowed: vi.fn(async () => mock.cap),
 }));
 
-vi.mock("@sdmx-surfer/core/model-router", () => ({
+vi.mock("@sdmx-surfer/core/internal/model-router", () => ({
   getModelForUser: mock.getModelForUser,
   STREAM_TIMEOUT: { totalMs: 240_000 },
 }));
 
-vi.mock("@sdmx-surfer/core/mcp-client", () => ({
+vi.mock("@sdmx-surfer/core/internal/mcp-client", () => ({
   sharedMcpTools: mock.sharedMcpTools,
 }));
 
-vi.mock("@sdmx-surfer/core/logger", () => ({
+vi.mock("@sdmx-surfer/core/internal/logger", () => ({
   createRequestLogger: () => ({
     setUserMessage: vi.fn(),
     setModelInfo: vi.fn(),
@@ -42,8 +42,8 @@ vi.mock("@sdmx-surfer/core/logger", () => ({
   }),
 }));
 
-vi.mock("@sdmx-surfer/core/db", async () => {
-  const schema = await import("@sdmx-surfer/core/db/schema");
+vi.mock("@sdmx-surfer/core/internal/db", async () => {
+  const schema = await import("@sdmx-surfer/core/internal/db/schema");
   const db = {
     insert: () => ({
       values: async (rows: unknown[]) => {

@@ -13,7 +13,7 @@ import {
   publishSession,
   unpublishSession,
   type SessionData,
-} from "@sdmx-surfer/core/session";
+} from "@sdmx-surfer/core/internal/session";
 
 beforeEach(() => {
   mockFetch.mockReset();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { convertToModelMessages, type UIMessage } from "ai";
-import { extractKnowledgeFromMessages, formatKnowledgeSummary } from "@sdmx-surfer/core/tier2-knowledge";
+import { extractKnowledgeFromMessages, formatKnowledgeSummary } from "@sdmx-surfer/core/internal/tier2-knowledge";
 
 // What @ai-sdk/mcp hands back from a gateway tool: the raw CallToolResult,
 // with the gateway's JSON in content[0].text (and structuredContent).

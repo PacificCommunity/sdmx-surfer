@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // two sequential queries inside checkChatAllowed.
 const { whereMock } = vi.hoisted(() => ({ whereMock: vi.fn() }));
 
-vi.mock("@sdmx-surfer/core/db", () => ({
+vi.mock("@sdmx-surfer/core/internal/db", () => ({
   db: {
     select: vi.fn(() => ({ from: vi.fn(() => ({ where: whereMock })) })),
   },
@@ -30,7 +30,7 @@ import {
   checkDailyTurns,
   checkDashboardQuota,
   checkChatAllowed,
-} from "@sdmx-surfer/core/usage-caps";
+} from "@sdmx-surfer/core/internal/usage-caps";
 
 const ENV_KEYS = [
   "OPEN_TIER_DAILY_TURNS",

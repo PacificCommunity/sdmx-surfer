@@ -19,7 +19,7 @@
  */
 import { readFileSync } from "node:fs";
 import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/mcp-connection";
-import { normaliseReferenceMetadata } from "@sdmx-surfer/core/reference-metadata";
+import { normaliseReferenceMetadata } from "@sdmx-surfer/core/internal/reference-metadata";
 
 // The app's configuration, by path: the profile alias resolves only in Next,
 // vitest and tsc. Its providers decide which gateway calls may be made.

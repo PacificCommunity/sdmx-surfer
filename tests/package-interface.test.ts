@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { routeManifests } from "@sdmx-surfer/core/routes/app-routes";
@@ -6,8 +6,8 @@ import { readSource } from "./helpers/source-imports";
 import { ROUTES as PDH_ROUTES } from "../surfer.routes";
 import { ROUTES as REFERENCE_ROUTES } from "../apps/reference/surfer.routes";
 
-// What the packages' consumers import from @sdmx-surfer/core and
-// @sdmx-surfer/ui, and on what terms. This is the inventory phase C2 starts
+// What the packages' consumers import from @sdmx-surfer/core,
+// @sdmx-surfer/ui and @sdmx-surfer/country-snapshots, and on what terms. This is the inventory phase C2 starts
 // from (docs/superpowers/specs/2026-12-06-phase-c-architecture.md, "C2"):
 //
 // - supported: a capability offered to apps and extensions; changing it is a
@@ -60,6 +60,11 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   "@sdmx-surfer/ui/lib/export-dashboard": { status: "supported", why: "PDF and image export of a rendered dashboard" },
   "@sdmx-surfer/ui/lib/time-axis": { status: "supported", why: "time axis formatting for charts" },
 
+  // Supported: the Country Snapshots extension, for the app that uses it
+  "@sdmx-surfer/country-snapshots/extension": { status: "supported", why: "the extension an app registers in surfer.routes.ts" },
+  "@sdmx-surfer/country-snapshots/content-types": { status: "supported", why: "the catalogue and copy an app supplies" },
+  "@sdmx-surfer/country-snapshots/chart-type-rules": { status: "supported", why: "the chart-type cache's shape and rules, for the app's content" },
+
   // Framework wiring
   "@sdmx-surfer/core/next/with-surfer": { status: "framework", why: "next.config.ts" },
   "@sdmx-surfer/core/proxy": { status: "framework", why: "the generated proxy.ts" },
@@ -77,24 +82,24 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   "@sdmx-surfer/core/dataflow-names": { status: "supported", why: "dataflow names from the catalogue index" },
 
   // Operations: the deployment's scripts
-  "@sdmx-surfer/core/account-deletion": { status: "operations", why: "training-accounts" },
-  "@sdmx-surfer/core/admission": { status: "operations", why: "set-password" },
-  "@sdmx-surfer/core/db": { status: "operations", why: "migrate-extra-options, rotate-encryption-secret, seed-allowed-domains" },
-  "@sdmx-surfer/core/model-router": { status: "operations", why: "smoke-gateway" },
-  "@sdmx-surfer/core/coverage/aggregate": { status: "operations", why: "build-coverage" },
-  "@sdmx-surfer/core/coverage/csv": { status: "operations", why: "build-coverage" },
-  "@sdmx-surfer/core/coverage/roles": { status: "operations", why: "build-coverage" },
-  "@sdmx-surfer/core/coverage/types": { status: "operations", why: "build-coverage" },
-  "@sdmx-surfer/core/embedding-model": { status: "operations", why: "build-index" },
-  "@sdmx-surfer/core/encryption": { status: "operations", why: "rotate-encryption-secret" },
-  "@sdmx-surfer/core/extra-options": { status: "operations", why: "migrate-extra-options" },
-  "@sdmx-surfer/core/magic-link-email": { status: "operations", why: "send-test-magic-link" },
-  "@sdmx-surfer/core/passphrase": { status: "operations", why: "set-password" },
-  "@sdmx-surfer/core/password": { status: "operations", why: "set-password" },
-  "@sdmx-surfer/core/platform-models": { status: "operations", why: "smoke-gateway" },
-  "@sdmx-surfer/core/reference-metadata": { status: "operations", why: "provenance-coverage" },
-  "@sdmx-surfer/core/signup-policy": { status: "operations", why: "seed-allowed-domains" },
-  "@sdmx-surfer/core/training-access": { status: "operations", why: "training-accounts" },
+  "@sdmx-surfer/core/internal/account-deletion": { status: "operations", why: "training-accounts" },
+  "@sdmx-surfer/core/internal/admission": { status: "operations", why: "set-password" },
+  "@sdmx-surfer/core/internal/db": { status: "operations", why: "migrate-extra-options, rotate-encryption-secret, seed-allowed-domains" },
+  "@sdmx-surfer/core/internal/model-router": { status: "operations", why: "smoke-gateway" },
+  "@sdmx-surfer/core/internal/coverage/aggregate": { status: "operations", why: "build-coverage" },
+  "@sdmx-surfer/core/internal/coverage/csv": { status: "operations", why: "build-coverage" },
+  "@sdmx-surfer/core/internal/coverage/roles": { status: "operations", why: "build-coverage" },
+  "@sdmx-surfer/core/internal/coverage/types": { status: "operations", why: "build-coverage" },
+  "@sdmx-surfer/core/internal/embedding-model": { status: "operations", why: "build-index" },
+  "@sdmx-surfer/core/internal/encryption": { status: "operations", why: "rotate-encryption-secret" },
+  "@sdmx-surfer/core/internal/extra-options": { status: "operations", why: "migrate-extra-options" },
+  "@sdmx-surfer/core/internal/magic-link-email": { status: "operations", why: "send-test-magic-link" },
+  "@sdmx-surfer/core/internal/passphrase": { status: "operations", why: "set-password" },
+  "@sdmx-surfer/core/internal/password": { status: "operations", why: "set-password" },
+  "@sdmx-surfer/core/internal/platform-models": { status: "operations", why: "smoke-gateway" },
+  "@sdmx-surfer/core/internal/reference-metadata": { status: "operations", why: "provenance-coverage" },
+  "@sdmx-surfer/core/internal/signup-policy": { status: "operations", why: "seed-allowed-domains" },
+  "@sdmx-surfer/core/internal/training-access": { status: "operations", why: "training-accounts" },
 };
 
 const ROOT = process.cwd();
@@ -137,7 +142,7 @@ const ROUTE_MODULES = new Set(
 function packageImports(file: string): string[] {
   return readSource(file)
     .imports.map(({ specifier }) => specifier)
-    .filter((specifier) => /^@sdmx-surfer\/(core|ui)(\/|$)/.test(specifier));
+    .filter((specifier) => /^@sdmx-surfer\/(core|ui|country-snapshots)(\/|$)/.test(specifier));
 }
 
 describe("the packages' interface", () => {
@@ -154,5 +159,21 @@ describe("the packages' interface", () => {
   it("lists only entry points something still imports", () => {
     const used = new Set(CONSUMERS.flatMap(({ files }) => files.flatMap(packageImports)));
     expect(Object.keys(INTERFACE).filter((specifier) => !used.has(specifier))).toEqual([]);
+  });
+
+  // npm enforces a package's exports, so they carry the record: each package
+  // exports its supported and framework entries by name, the generated
+  // files' modules by wildcard, and everything else under ./internal/*.
+  it.each(["core", "ui", "country-snapshots"])("@sdmx-surfer/%s exports exactly its supported and framework entries by name", (name) => {
+    const manifest = JSON.parse(readFileSync(join(ROOT, "packages", name, "package.json"), "utf8"));
+    const exported = Object.keys(manifest.exports)
+      .filter((key) => !key.includes("*") && !key.startsWith("./internal/") && !key.endsWith(".css"))
+      .map((key) => "@sdmx-surfer/" + name + key.slice(1))
+      .sort();
+    const recorded = Object.entries(INTERFACE)
+      .filter(([specifier, { status }]) => specifier.startsWith("@sdmx-surfer/" + name + "/") && (status === "supported" || status === "framework"))
+      .map(([specifier]) => specifier)
+      .sort();
+    expect(exported).toEqual(recorded);
   });
 });
