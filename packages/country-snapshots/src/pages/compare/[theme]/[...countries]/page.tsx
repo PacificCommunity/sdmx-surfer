@@ -3,8 +3,8 @@ import {
   getSnapshotCatalogue,
   getCountry,
   getThemeBySlug,
-  type Country,
 } from "../../../../catalogue";
+import type { Country } from "../../../../content-types";
 import { buildSnapshotConfig } from "../../../../config-builder";
 import { SnapshotPageShell } from "../../../../components/snapshot-page-shell";
 import { DashboardRenderer } from "../../../../components/dashboard-renderer";

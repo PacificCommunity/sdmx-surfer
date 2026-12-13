@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import type { Country, Theme } from "../catalogue";
+import type { Country, Theme } from "../content-types";
 import { snapshotCopy } from "../copy";
 import { themeEmoji } from "../theme-emoji";
 

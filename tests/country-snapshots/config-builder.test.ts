@@ -61,8 +61,8 @@ vi.mock("@sdmx-surfer/country-snapshots-content", () => ({
 import {
   buildSnapshotConfig,
   toNativeDashboardConfig,
-} from "@sdmx-surfer/country-snapshots/config-builder";
-import type { Catalogue } from "@sdmx-surfer/country-snapshots/catalogue";
+} from "@sdmx-surfer/country-snapshots/internal/config-builder";
+import type { Catalogue } from "@sdmx-surfer/country-snapshots/content-types";
 
 const fixture: Catalogue = {
   generatedAt: "2026-06-08T00:00:00Z",

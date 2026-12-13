@@ -8,8 +8,8 @@ import {
   getSnapshotCatalogue,
   getCountry,
   getThemeBySlug,
-  type Country,
 } from "../../catalogue";
+import type { Country } from "../../content-types";
 import {
   buildSnapshotConfig,
   toNativeDashboardConfig,

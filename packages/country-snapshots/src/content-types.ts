@@ -10,12 +10,61 @@
 //       components off it).
 //   "@sdmx-surfer/country-snapshots-copy"     SnapshotCopy, client-safe.
 //
-// The app maps both to its own files (for PDH, content/country-snapshots/)
-// in the same places it maps the profile: withSurfer's moduleAliases,
-// tsconfig paths and the vitest aliases.
+// The app names both files once, in its Country Snapshots extension
+// (countrySnapshots({ content, copy }) in surfer.routes.ts); the aliases for
+// Next, tsc and vitest are derived from it.
 
-import type { Catalogue } from "./catalogue";
 import type { ChartTypesCache } from "./chart-type-rules";
+
+// The catalogue, as the app's generated content declares it.
+
+export type Rendering = "TABLE" | "CHART" | "MAP" | "TEXT";
+
+export type Country = {
+  code: string;
+  name: string;
+  /** A key of the content's `regions`. */
+  region: string;
+  /** In the curator's own selection (the content's `featured`). */
+  featured: boolean;
+};
+
+export type Theme = {
+  id: string;       // Roman numeral from the spreadsheet, e.g. "II"
+  slug: string;     // kebab-case lower, used in URLs, e.g. "health"
+  title: string;
+  order: number;
+};
+
+export type Indicator = {
+  id: string;             // e.g. "II.4"
+  themeId: string;
+  title: string;
+  /** The source sheet's own title, when it differs from `title`. */
+  sourceTitle?: string;
+  rendering: Rendering;
+  dataflow?: string;
+  apiUrlTemplate?: string;  // contains exactly one [TAG_GEO]
+  visUrl?: string;
+  notes?: string;
+  // For consolidated indicators: the SDMx dimension that varies as the
+  // chart's series (e.g. "SEX" produces M/F/Total series). Lets the
+  // renderer set legend.concept so bar/lollipop work even on single-
+  // country pages.
+  seriesConcept?: string;
+  // The source indicator ids that were merged into this entry. Useful
+  // for diff review and for re-running the consolidator idempotently.
+  consolidatedFromIds?: string[];
+};
+
+export type Catalogue = {
+  generatedAt: string;   // ISO date
+  sourceFile: string;
+  countries: Country[];
+  themes: Theme[];
+  indicators: Indicator[];
+};
+
 
 export interface SnapshotContent {
   catalogue: Catalogue;

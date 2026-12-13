@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { getSnapshotCatalogue, type Catalogue } from "./catalogue";
+import { getSnapshotCatalogue } from "./catalogue";
+import type { Catalogue } from "./content-types";
 import { snapshotCopy } from "./copy";
 
 const { curator, areaShortName, featured, regions } = snapshotCopy;

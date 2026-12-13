@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
-import type { Country, Theme } from "../catalogue";
+import type { Country, Theme } from "../content-types";
 
 const MAX = 5;
 

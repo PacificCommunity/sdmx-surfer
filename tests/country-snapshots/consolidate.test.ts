@@ -4,7 +4,7 @@ import {
   longestCommonPrefix,
   consolidate,
 } from "../../scripts/consolidate-country-snapshot-indicators";
-import type { Catalogue } from "@sdmx-surfer/country-snapshots/catalogue";
+import type { Catalogue } from "@sdmx-surfer/country-snapshots/content-types";
 
 describe("parseUrl", () => {
   it("splits the SPC dataset key", () => {

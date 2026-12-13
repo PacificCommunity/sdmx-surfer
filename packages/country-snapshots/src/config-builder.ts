@@ -1,4 +1,4 @@
-import type { Catalogue, Country, Indicator, Theme } from "./catalogue";
+import type { Catalogue, Country, Indicator, Theme } from "./content-types";
 import { LINE_THRESHOLD } from "./chart-type-rules";
 import { timePointsFor } from "./chart-types";
 import { geoConceptForDataflow } from "./dataflow-dimensions";

@@ -3,8 +3,8 @@ import Link from "next/link";
 import {
   getSnapshotCatalogue,
   getThemeBySlug,
-  type Country,
 } from "../../../catalogue";
+import type { Country } from "../../../content-types";
 import { buildSnapshotConfig } from "../../../config-builder";
 import { SnapshotPageShell } from "../../../components/snapshot-page-shell";
 import { RegionalRenderer } from "../../../components/regional-renderer";
