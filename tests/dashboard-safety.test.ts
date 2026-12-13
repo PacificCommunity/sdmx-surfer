@@ -7,7 +7,9 @@ import {
   stripMarkup,
   visualReferenceProblems,
 } from "@sdmx-surfer/core/dashboard-safety";
-import { dataUrlRefusal, filterMcpTools } from "@sdmx-surfer/core/mcp-tool-policy";
+import { DEPLOYMENT_PROVIDERS } from "@sdmx-surfer/core/deployment";
+import { dataUrlRefusal } from "@sdmx-surfer/core/gateway-request";
+import { filterMcpTools } from "@sdmx-surfer/core/mcp-tool-policy";
 
 const SPC = "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ.MIDYEARPOPEST._T._T";
 const EEZ = "https://geonode.pacificdata.org/geoserver/gwc/service/tms/1.0.0/geonode%3Aglobal_eez_200nm_split@EPSG%3A3857@pbf/{z}/{x}/{-y}.pbf";
@@ -25,11 +27,18 @@ describe("disallowedDataHosts", () => {
     expect(disallowedDataHosts("//evil.example/x")).toEqual(["evil.example"]);
     // Same scheme as the page and no "//": the browser reads a same-site path.
     expect(disallowedDataHosts("https:/evil.example/x")).toEqual([]);
-    expect(disallowedDataHosts("http:/evil.example/x")).toEqual(["evil.example"]);
+    expect(disallowedDataHosts("http:/evil.example/x")).toEqual(["http://evil.example"]);
     expect(disallowedDataHosts("https:\\\\evil.example\\x")).toEqual(["evil.example"]);
     expect(disallowedDataHosts("https://stats.bis.org@evil.example/x")).toEqual(["evil.example"]);
     expect(disallowedDataHosts("https://stats.bis.org.evil.example/x")).toEqual(["stats.bis.org.evil.example"]);
     expect(disallowedDataHosts(SPC + " | https://evil.example/layer.json, EPSG:3857, {id}")).toEqual(["evil.example"]);
+  });
+
+  it("refuses a port, subdomain or plain-http variant of an allowed host", () => {
+    expect(disallowedDataHosts("https://sdmx.oecd.org:8443/public/rest/data/X")).toEqual(["sdmx.oecd.org:8443"]);
+    expect(disallowedDataHosts("https://evil.ec.europa.eu/eurostat/api/x")).toEqual(["evil.ec.europa.eu"]);
+    expect(disallowedDataHosts("http://sdmx.oecd.org/public/rest/data/X")).toEqual(["http://sdmx.oecd.org"]);
+    expect(disallowedDataHosts("http://geonode.pacificdata.org/layer.json")).toEqual(["http://geonode.pacificdata.org"]);
   });
 
   it("refuses control characters the URL parser would silently drop", () => {
@@ -121,13 +130,21 @@ describe("sanitizeDashboard", () => {
 });
 
 describe("gateway data URL guard", () => {
+  const refusal = (url: string) => dataUrlRefusal(url, DEPLOYMENT_PROVIDERS);
+
   it("allows registered providers and refuses everything else", () => {
-    expect(dataUrlRefusal(SPC)).toBeNull();
-    expect(dataUrlRefusal("https://sdmx.oecd.org/public/rest/data/OECD.STI.STP,DSD_RDS_GERD@DF_GERD_SOF,1.0/all")).toBeNull();
-    expect(dataUrlRefusal("https://evil.example/rest/data/X")).toBe("evil.example is not a registered SDMX provider");
-    expect(dataUrlRefusal("https://stats.bis.org@evil.example/x")).toBe("not a plain http(s) URL");
-    expect(dataUrlRefusal("https://stats.bis.org\\@evil.example/x")).toBe("not a plain http(s) URL");
-    expect(dataUrlRefusal("http://169.254.169.254/latest/meta-data")).toBe("169.254.169.254 is not a registered SDMX provider");
+    expect(refusal(SPC)).toBeNull();
+    expect(refusal("https://sdmx.oecd.org/public/rest/data/OECD.STI.STP,DSD_RDS_GERD@DF_GERD_SOF,1.0/all")).toBeNull();
+    expect(refusal("https://evil.example/rest/data/X")).toBe("evil.example is not a registered SDMX provider");
+    expect(refusal("https://stats.bis.org@evil.example/x")).toBe("not a plain https URL without a port");
+    expect(refusal("https://stats.bis.org\\@evil.example/x")).toBe("not a plain https URL without a port");
+    expect(refusal("http://169.254.169.254/latest/meta-data")).toBe("not a plain https URL without a port");
+  });
+
+  it("refuses a port, subdomain or plain-http variant of a provider", () => {
+    expect(refusal("https://stats.bis.org:9999/api/v1/data/WS_CBPOL/M.US")).toBe("not a plain https URL without a port");
+    expect(refusal("http://stats.bis.org/api/v1/data/WS_CBPOL/M.US")).toBe("not a plain https URL without a port");
+    expect(refusal("https://evil.ec.europa.eu/eurostat/api/x")).toBe("evil.ec.europa.eu is not a registered SDMX provider");
   });
 
   it("answers a refused probe without calling the gateway", async () => {

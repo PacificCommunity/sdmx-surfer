@@ -68,19 +68,23 @@ export const PROXIED_HOSTS: Record<string, ProxiedHostConfig> = {
   },
 };
 
-/** The proxied hosts that belong to providers in scope. */
+/**
+ * The proxied hosts that belong to providers in scope. A Map, so a looked-up
+ * host such as "constructor" finds nothing rather than Object.prototype's
+ * members.
+ */
 export function proxiedHostsFor(
   providers: DeploymentProviders,
-): Readonly<Record<string, ProxiedHostConfig>> {
-  return Object.fromEntries(
+): ReadonlyMap<string, ProxiedHostConfig> {
+  return new Map(
     Object.entries(PROXIED_HOSTS).filter(([host]) => providers.forUrl("https://" + host + "/")),
   );
 }
 
 /** What this deployment's proxy forwards. */
-export const DEPLOYMENT_PROXIED_HOSTS: Readonly<Record<string, ProxiedHostConfig>> =
+export const DEPLOYMENT_PROXIED_HOSTS: ReadonlyMap<string, ProxiedHostConfig> =
   proxiedHostsFor(DEPLOYMENT_PROVIDERS);
 
 export const DEPLOYMENT_PROXIED_HOST_NAMES: ReadonlySet<string> = new Set(
-  Object.keys(DEPLOYMENT_PROXIED_HOSTS),
+  DEPLOYMENT_PROXIED_HOSTS.keys(),
 );

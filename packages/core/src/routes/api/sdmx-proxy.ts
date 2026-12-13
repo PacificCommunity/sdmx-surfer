@@ -13,8 +13,9 @@ import { requestIp } from "../../request-ip";
 //
 // Defenses (since published dashboards at /p/[id] and the gallery are served
 // unauthenticated, this route is necessarily public):
-//   - Host allowlist — only hosts in lib/proxied-hosts.ts that belong to the
-//     deployment's providers are forwarded.
+//   - Host allowlist — only hosts in proxied-hosts.ts that belong to the
+//     deployment's providers are forwarded, matched exactly (`host` carries
+//     any port, so a port or subdomain variant is refused).
 //   - Path allowlist per host — narrows what the proxy will relay so it can't
 //     become an open forwarder for unrelated URLs on the same domain.
 //   - https required on the target URL.
@@ -109,7 +110,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "https required" }, { status: 400 });
   }
 
-  const config = DEPLOYMENT_PROXIED_HOSTS[parsed.host];
+  const config = DEPLOYMENT_PROXIED_HOSTS.get(parsed.host);
   if (!config) {
     return NextResponse.json({ error: "host not allowed" }, { status: 403 });
   }

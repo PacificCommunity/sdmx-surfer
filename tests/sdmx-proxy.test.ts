@@ -189,4 +189,21 @@ describe("GET /api/sdmx-proxy", () => {
     );
     expect(await res.text()).toBe('{"data":1}');
   });
+
+  it("refuses hosts that name Object.prototype members, or vary an allowed host", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    for (const target of [
+      "https://constructor/public/rest/data/X",
+      "https://__proto__/public/rest/data/X",
+      "https://sdmx.oecd.org:8443/public/rest/data/X",
+      "https://evil.sdmx.oecd.org/public/rest/data/X",
+    ]) {
+      const res = await GET(proxyRequest(target));
+      expect(res.status, target).toBe(403);
+      expect(await res.json()).toEqual({ error: "host not allowed" });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

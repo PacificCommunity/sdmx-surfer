@@ -5,7 +5,10 @@
  *   - an optional Data Explorer URL builder (null when the endpoint has no
  *     deep-linkable browser viewer, in which case only the API link is shown)
  *
- * Endpoint keys mirror those returned by the MCP `list_available_endpoints` tool.
+ * Endpoint keys are the ones the MCP `list_available_endpoints` tool returns.
+ * A provider the gateway lists but this registry does not is outside every
+ * deployment's scope (deployment-providers.ts): no dashboard could load its
+ * data.
  */
 
 export interface ParsedApiUrl {
@@ -287,6 +290,17 @@ const UNKNOWN_ENDPOINT: EndpointInfo = {
   shortName: "External",
   apiHosts: [],
 };
+
+/**
+ * The registered provider serving this hostname, matched exactly. For
+ * deciding what may be fetched (deployment-providers.ts); detectEndpoint
+ * also matches subdomains, which is fine for labelling a URL but would let
+ * any host under a provider's domain through.
+ */
+export function endpointForHost(hostname: string): EndpointInfo | null {
+  const host = hostname.toLowerCase();
+  return ENDPOINTS.find((endpoint) => endpoint.apiHosts.includes(host)) ?? null;
+}
 
 export function detectEndpoint(apiUrl: string): EndpointInfo {
   try {

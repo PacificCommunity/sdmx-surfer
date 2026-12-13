@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
 
 // A deployment that uses SPC and BIS only, as a profile would declare it.
@@ -12,18 +12,50 @@ vi.mock("@sdmx-surfer/core/profile", async (importOriginal) => {
   };
 });
 
+// The gateway's tools as @ai-sdk/mcp lists them, with the input schema
+// properties that matter here; each answers with the arguments it was sent.
+const { GATEWAY_TOOLS, sent } = vi.hoisted(() => {
+  const sent = vi.fn(async (...call: unknown[]) => ({
+    content: [{ type: "text", text: JSON.stringify(call[0]) }],
+  }));
+  const gatewayTool = (...properties: string[]) => ({
+    inputSchema: { jsonSchema: { properties: Object.fromEntries(properties.map((name) => [name, {}])) } },
+    execute: sent,
+  });
+  const GATEWAY_TOOLS = {
+    list_dataflows: gatewayTool("keywords", "endpoint"),
+    probe_data_url: gatewayTool("data_url", "dataflow_id", "endpoint"),
+    compare_dataflow_dimensions: gatewayTool("dataflow_id_a", "dataflow_id_b", "endpoint_a", "endpoint_b"),
+    // A tool a later gateway might add, taking a data URL.
+    fetch_series: gatewayTool("data_url"),
+  };
+  return { GATEWAY_TOOLS, sent };
+});
+
+vi.mock("@ai-sdk/mcp", () => ({
+  createMCPClient: async () => ({ tools: async () => GATEWAY_TOOLS, close: async () => {} }),
+}));
+
 import { deploymentProviders, endpointArgumentRefusal } from "@sdmx-surfer/core/deployment-providers";
 import { contentSecurityPolicy } from "@sdmx-surfer/core/content-security-policy";
 import { DEPLOYMENT_PROVIDERS } from "@sdmx-surfer/core/deployment";
+import { ENDPOINTS } from "@sdmx-surfer/core/endpoints-registry";
 import { profile } from "@sdmx-surfer/core/profile";
 import { disallowedDataHosts } from "@sdmx-surfer/core/dashboard-safety";
-import { dataUrlRefusal, filterMcpTools } from "@sdmx-surfer/core/mcp-tool-policy";
+import { dataUrlRefusal } from "@sdmx-surfer/core/gateway-request";
+import { callSharedMcpTool } from "@sdmx-surfer/core/mcp-client";
+import { filterMcpTools } from "@sdmx-surfer/core/mcp-tool-policy";
 import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@sdmx-surfer/core/proxied-hosts";
 import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
 
 const SPC_URL = "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ.MIDYEARPOPEST._T._T";
 const BIS_URL = "https://stats.bis.org/api/v1/data/WS_CBPOL/M.US";
 const ECB_URL = "https://data-api.ecb.europa.eu/service/data/EXR/A..EUR.SP00.A";
+
+afterEach(() => {
+  sent.mockClear();
+  vi.unstubAllEnvs();
+});
 
 describe("a profile's provider list", () => {
   it("rejects unknown keys and a default outside the list", () => {
@@ -32,12 +64,23 @@ describe("a profile's provider list", () => {
     expect(() => deploymentProviders({ defaultEndpoint: "SPC", endpoints: ["BIS"] })).toThrow(/default endpoint SPC/);
   });
 
-  it("leaves keys the registry does not know to the gateway when no list is set", () => {
+  it("means every registered provider and no other when no list is set", () => {
     const open = deploymentProviders({ defaultEndpoint: "SPC" });
     expect(open.restricted).toBe(false);
-    expect(endpointArgumentRefusal({ endpoint: "NEWPROVIDER" }, open)).toBeNull();
+    expect(open.endpoints.map((endpoint) => endpoint.key)).toEqual(ENDPOINTS.map((endpoint) => endpoint.key));
+    // The gateway knows FSO; the registry does not, so no dashboard could load its data.
+    expect(endpointArgumentRefusal({ endpoint: "FSO" }, open)).toMatch(/^endpoint='FSO' is not a provider/);
     expect(open.forUrl(ECB_URL)?.key).toBe("ECB");
     expect(open.forUrl("https://evil.example/rest/data/X")).toBeNull();
+  });
+
+  it("takes a URL as a provider's only on https, the default port and the exact host", () => {
+    const open = deploymentProviders({ defaultEndpoint: "SPC" });
+    expect(open.forUrl("https://STATS.BIS.ORG/api/v1/data/WS_CBPOL/M.US")?.key).toBe("BIS");
+    expect(open.forUrl("https://stats.bis.org:8443/api/v1/data/WS_CBPOL/M.US")).toBeNull();
+    expect(open.forUrl("http://stats.bis.org/api/v1/data/WS_CBPOL/M.US")).toBeNull();
+    expect(open.forUrl("https://evil.ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/X")).toBeNull();
+    expect(open.forUrl("https://user@stats.bis.org/api/v1/data/WS_CBPOL/M.US")).toBeNull();
   });
 });
 
@@ -50,32 +93,71 @@ describe("a deployment narrowed to SPC and BIS", () => {
     expect(endpointArgumentRefusal({ endpoint_a: "SPC", endpoint_b: "OECD" }, DEPLOYMENT_PROVIDERS)).toMatch(/^endpoint_b='OECD'/);
   });
 
-  it("refuses the agent's tool calls before they reach the gateway", async () => {
-    const execute = vi.fn(async (...call: unknown[]) => ({ called: call[0] }));
-    const tools = filterMcpTools({
-      list_dataflows: { inputSchema: { jsonSchema: { properties: { endpoint: {} } } }, execute },
-      probe_data_url: { inputSchema: { jsonSchema: { properties: { endpoint: {}, data_url: {} } } }, execute },
+  it("refuses the agent's out-of-scope calls and fills every endpoint it leaves out", async () => {
+    // Every gateway tool, so a tool outside the default allowlist is guarded too.
+    vi.stubEnv("MCP_TOOL_ALLOWLIST", "off");
+    const tools = filterMcpTools(GATEWAY_TOOLS);
+    const refusedWith = (pattern: RegExp) => ({
+      isError: true,
+      content: [{ type: "text", text: expect.stringMatching(pattern) }],
     });
 
-    const refused = await tools.list_dataflows!.execute({ endpoint: "ECB" }, {});
-    expect(refused).toEqual({
-      isError: true,
-      content: [{ type: "text", text: expect.stringMatching(/^Refused: endpoint='ECB' is not a provider/) }],
-    });
-    const offScope = await tools.probe_data_url!.execute({ data_url: ECB_URL }, {});
-    expect(offScope).toMatchObject({ isError: true });
-    expect(execute).not.toHaveBeenCalled();
+    expect(await tools.list_dataflows!.execute({ endpoint: "ECB" }, {})).toEqual(
+      refusedWith(/^Refused: endpoint='ECB' is not a provider/),
+    );
+    expect(await tools.compare_dataflow_dimensions!.execute({ endpoint_b: "ECB" }, {})).toEqual(
+      refusedWith(/^Refused: endpoint_b='ECB'/),
+    );
+    expect(await tools.probe_data_url!.execute({ data_url: ECB_URL }, {})).toEqual(
+      refusedWith(/^Refused: data_url: data-api\.ecb\.europa\.eu belongs to ECB/),
+    );
+    expect(await tools.fetch_series!.execute({ data_url: "https://evil.example/x" }, {})).toEqual(
+      refusedWith(/^Refused: data_url: evil\.example is not a registered SDMX provider/),
+    );
+    expect(sent).not.toHaveBeenCalled();
 
     await tools.list_dataflows!.execute({ keywords: ["rates"] }, {});
-    expect(execute).toHaveBeenLastCalledWith({ keywords: ["rates"], endpoint: "SPC" }, {});
+    expect(sent).toHaveBeenLastCalledWith({ keywords: ["rates"], endpoint: "SPC" }, {});
+    await tools.compare_dataflow_dimensions!.execute({ dataflow_id_a: "A", dataflow_id_b: "B" }, {});
+    expect(sent).toHaveBeenLastCalledWith(
+      { dataflow_id_a: "A", dataflow_id_b: "B", endpoint_a: "SPC", endpoint_b: "SPC" },
+      {},
+    );
     await tools.probe_data_url!.execute({ data_url: BIS_URL }, {});
-    expect(execute).toHaveBeenLastCalledWith({ data_url: BIS_URL }, {});
+    expect(sent).toHaveBeenLastCalledWith({ data_url: BIS_URL, endpoint: "BIS" }, {});
+  });
+
+  it("holds the app's own calls to the same rules", async () => {
+    await expect(callSharedMcpTool("list_dataflows", { endpoint: "ECB" })).rejects.toThrow(
+      /^MCP call list_dataflows refused: endpoint='ECB'/,
+    );
+    await expect(callSharedMcpTool("compare_dataflow_dimensions", { endpoint_a: "OECD" })).rejects.toThrow(
+      /refused: endpoint_a='OECD'/,
+    );
+    await expect(callSharedMcpTool("fetch_series", { data_url: "https://stats.bis.org:8443/api/v1/data/X" })).rejects.toThrow(
+      /refused: data_url: not a plain https URL without a port/,
+    );
+    expect(sent).not.toHaveBeenCalled();
+
+    expect(await callSharedMcpTool("list_dataflows", {})).toEqual({ endpoint: "SPC" });
+    expect(await callSharedMcpTool("compare_dataflow_dimensions", { endpoint_b: "BIS" })).toEqual({
+      endpoint_a: "SPC",
+      endpoint_b: "BIS",
+    });
+    expect(await callSharedMcpTool("probe_data_url", { data_url: BIS_URL })).toEqual({
+      data_url: BIS_URL,
+      endpoint: "BIS",
+    });
   });
 
   it("tells a registered but unused provider apart from an unknown host", () => {
-    expect(dataUrlRefusal(BIS_URL)).toBeNull();
-    expect(dataUrlRefusal(ECB_URL)).toBe("data-api.ecb.europa.eu belongs to ECB, which this deployment does not use");
-    expect(dataUrlRefusal("https://evil.example/x")).toBe("evil.example is not a registered SDMX provider");
+    expect(dataUrlRefusal(BIS_URL, DEPLOYMENT_PROVIDERS)).toBeNull();
+    expect(dataUrlRefusal(ECB_URL, DEPLOYMENT_PROVIDERS)).toBe(
+      "data-api.ecb.europa.eu belongs to ECB, which this deployment does not use",
+    );
+    expect(dataUrlRefusal("https://evil.example/x", DEPLOYMENT_PROVIDERS)).toBe(
+      "evil.example is not a registered SDMX provider",
+    );
   });
 
   it("keeps other providers out of dashboards, the proxy and the CSP", () => {

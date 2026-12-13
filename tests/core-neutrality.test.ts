@@ -1,5 +1,7 @@
-import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it, expect, vi } from "vitest";
+import { z } from "zod";
 
 // Core as the reference app builds it: the modules core imports as its
 // profile are the reference app's, as its own aliases map them.
@@ -9,9 +11,8 @@ vi.mock("@sdmx-surfer/agent-profile", () => import("../apps/reference/surfer.age
 import { profile } from "@sdmx-surfer/core/profile";
 import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
 import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@sdmx-surfer/core/dashboard-authoring";
-import { withDefaultEndpoint } from "@sdmx-surfer/core/mcp-default-endpoint";
-import { isPluginEnabled } from "@sdmx-surfer/core/deployment";
-import { NAVIGATION } from "@sdmx-surfer/core/navigation";
+import { prepareGatewayRequest } from "@sdmx-surfer/core/gateway-request";
+import { DEPLOYMENT_PROVIDERS, isPluginEnabled, NAVIGATION } from "@sdmx-surfer/core/deployment";
 
 const PDH_SPECIFICS = /Pacific|GEO_PICT|pacificdata|EEZ|EPSG:3832|pacific-eez|Samoa|PICT|Data Surfer/;
 
@@ -57,7 +58,10 @@ describe("the core with the reference profile", () => {
 
   it("asks maps for their own layer when the profile has no presets", () => {
     expect(() => compileDashboardToolConfig(mapDashboard({}))).toThrow(/geoJsonUrl/);
-    expect(() => mapDashboard({ geoPreset: "pacific-eez" })).toThrow();
+    // Without presets the tool's schema offers no geoPreset at all, and a map
+    // that names one anyway still has to bring its own layer.
+    expect(JSON.stringify(z.toJSONSchema(dashboardToolConfigSchema))).not.toContain("geoPreset");
+    expect(() => compileDashboardToolConfig(mapDashboard({ geoPreset: "pacific-eez" }))).toThrow(/geoJsonUrl/);
 
     const compiled = compileDashboardToolConfig(
       mapDashboard({
@@ -73,34 +77,58 @@ describe("the core with the reference profile", () => {
 describe("gateway calls without endpoint=", () => {
   const tool = (properties: Record<string, unknown>) => ({ inputSchema: { jsonSchema: { properties } } });
   const scoped = tool({ dataflow_id: {}, endpoint: {} });
+  const prepare = (target: unknown, args: Record<string, unknown>) =>
+    prepareGatewayRequest(DEPLOYMENT_PROVIDERS, target, args);
 
   it("go to the profile's default provider, not the gateway's", () => {
-    expect(withDefaultEndpoint(scoped, { dataflow_id: "WS_CBPOL" })).toEqual({
-      dataflow_id: "WS_CBPOL",
-      endpoint: "BIS",
+    expect(prepare(scoped, { dataflow_id: "WS_CBPOL" })).toEqual({
+      ok: true,
+      args: { dataflow_id: "WS_CBPOL", endpoint: "BIS" },
+    });
+    const compare = tool({ dataflow_id_a: {}, dataflow_id_b: {}, endpoint_a: {}, endpoint_b: {} });
+    expect(prepare(compare, { dataflow_id_a: "WS_CBPOL", dataflow_id_b: "WS_TC", endpoint_b: "ECB" })).toEqual({
+      ok: true,
+      args: { dataflow_id_a: "WS_CBPOL", dataflow_id_b: "WS_TC", endpoint_a: "BIS", endpoint_b: "ECB" },
     });
   });
 
-  it("keep a provider the caller named, or the one a data URL names", () => {
-    expect(withDefaultEndpoint(scoped, { endpoint: "ECB" })).toEqual({ endpoint: "ECB" });
-    const byUrl = { data_url: "https://data-api.ecb.europa.eu/service/data/EXR/A..EUR.SP00.A" };
-    expect(withDefaultEndpoint(scoped, byUrl)).toEqual(byUrl);
+  it("keep a provider the caller named, or take the one a data URL names", () => {
+    expect(prepare(scoped, { endpoint: "ECB" })).toEqual({ ok: true, args: { endpoint: "ECB" } });
+    const dataUrl = "https://data-api.ecb.europa.eu/service/data/EXR/A..EUR.SP00.A";
+    expect(prepare(scoped, { data_url: dataUrl })).toEqual({
+      ok: true,
+      args: { data_url: dataUrl, endpoint: "ECB" },
+    });
   });
 
   it("leave tools that take no endpoint alone", () => {
-    expect(withDefaultEndpoint(tool({ dataflow_ids: {} }), { dataflow_ids: ["A", "B"] })).toEqual({
-      dataflow_ids: ["A", "B"],
+    expect(prepare(tool({ dataflow_ids: {} }), { dataflow_ids: ["A", "B"] })).toEqual({
+      ok: true,
+      args: { dataflow_ids: ["A", "B"] },
     });
   });
 });
 
 describe("the packages", () => {
-  // The product's name is the deployment's (profile.product.name). Comments
-  // may still name PDH's; strings and JSX text may not.
-  it("never write the PDH product name into what users see", () => {
-    const offenders = execFileSync("git", ["grep", "-n", "Data Surfer", "--", "packages"], { encoding: "utf8" })
-      .split("\n")
-      .filter((line) => line && !/^[^:]+:\d+:\s*(\/\/|\*|\/\*|\{\/\*)/.test(line));
-    expect(offenders).toEqual([]);
+  /** Source lines of the packages, comments aside, that match `pattern`. */
+  function sourceLines(pattern: RegExp): string[] {
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        if (entry.name === "node_modules") return [];
+        const full = join(dir, entry.name);
+        return entry.isDirectory() ? walk(full) : /\.(ts|tsx|css)$/.test(entry.name) ? [full] : [];
+      });
+    return walk("packages").flatMap((file) =>
+      readFileSync(file, "utf8")
+        .split("\n")
+        .flatMap((line, index) => (pattern.test(line) ? [file + ":" + (index + 1) + ": " + line.trim()] : []))
+        .filter((hit) => !/^[^:]+:\d+: (\/\/|\*|\/\*|\{\/\*)/.test(hit)),
+    );
+  }
+
+  // The product's name and site are the deployment's (profile.product.name,
+  // profile.site). Comments may still name PDH's; strings and JSX text may not.
+  it("never write the PDH product name or site into what users see", () => {
+    expect(sourceLines(/Data Surfer|sdmxsurfer\.net|sdmx-surfer\.vercel\.app/)).toEqual([]);
   });
 });

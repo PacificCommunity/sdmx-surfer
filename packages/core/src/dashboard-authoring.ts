@@ -114,11 +114,12 @@ const mapIntentSchema = commonVisualSchema.extend({
   dataUrl: z.string().min(1),
   geoDimension: z.string(),
   // A preset name the profile offers, as an enum so the tool's JSON schema
-  // lists them; without one, the map names its own layer.
-  geoPreset: (MAP_PRESET_IDS.length > 0
-    ? z.enum(MAP_PRESET_IDS as [string, ...string[]])
-    : z.never()
-  ).optional(),
+  // lists them. Without presets the property is left out and the map names
+  // its own layer: a property no value satisfies serialises to `{ not: {} }`,
+  // which some model providers reject in a tool schema.
+  ...(MAP_PRESET_IDS.length > 0
+    ? { geoPreset: z.enum(MAP_PRESET_IDS as [string, ...string[]]).optional() }
+    : {}),
   geoJsonUrl: z.string().url().optional(),
   projection: z.string().optional(),
   joinProperty: z.string().optional(),

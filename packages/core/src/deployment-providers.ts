@@ -2,34 +2,39 @@
 //
 // The gateway is shared: one gateway serves every deployment and knows every
 // provider. A deployment narrows that in its profile (profile.data.endpoints),
-// and Surfer enforces it wherever a provider can be reached: the agent's tool
-// calls and the app's own (mcp-tool-policy.ts, mcp-client.ts), data URLs in
-// dashboards (dashboard-safety.ts), the SDMx proxy (proxied-hosts.ts), the
-// CSP and the prompt. Without endpoints in the profile, every provider in the
-// registry is in scope, and endpoint keys the registry does not know are left
-// for the gateway to judge, as before.
+// and Surfer enforces it wherever a provider can be reached: gateway calls
+// (gateway-request.ts, for the agent's tools and the app's own calls), data
+// URLs in dashboards (dashboard-safety.ts), the SDMx proxy (proxied-hosts.ts),
+// the CSP and the prompt. Without endpoints in the profile, every provider in
+// the registry is in scope, and only those: a provider the gateway knows but
+// the registry does not has no hosts here, so a dashboard could never load
+// the data the agent found there.
 //
 // Pure: this deployment's own scope is DEPLOYMENT_PROVIDERS in deployment.ts.
 // next.config.ts imports this module where the profile alias does not apply,
 // so it imports no profile itself.
 
-import { detectEndpoint, ENDPOINTS, type EndpointInfo } from "./endpoints-registry";
+import { ENDPOINTS, endpointForHost, type EndpointInfo } from "./endpoints-registry";
 import type { SurferProfile } from "./profile/types";
 
 /** The arguments of gateway tools that name a provider. */
 export const ENDPOINT_ARGUMENTS: readonly string[] = ["endpoint", "endpoint_a", "endpoint_b"];
 
 export interface DeploymentProviders {
+  /** The provider a gateway call goes to when it names none. */
+  readonly defaultEndpoint: string;
   /** The providers the deployment may use, in registry order. */
   readonly endpoints: readonly EndpointInfo[];
   /** Whether the profile narrowed the registry (profile.data.endpoints is set). */
   readonly restricted: boolean;
-  /**
-   * Whether a gateway call may name this endpoint key. Unrestricted, every key
-   * passes: the gateway may know providers the registry does not.
-   */
+  /** Whether a gateway call may name this endpoint key. */
   allowsKey(key: string): boolean;
-  /** The provider a URL belongs to, or null when it is unknown or out of scope. */
+  /**
+   * The provider a URL belongs to, or null when it is unknown or out of scope.
+   * The one test of whether a URL may be fetched, matching what the CSP
+   * allows: https on the default port, no credentials, and a host the
+   * provider lists, exactly.
+   */
   forUrl(url: string): EndpointInfo | null;
 }
 
@@ -54,14 +59,23 @@ export function deploymentProviders(
   }
 
   const allowed = data.endpoints ? new Set(data.endpoints) : known;
-  const restricted = data.endpoints !== undefined;
   return {
+    defaultEndpoint: data.defaultEndpoint,
     endpoints: ENDPOINTS.filter((endpoint) => allowed.has(endpoint.key)),
-    restricted,
-    allowsKey: (key) => !restricted || allowed.has(key),
+    restricted: data.endpoints !== undefined,
+    allowsKey: (key) => allowed.has(key),
     forUrl(url) {
-      const endpoint = detectEndpoint(url);
-      return allowed.has(endpoint.key) ? endpoint : null;
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        return null;
+      }
+      if (parsed.protocol !== "https:" || parsed.port !== "" || parsed.username || parsed.password) {
+        return null;
+      }
+      const endpoint = endpointForHost(parsed.hostname);
+      return endpoint && allowed.has(endpoint.key) ? endpoint : null;
     },
   };
 }
@@ -76,9 +90,10 @@ export function endpointArgumentRefusal(
 ): string | null {
   for (const name of ENDPOINT_ARGUMENTS) {
     const value = args[name];
-    if (typeof value === "string" && value !== "" && !providers.allowsKey(value)) {
+    if (value === undefined || value === null || value === "") continue;
+    if (typeof value !== "string" || !providers.allowsKey(value)) {
       return (
-        name + "='" + value + "' is not a provider this deployment uses. Available: " +
+        name + "='" + String(value) + "' is not a provider this deployment uses. Available: " +
         providers.endpoints.map((endpoint) => endpoint.key).join(", ")
       );
     }

@@ -5,8 +5,10 @@
 // Three rules keep a crafted config from turning that against the viewer:
 //
 //   1. Data references (`data`) may only fetch from the deployment's SDMX
-//      providers (deployment-providers.ts) and the map layer hosts below.
-//      Links (`dataLink`, `metadataLink`) must be plain http(s).
+//      providers (deployment-providers.ts, forUrl: https, default port, exact
+//      host) and, over https, the map layer hosts below: what the CSP lets
+//      the browser fetch. Links (`dataLink`, `metadataLink`) must be plain
+//      http(s).
 //   2. Text carries no HTML. The library writes map titles and tooltips with
 //      innerHTML and ECharts renders tooltip formatter strings as HTML, so
 //      markup in a config would run in the viewer's page.
@@ -49,8 +51,10 @@ export function disallowedDataHosts(expression: string): string[] {
     if (url.protocol !== "https:" && url.protocol !== "http:") continue;
     if (url.host === "relative.invalid") continue;
     if (DEPLOYMENT_PROVIDERS.forUrl(url.href)) continue;
-    if (profile.data.mapLayerHosts.includes(url.host)) continue;
-    hosts.push(url.host);
+    if (url.protocol === "https:" && profile.data.mapLayerHosts.includes(url.host)) continue;
+    // Plain http is named with its scheme, or the report would read as if
+    // an allowed host were refused.
+    hosts.push(url.protocol === "https:" ? url.host : url.origin);
   }
   return hosts;
 }

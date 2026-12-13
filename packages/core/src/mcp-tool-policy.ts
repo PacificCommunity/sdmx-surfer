@@ -26,9 +26,8 @@
  */
 
 import { DEPLOYMENT_PROVIDERS } from "./deployment";
-import { endpointArgumentRefusal, type DeploymentProviders } from "./deployment-providers";
-import { detectEndpoint } from "./endpoints-registry";
-import { withDefaultEndpoint } from "./mcp-default-endpoint";
+import type { DeploymentProviders } from "./deployment-providers";
+import { prepareGatewayRequest } from "./gateway-request";
 
 /** The progressive-discovery workflow documented in the system prompt. */
 export const DEFAULT_MODEL_FACING_MCP_TOOLS = [
@@ -70,29 +69,17 @@ export function filterMcpTools<T extends Record<string, unknown>>(
   return Object.fromEntries(
     Object.entries(tools)
       .filter(([name]) => !allow || allow.has(name))
-      .map(([name, tool]) => [name, guardedTool(name, tool, providers)]),
+      .map(([name, tool]) => [name, guardedTool(tool, providers)]),
   ) as Partial<T>;
 }
 
 /**
- * The tool as the model gets it. From the outside in: the deployment's
- * default provider fills a missing `endpoint`, then the provider scope and
- * the data-URL check see the arguments the gateway would receive.
+ * The tool as the model gets it: the gateway sees the arguments prepared
+ * for this deployment (gateway-request.ts). A refused call answers with an
+ * error result instead of calling the gateway; the model reads the reason
+ * and can correct the call.
  */
-function guardedTool(name: string, tool: unknown, providers: DeploymentProviders): unknown {
-  const scoped = refusingWith(tool, (args) => endpointArgumentRefusal(args, providers));
-  const checked = URL_FETCHING_TOOLS.includes(name)
-    ? refusingWith(scoped, (args) => dataUrlArgumentRefusal(args, providers))
-    : scoped;
-  return withExecute(checked, (execute) => (args, options) =>
-    execute(isArgumentObject(args) ? withDefaultEndpoint(tool, args) : args, options),
-  );
-}
-
-type Execute = (args: unknown, options: unknown) => unknown;
-
-/** The tool with its execute wrapped, or the tool unchanged when it has none. */
-function withExecute(tool: unknown, wrap: (execute: Execute) => Execute): unknown {
+function guardedTool(tool: unknown, providers: DeploymentProviders): unknown {
   if (
     typeof tool !== "object" ||
     tool === null ||
@@ -101,72 +88,23 @@ function withExecute(tool: unknown, wrap: (execute: Execute) => Execute): unknow
   ) {
     return tool;
   }
-  const execute: Execute = tool.execute.bind(tool);
-  return { ...tool, execute: wrap(execute) };
+  const execute: (args: unknown, options: unknown) => unknown = tool.execute.bind(tool);
+  return {
+    ...tool,
+    execute: async (args: unknown, options: unknown) => {
+      if (!isArgumentObject(args)) return execute(args, options);
+      const request = prepareGatewayRequest(providers, tool, args);
+      if (!request.ok) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: "Refused: " + request.refusal + "." }],
+        };
+      }
+      return execute(request.args, options);
+    },
+  };
 }
 
 function isArgumentObject(args: unknown): args is Record<string, unknown> {
   return typeof args === "object" && args !== null;
-}
-
-/**
- * The tool, answering with an error result instead of calling the gateway
- * when `refusal` finds a reason. The model reads the reason and can correct
- * the call.
- */
-function refusingWith(
-  tool: unknown,
-  refusal: (args: Readonly<Record<string, unknown>>) => string | null,
-): unknown {
-  return withExecute(tool, (execute) => async (args, options) => {
-    const reason = isArgumentObject(args) ? refusal(args) : null;
-    if (reason) {
-      return {
-        isError: true,
-        content: [{ type: "text", text: "Refused: " + reason + "." }],
-      };
-    }
-    return execute(args, options);
-  });
-}
-
-// The gateway fetches whatever `data_url` these tools are given, so a steered
-// model could aim it at any host: a channel for leaking conversation text in
-// a URL, or a probe of the gateway's own network. Only the deployment's SDMX
-// providers pass.
-const URL_FETCHING_TOOLS: readonly string[] = ["probe_data_url", "suggest_nonempty_queries"];
-
-// Read the host without a URL parser: the gateway parses URLs with its own
-// library, and a string two parsers read differently (backslashes, "@" in the
-// authority, whitespace) could pass here and reach another host there. So the
-// authority must be a bare hostname and the rest free of such characters.
-const PLAIN_HTTP_URL = /^https?:\/\/([a-z0-9.-]+)(?::\d{1,5})?(?:[/?#][^\s\\]*)?$/i;
-
-/** Why the gateway must not fetch this data URL, or null when it may. */
-export function dataUrlRefusal(
-  dataUrl: string,
-  providers: DeploymentProviders = DEPLOYMENT_PROVIDERS,
-): string | null {
-  const match = PLAIN_HTTP_URL.exec(dataUrl);
-  if (!match) return "not a plain http(s) URL";
-  const endpoint = detectEndpoint("https://" + match[1]);
-  if (endpoint.key === "UNKNOWN") {
-    return match[1] + " is not a registered SDMX provider";
-  }
-  if (!providers.forUrl("https://" + match[1])) {
-    return match[1] + " belongs to " + endpoint.key + ", which this deployment does not use";
-  }
-  return null;
-}
-
-function dataUrlArgumentRefusal(
-  args: Readonly<Record<string, unknown>>,
-  providers: DeploymentProviders,
-): string | null {
-  const dataUrl = args.data_url;
-  if (typeof dataUrl !== "string" || dataUrl === "") return null;
-  const refusal = dataUrlRefusal(dataUrl, providers);
-  return refusal
-    ? refusal + ". Probe only URLs from the gateway (probe_data_url, build_data_url) for a registered endpoint"
-    : null;
 }
