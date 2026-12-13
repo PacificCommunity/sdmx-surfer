@@ -1,7 +1,7 @@
 # Security Audit — sdmx/dashboarder
 
-**Date:** 2026-11-17 (current); earlier audits 2026-05-20, 2026-06-08, 2026-06-16 below
-**Stack:** Next.js 16 + React 19 + Drizzle + Auth.js v5, deployed to Vercel
+**Date:** 2026-12-14 (dependency change); full audit 2026-11-17; earlier audits 2026-05-20, 2026-06-08, 2026-06-16 below
+**Stack:** Next.js 16 + React 19 + Drizzle + Auth.js v5, deployed to Vercel (also runs on any Node host and Postgres)
 **Auditor:** automated (`npm audit`, `npm outdated`) plus manual exposure review
 
 ## Current state (2026-11-17)
@@ -149,3 +149,4 @@ None of these are security-blocking.
 - **2026-06-08** — Drift sweep. Reduced from 16 to 11 via patch bumps to `resend`, `next`, `next-auth`, and the qs autofix. Classified all remaining items by production exposure. Verified clean build, lint, tests.
 - **2026-06-16** — Auth.js v5 migration removed `nodemailer` and the `next-auth → uuid` chain.
 - **2026-11-17** — Drift sweep. 51 → 6 (0 in production dependencies) via `npm audit fix`, removal of unused `onnxruntime-node` and `ts-deepmerge`, `mermaid` 12.3, and a `qs` override. Verified lint, tests and build; CI now enforces them.
+- **2026-12-14** — Stack-neutral deployment. Core now depends on `pg` 8.23 (any Postgres), `nodemailer` 10.6 (SMTP transport, used only when `EMAIL_TRANSPORT`/`SMTP_URL` select it; the advisories of §3.1 affected ≤ 8.0.4) and `@next/env`; `@vercel/postgres` removed. New advisories against cross-spawn (critical), dompurify (high) and minimatch (low) fixed with `npm audit fix`. `npm audit --omit=dev`: 0.

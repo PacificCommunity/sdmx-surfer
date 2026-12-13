@@ -43,10 +43,10 @@ cp .env.example .env.local
 npm install
 
 # 3. Apply the database migrations
-npx drizzle-kit migrate
+npm run surfer -- db migrate
 
 # 4. Add yourself as the first admin user
-npx tsx scripts/add-pilot-user.ts you@example.com --admin
+npm run surfer -- users add you@example.com --admin
 
 # 5. Start the dev server
 npm run dev
@@ -307,7 +307,8 @@ Tests use [Vitest](https://vitest.dev/) and live in `tests/` (one file per modul
 
 ```bash
 npx drizzle-kit generate # Generate migration SQL from packages/core/src/db/schema.ts
-npx drizzle-kit migrate  # Apply pending migrations (records them in drizzle.__drizzle_migrations)
+npm run surfer -- db status    # Applied and pending migrations; exits 1 while any is pending
+npm run surfer -- db migrate   # Apply pending migrations (records them in drizzle.__drizzle_migrations)
 npx drizzle-kit studio   # Open Drizzle Studio to browse data
 ```
 
@@ -322,7 +323,7 @@ The schema is defined in `packages/core/src/db/schema.ts`; `docs/current-archite
 Production (`sdmxsurfer.net`) builds from `main`; the development deployment (`sdmx-surfer.vercel.app`) builds from `dev`. Functions run in Sydney (`vercel.json`), next to the Neon database. See `docs/technical-reference.md` §19 for services, environment variables and the release procedure. To create the first admin user:
 
 ```bash
-npx tsx scripts/add-pilot-user.ts admin@example.com --admin
+npm run surfer -- users add admin@example.com --admin
 ```
 
 ### The reference app
@@ -330,7 +331,8 @@ npx tsx scripts/add-pilot-user.ts admin@example.com --admin
 `apps/reference` deploys as its own Vercel project with Root Directory `apps/reference`; its `vercel.json` schedules the same retention cron. It needs the same services and environment variables as the PDH app (`.env.example`), including `CRON_SECRET` for the cron and `MCP_GATEWAY_URL`. Before deploying, from `apps/reference`:
 
 ```bash
-npm run surfer -- check          # the configuration and route files, as the build checks them
+npm run surfer -- check          # the configuration, route files and brand stylesheet, as the build checks them
+npm run surfer -- check --env    # also the deployment stack and the variables it needs
 npx tsc --noEmit                 # the app typechecks on its own
 ```
 
@@ -349,7 +351,7 @@ BotID runs on Vercel through the app's generated `instrumentation-client.ts`; an
 
 ## Design System
 
-The UI follows the **Pacific Data Hub visual identity** (guidelines V1.0, 2025); see `docs/pdh-visual-alignment.md`. Tokens live in `app/globals.css` (over the neutral defaults in `packages/ui/src/styles.css`) and are mirrored for charts and export in the profile's `brand.theme` (`profiles/pdh/index.ts`). The earlier "Oceanic Data-Scapes" mockups in `stitch_assets/` are superseded.
+The UI follows the **Pacific Data Hub visual identity** (guidelines V1.0, 2025); see `docs/pdh-visual-alignment.md`. The palette lives in the profile's `brand.theme` (`profiles/pdh/index.ts`), which the root layout injects as CSS custom properties; `app/globals.css` (over the neutral defaults in `packages/ui/src/styles.css`) holds the rest of the identity: derived tints, contrast variants, the page pattern. The earlier "Oceanic Data-Scapes" mockups in `stitch_assets/` are superseded.
 
 ## Troubleshooting
 

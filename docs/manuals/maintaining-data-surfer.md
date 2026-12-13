@@ -6,7 +6,8 @@ conventions); this manual is the procedures. `CLAUDE.md` says where the
 current truth lives.
 
 To get a working copy, follow the README's Quick Start (`.env.example` →
-`.env.local`, migrations, a first admin with `scripts/add-pilot-user.ts`).
+`.env.local`, `npm run surfer -- db migrate`, a first admin with
+`npm run surfer -- users add <email> --admin`).
 Production is `sdmxsurfer.net` (branch `main`), development is
 `sdmx-surfer.vercel.app` (branch `dev`); the services behind them and the
 production environment variables are in `docs/technical-reference.md` §19.
@@ -26,12 +27,14 @@ flowchart TB
   REF --> CORE & UI
   CS --> CORE & UI
   UI --> CORE
-  CORE --> Neon[(Neon Postgres)]
+  CORE --> DB[("Postgres (Neon in production)")]
   CORE --> GW["sdmx-mcp-gateway (Railway, Baffelan/sdmx-mcp-gateway)"]
-  CORE --> Models["Vercel AI Gateway / Anthropic"]
+  CORE --> Models["Vercel AI Gateway, or a provider's API"]
+  CORE --> Mail["Resend, or SMTP"]
 ```
 
-Three rules hold it together, each enforced by a test:
+Three rules hold it together, each enforced by a test, and one module
+decides which services it runs on:
 
 1. **Direction.** Core imports neither UI nor a plugin; UI imports no plugin;
    no package imports an app (`tests/package-boundaries.test.ts`,
@@ -48,6 +51,16 @@ Three rules hold it together, each enforced by a test:
    wildcard, and the rest under `./internal/*`. Apps and extensions may not
    import `internal`; UI, tests and PDH's scripts may
    (`tests/package-interface.test.ts`, whose record must equal the exports).
+4. **The stack is configuration.** `packages/core/src/stack.ts`
+   `resolveStack(env)` decides the database driver (neon-http or a `pg`
+   pool), the email transport (Resend, SMTP or the development log), bot
+   protection (Vercel BotID or off) and the model route (AI Gateway or a
+   provider's API) from `DATABASE_DRIVER`, `EMAIL_TRANSPORT`,
+   `BOT_PROTECTION`, `PLATFORM_MODEL`, or, when unset, from what the
+   environment provides. Production resolves to neon-http, Resend, BotID and
+   the AI Gateway with no extra settings. Code reads these choices through
+   `resolveStack`, never from the variables; nothing else in core may assume
+   Vercel or Neon (`tests/stack.test.ts`, `tests/postgres.integration.test.ts`).
 
 ## 2. Checks
 
@@ -56,7 +69,8 @@ Three rules hold it together, each enforced by a test:
 | Types, both apps | `npx tsc --noEmit -p .` and `(cd apps/reference && npx tsc --noEmit)` | every change |
 | Lint | `npm run lint` | every change |
 | Tests | `npm test` (vitest; one file: `npx vitest run tests/<name>.test.ts`) | every change |
-| Configuration and generated files | `npm run surfer -- check`, and the same in `apps/reference` | every change to routes, profiles, packages |
+| Configuration and generated files | `npm run surfer -- check`, and the same in `apps/reference`; `-- check --env` also checks the environment and prints the stack | every change to routes, profiles, packages |
+| Plain Postgres | `TEST_DATABASE_URL=postgres://… npx vitest run tests/postgres.integration.test.ts`, then the same for `tests/user-accounts.test.ts`, on a throwaway database (the first drops its schemas; run them one at a time) | changes to the database layer, migrations, accounts |
 | Builds | `npm run build`, `(cd apps/reference && npm run build)` | before calling a branch ready; dev (Turbopack) and build (webpack) differ |
 | Packages as adopters get them | `scripts/packed-install.sh [reference] [pdh]` | changes to exports, dependencies, CSS, the CLI |
 | Contrast | `python3 scripts/audit-contrast.py [app-dir]`, from the repository root; it exits 0 either way, so read "below threshold" | colour changes |
@@ -65,8 +79,9 @@ Locally, builds and the packed install are memory-hungry: run one at a time,
 under a cap, e.g. `systemd-run --user --scope -q -p MemoryMax=6G npm run build`,
 and give the packed install a disk path (`PACKED_INSTALL_DIR`), not a
 memory-backed `/tmp`. CI (`.github/workflows/ci.yml`, on pull requests and
-pushes to `main`, so not on a direct push to `dev`) runs lint, tests, the
-PDH build, and the packed install for both apps.
+pushes to `main`, so not on a direct push to `dev`) runs lint, `surfer check`
+for both apps, tests, the PDH build, the packed install for both apps, and
+the two database tests on a `postgres:16` service.
 
 ## 3. Reviewing a change
 
@@ -132,9 +147,10 @@ For the reference app's profile, import `../apps/reference/surfer.config`
 3. If signed-out visitors may reach it, a `publicPaths` prefix in that same
    manifest (it must lead to one of the manifest's own files).
 4. If it is a state-changing request a bot might abuse, decide whether it
-   joins BotID's list (`packages/core/src/bot-protection.ts`;
-   `tests/bot-protection.test.ts` matches the list with the handlers that
-   call `checkBotId()`).
+   joins BotID's list (`packages/core/src/bot-protection.ts`), and have its
+   handler call `isAutomatedRequest()` (`bot-protection-server.ts`), never
+   `checkBotId()` directly: off Vercel that throws.
+   `tests/bot-protection.test.ts` matches the list with the handlers.
 5. `npm run surfer -- routes sync` here and in `apps/reference`; commit the
    generated files (the route file and `proxy.ts`, whose matcher carries the
    `publicPaths`). Until then `surfer check` reports the file missing and
@@ -200,8 +216,10 @@ breaking change for adopters once published.
    `.env.local` there), writes the migration into `packages/core/drizzle/`
    (with `drizzle.config.ts` at the root). With no schema change it says
    "No schema changes, nothing to migrate" and writes nothing.
-3. The driver is `drizzle-orm/neon-http`: no transactions; order writes so a
-   partial failure can be retried (see `account-deletion.ts`).
+3. The driver is the stack's: `drizzle-orm/neon-http` on Neon, a `pg` pool
+   elsewhere (`db/connection.ts`). Write for neon-http: no transactions;
+   order writes so a partial failure can be retried (see
+   `account-deletion.ts`). Run the plain-Postgres tests (section 2).
 4. Anything stored about a person needs a retention rule
    (`packages/core/src/retention.ts`) and a line on `/about` ("What we
    record").
@@ -215,11 +233,15 @@ breaking change for adopters once published.
 - Tools offered to the agent: `packages/core/src/mcp-tool-policy.ts`
   (`MCP_TOOL_ALLOWLIST` overrides); every gateway call goes through
   `prepareGatewayRequest` (`gateway-request.ts`).
-- Models: `packages/core/src/platform-models.ts` and `model-router.ts`.
-  After changing them, `npx tsx scripts/smoke-gateway.ts` calls each
-  platform model through the Vercel AI Gateway and Anthropic directly
-  (needs `AI_GATEWAY_API_KEY` and `ANTHROPIC_API_KEY` in `.env.local`; the
-  calls are billed). It does not touch the MCP gateway.
+- Models: `packages/core/src/platform-models.ts` (the catalogue and
+  `PLATFORM_KEY_VARIABLES`) and `model-router.ts` (gateway or direct, from the
+  stack). Cost per turn: `model-pricing.ts` `stepCostUsd` (the gateway's
+  figure, or a list-price estimate for a direct platform key; a model without
+  a price records none and escapes the budget cap). After changing them,
+  `npx tsx scripts/smoke-gateway.ts` calls each platform model through the
+  Vercel AI Gateway and Anthropic directly (needs `AI_GATEWAY_API_KEY` and
+  `ANTHROPIC_API_KEY` in `.env.local`; the calls are billed). It does not
+  touch the MCP gateway.
 - The grounding rule: every figure in a reply or a dashboard comes from a
   data tool.
 
@@ -228,9 +250,16 @@ breaking change for adopters once published.
 - Client components read `useSurferProfile()` (`ClientProfile`); shared
   components take props; only pages, layouts and `root-layout.tsx` read the
   profile.
-- PDH's tokens: `app/globals.css`, mirrored in `profiles/pdh` `brand.theme`;
-  UI's neutral defaults: `packages/ui/src/styles.css`, mirrored in core's
-  `profile/defaults.ts`. `tests/brand-tokens.test.ts` checks both apps.
+- The palette (13 colours and the chart palette) lives only in the profile's
+  `brand.theme`: `profiles/pdh/index.ts` for PDH, core's
+  `profile/defaults.ts` `NEUTRAL_THEME` for the neutral one. `SurferRootLayout`
+  injects it as CSS custom properties (`packages/core/src/brand-tokens.ts`).
+  `app/globals.css` holds what CSS alone owns (derived tints pinned to the
+  guidelines, contrast variants, the pattern); `packages/ui/src/styles.css`
+  holds the fallbacks, equal to `NEUTRAL_THEME`, with derived tints computed
+  from the palette. `tests/brand-tokens.test.ts` and `surfer check` refuse a
+  palette token in an app's CSS. Keep derived (`color-mix`) tokens out of the
+  PDF export area: html2canvas cannot parse the colours they resolve to.
 - The pattern goes around content, never under it
   (`packages/ui/src/components/brand-field.tsx`).
 
@@ -255,10 +284,10 @@ and Vercel together.
 1. Merge to `dev`; Vercel deploys the development site against the
    development database branch. Check the change there.
 2. If the release adds migrations: back up production (`pg_dump` into
-   `~/sdmx-backups/`), compare `packages/core/drizzle/meta/_journal.json`
-   with the database's `drizzle.__drizzle_migrations`, then apply the new
-   migrations in order (`npx drizzle-kit migrate` with production's
-   `DATABASE_URL`).
+   `~/sdmx-backups/`), then run `npm run surfer -- db status` and
+   `npm run surfer -- db migrate` with production's connection string in the
+   shell (`POSTGRES_URL_NON_POOLING=… npm run surfer -- db status`; the shell
+   wins over `.env.local`, which points at the development database).
 3. Set new environment variables in Vercel for Production.
 4. Fast-forward `main` to `dev`; Vercel deploys production.
 5. Check `x-vercel-id` on an API response (`…::syd1::…`) and smoke-test what

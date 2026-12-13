@@ -8,6 +8,25 @@ adapting their own Surfer. The manuals that go with it are
 `docs/manuals/deploying-your-own-surfer.md`; their walkthroughs found or
 confirmed the issues below.
 
+## Status after the follow-up (same day)
+
+SPC decided to make the deployment stack configuration, so Surfer survives a
+move off Vercel and Neon, and to close the adopter gaps below.
+
+| Finding | Decision | Status |
+|---|---|---|
+| 1. Neon only | fix | Fixed: `DATABASE_DRIVER` / any Postgres through a `pg` pool; CI runs the migrations and core's queries on Postgres 16 |
+| 2. Provider registry and gateway | accepted | An adopter opens a pull request; SPC adds the provider to core and the gateway |
+| 3. No published packages | do soon | The npm organisation `sdmx-surfer` exists; publishing pending |
+| 4. No migration command | fix | Fixed: `surfer db migrate`, `surfer db status` |
+| 5. No first-account command | fix | Fixed: `surfer users` `add`, `password`, `admin`, `list` |
+| 6. Brand written twice | fix: profile wins, CSS is the fallback | Fixed: the root layout injects `profile.brand.theme`; `surfer check` refuses a palette token in app CSS |
+| 7. Models fixed in core | fix (stack) | Fixed: `PLATFORM_MODEL` with a provider's own key, `OPENAI_BASE_URL` for compatible endpoints |
+| 8. Operations assume Vercel | fix (stack) | Fixed: bot protection off unless on Vercel, `surfer retention run`, SMTP transport |
+| 10. Errors surface late | fix | Fixed: `surfer check --env` prints the stack and the missing variables |
+
+The adopter manual describes the result; the findings below are as found.
+
 ## What an adopter touches
 
 | Surface | Where | Checked by |

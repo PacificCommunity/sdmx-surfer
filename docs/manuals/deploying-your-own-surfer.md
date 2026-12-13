@@ -22,11 +22,12 @@ profile, a stylesheet, and files the `surfer` command writes for you.
 
 ```mermaid
 flowchart LR
-  Browser --> App["Your app (Next.js)"]
+  Browser --> App["Your app (Next.js on Node)"]
   App --> Core["@sdmx-surfer/core + ui"]
-  Core --> DB[(Neon Postgres)]
+  Core --> DB[(Postgres: Neon or your own)]
   Core --> GW[SDMx MCP gateway]
   Core --> LLM[Model provider]
+  Core --> Mail[Email: SMTP or Resend]
   GW --> API[Your SDMx API]
   Browser -->|charts fetch data directly| API
 ```
@@ -38,11 +39,14 @@ flowchart LR
 | Your SDMx API in Surfer's registry | Surfer fetches, links and allows data only from registered providers | Registered today: SPC, FBOS, SBS, OECD, ESTAT, UNICEF, IMF, ECB, ILO, ABS, STATSNZ, BIS, FSO, STATEC, NBB. Not listed? Ask SPC: the provider has to be added to core and to the gateway. |
 | Your API serves SDMX-JSON with CORS | Charts are drawn in the browser, from your API | Check: `curl -sI -H "Origin: https://example.org" -H "Accept: application/vnd.sdmx.data+json" "<a data URL>"` shows `access-control-allow-origin`. |
 | An SDMx MCP gateway | The agent discovers data through it | Use SPC's shared gateway (ask SPC for its URL and a token) or run your own from `github.com/Baffelan/sdmx-mcp-gateway`. |
-| A **Neon** Postgres database | Sessions, users, usage | Surfer's database driver speaks Neon's HTTP API only; a self-hosted Postgres does not work today. |
-| A model provider | The agent | A Vercel AI Gateway key, or an Anthropic API key. |
-| An email sender or an OAuth app | Sign-in | Resend for magic links (required in production unless you use OAuth only), or Google / Microsoft Entra / GitHub. |
-| Hosting for Next.js 16 | | Vercel is what SPC runs and tests. Elsewhere, see section 11. |
+| A Postgres database | Sessions, users, usage | Any Postgres 16 or later: your own server, a managed service, or Neon. |
+| A model provider | The agent | An Anthropic, OpenAI (or OpenAI-compatible, e.g. Azure OpenAI), Google or Mistral API key; or a Vercel AI Gateway key. |
+| An email server or an OAuth app | Sign-in | SMTP (any mail server) or Resend for magic links, or Google / Microsoft Entra / GitHub sign-in. Passwords set by an administrator work without either. |
+| A host for Next.js 16 | | Any Node server (`npm start`), or Vercel. Section 11. |
 | Node 22 or later, npm | | |
+
+Surfer picks how it talks to each service from your environment (section 9):
+`surfer check --env` prints what it chose.
 
 ## 3. Get the packages
 
@@ -95,13 +99,13 @@ Then `npm install`. What you have:
 |---|---|
 | `profile/index.ts` | yes: your organisation, provider, words (section 5) |
 | `profile/agent.ts` | yes: what the agent should know about your data (section 6) |
-| `app/globals.css` | yes: your colours (section 7) |
+| `app/globals.css` | rarely: the palette goes in the profile (section 7); this file holds only what the profile has no setting for |
 | `app/layout.tsx` | rarely: metadata and global CSS imports |
 | `surfer.routes.ts` | when you add an extension or a public asset (section 8) |
 | `surfer.config.ts`, `surfer.agent.ts` | no: they hand your profiles to Surfer |
 | `next.config.ts` | rarely: `withSurfer()` adds Surfer's settings to yours |
 | `app/**` route files, `proxy.ts`, `instrumentation-client.ts`, `app/surfer.css`, the `@sdmx-surfer/*` paths in `tsconfig.json` | **no**: written by `npx surfer routes sync` |
-| `vercel.json` | on Vercel: the region and the retention cron |
+| `vercel.json` | only on Vercel: the region and the retention cron; delete it elsewhere |
 
 ## 5. Your profile
 
@@ -140,7 +144,7 @@ export const statecProfile = defineProfile({
     ],
   },
   site: { canonicalOrigin: "https://surfer.statec.lu" },
-  brand: { theme: { colors: { primary: "#0b5394" } } },
+  brand: { theme: { colors: { primary: "#0b5394", secondary: "#4a90c2" } } },
   footer: { copyright: (year) => "© " + year + " STATEC" },
 });
 ```
@@ -230,26 +234,32 @@ Again, match the export name with `surfer.agent.ts`.
 
 ## 7. Your colours
 
-Colours are set twice, and the two must agree:
+The palette goes in one place, the profile's `brand.theme`:
 
-- **For the pages**, in `app/globals.css`, after the imports, in an `@theme`
-  block. The tokens you can set are those in `@sdmx-surfer/ui/styles.css`
-  (`--color-primary`, `--color-secondary`, surfaces, text, `--color-chart-1`
-  to `-7`, …).
-- **For charts and exports**, in the profile's `brand.theme.colors` and
-  `brand.theme.chartPalette`, which cannot read CSS.
-
-```css
-@import "tailwindcss";
-@import "./surfer.css";
-
-@theme {
-  --color-primary: #0b5394;
-}
+```ts
+brand: {
+  theme: {
+    colors: { primary: "#0b5394", secondary: "#4a90c2", tertiary: "#e69138" },
+    chartPalette: ["#0b5394", "#4a90c2", "#e69138", "#6aa84f", "#a64d79", "#45818e", "#999999"],
+  },
+},
 ```
 
-Nothing in your app checks that the two agree; a mismatch shows as charts
-in another palette than the pages.
+Its 13 colours (`primary`, `primaryContainer`, `secondary`,
+`secondaryContainer`, `onSecondaryContainer`, `tertiary`,
+`tertiaryContainer`, `surface`, `surfaceLow`, `surfaceHigh`, `onSurface`,
+`onSurfaceVariant`, `textMuted`) and the chart palette are written onto every
+page as CSS custom properties, and charts, PDF and image export and emails
+read the same values. Any you leave out keep the neutral default. Tints
+derived from them (hover shades, links, accents) follow by themselves.
+
+`app/globals.css` is for what the profile has no setting for: pinning a
+derived tint to an exact value, fonts, radii, shadows, the page pattern. Its
+header comment lists which tokens are which. Setting a palette token there
+has no effect, and `surfer check` reports it.
+
+Check the contrast of your palette: `python3 scripts/audit-contrast.py <app-dir>`
+in SPC's repository reads your profile and reports pairs below WCAG AA.
 
 ## 8. Generated files and the check
 
@@ -265,7 +275,8 @@ npx tsc --noEmit
 
 `surfer check` names the problem: an unknown provider, a provider outside
 `data.endpoints`, a map preset on a host you did not list, an extension
-whose plugin is missing from the profile, a generated file out of date.
+whose plugin is missing from the profile, a palette token set in CSS, a
+generated file out of date. It needs no secrets, so it can run in CI.
 
 `surfer.routes.ts` exports `ROUTES`: core's and UI's routes (keep them),
 your extensions (section 13), and `publicAssets`, the paths under `public/`
@@ -274,54 +285,70 @@ sign-in page).
 
 ## 9. Environment
 
-Copy what you need into `.env.local` (development) or your host's settings.
-The minimum:
+Copy what you need into `.env.local` (development) or your host's settings;
+`.env.example` in SPC's repository documents every variable. The `surfer`
+command reads the same files as Next.
+
+**The minimum:**
 
 | Variable | Value |
 |---|---|
-| `DATABASE_URL` | your Neon connection string. If `POSTGRES_URL_NON_POOLING` or `POSTGRES_URL` is also set, the app uses that one first; the migrations below read only `DATABASE_URL` |
+| `DATABASE_URL` | your Postgres connection string. `POSTGRES_URL_NON_POOLING` and `POSTGRES_URL`, when set, take precedence (Vercel's Neon integration sets them) |
 | `NEXTAUTH_SECRET` | `openssl rand -base64 32` |
 | `NEXTAUTH_URL` | the exact origin users see, port included (`http://localhost:3000` locally); every request from another origin is refused as cross-site |
 | `MCP_GATEWAY_URL`, `MCP_AUTH_TOKEN` | the gateway's `/mcp` URL and its token |
-| `AI_GATEWAY_API_KEY` and `USE_AI_GATEWAY=1`, or `ANTHROPIC_API_KEY` | the model provider |
+| a model key | e.g. `ANTHROPIC_API_KEY`, or `PLATFORM_MODEL=openai/<model>` with `OPENAI_API_KEY` (below) |
 | `ENCRYPTION_SECRET` | `openssl rand -hex 32` (encrypts users' own model keys) |
+| `SMTP_URL` or `RESEND_API_KEY`, and `EMAIL_FROM` | outgoing email; without either, development prints emails in the server log and production refuses to send |
 | `AUTH_BOOTSTRAP_ADMINS` | your address: always admitted, always an administrator |
-| `RESEND_API_KEY`, `EMAIL_FROM` | production magic links; without them, development prints the link in the server log |
-| `CRON_SECRET` | `openssl rand -hex 32`, for the daily retention job |
 
-Optional groups, all documented in SPC's `.env.example`: OAuth providers
-(`AUTH_GOOGLE_ID`, …, `AUTH_OPEN_SIGNUP_PROVIDERS`), usage caps
-(`OPEN_TIER_DAILY_TURNS`, `OPEN_TIER_MAX_DASHBOARDS`, `AI_BUDGET_CAP_USD`),
-the chat kill switch (`AI_CHAT_DISABLED=1`), the gateway tools offered to the
-agent (`MCP_TOOL_ALLOWLIST`).
+**How Surfer reaches each service.** Each choice can be set; when it is not,
+it follows from what the environment provides:
+
+| Variable | Values | When unset |
+|---|---|---|
+| `DATABASE_DRIVER` | `postgres` (a connection pool, at most 10 connections), `neon-http` (Neon's HTTP API) | `neon-http` for a `*.neon.tech` host, else `postgres` |
+| `EMAIL_TRANSPORT` | `smtp` (`SMTP_URL=smtp://user:pass@host:587`, or `smtps://…:465`), `resend`, `log` | `resend` with `RESEND_API_KEY`, `smtp` with `SMTP_URL`, else `log` |
+| `BOT_PROTECTION` | `vercel-botid`, `off` | `vercel-botid` on Vercel, else `off`; read at build time too, so rebuild after changing it |
+| `PLATFORM_MODEL` | `<provider>/<model>`, e.g. `anthropic/claude-sonnet-5-5`, `openai/gpt-6.1-terra` | through the Vercel AI Gateway (`USE_AI_GATEWAY=1` with `AI_GATEWAY_API_KEY`): `openai/gpt-6.1-terra`; else `anthropic/claude-sonnet-5-5` |
+
+Without the AI Gateway, the platform model is called with its provider's
+key: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_AI_API_KEY` or
+`MISTRAL_API_KEY`. `OPENAI_BASE_URL` points the platform's OpenAI key at an
+OpenAI-compatible server (Azure OpenAI, a local model). Each key you set
+also offers that provider's models in the builder's model picker. Zero data
+retention is a setting of the account behind a direct key, not of Surfer;
+through the AI Gateway, Surfer requests it on every call.
+
+```bash
+npx surfer check --env   # prints the stack, lists missing variables; exit 1 if any is required
+```
+
+Optional groups: OAuth providers (`AUTH_GOOGLE_ID`, …,
+`AUTH_OPEN_SIGNUP_PROVIDERS`), usage caps (`OPEN_TIER_DAILY_TURNS`,
+`OPEN_TIER_MAX_DASHBOARDS`, `AI_BUDGET_CAP_USD`), the chat kill switch
+(`AI_CHAT_DISABLED=1`), the gateway tools offered to the agent
+(`MCP_TOOL_ALLOWLIST`), `CRON_SECRET` (only for the retention route, below).
 
 ## 10. Database
 
-Create a Neon project and apply core's migrations, which ship inside the
-package. Until `surfer` has a migrate command, use drizzle-kit:
+Create an empty Postgres database, then apply core's migrations, which ship
+inside the package:
 
 ```bash
-npm install --save-dev drizzle-kit pg
+npx surfer db status    # what is applied and what is pending; exit 1 while anything is pending
+npx surfer db migrate   # apply the pending ones
 ```
 
-`drizzle.config.ts`:
+Both use the same connection string and driver as the app, and print the
+driver and host (never the password). Run `db migrate` after every upgrade
+of `@sdmx-surfer/core`; it applies only what the database lacks. A deploy
+script can run `surfer db status || surfer db migrate` before starting the
+new version.
 
-```ts
-import { defineConfig } from "drizzle-kit";
-
-export default defineConfig({
-  dialect: "postgresql",
-  out: "./node_modules/@sdmx-surfer/core/drizzle",
-  dbCredentials: { url: process.env.DATABASE_URL! },
-});
-```
-
-```bash
-DATABASE_URL="<your connection string>" npx drizzle-kit migrate
-```
-
-Run it again after every upgrade of `@sdmx-surfer/core`; it applies only the
-migrations the database does not have.
+On a serverless host with a plain Postgres, put a transaction pooler
+(PgBouncer, or your provider's pooled endpoint) in front: each function
+instance keeps its own pool.
 
 ## 11. Run, build, deploy
 
@@ -333,26 +360,38 @@ npm run build     # production build (webpack)
 On another port (`npm run dev -- -p 3001`), set `NEXTAUTH_URL` to match,
 or every sign-in request is refused as cross-site.
 
-**First sign-in.** Open `/login` and enter the address you put in
-`AUTH_BOOTSTRAP_ADMINS`. In development without Resend, the sign-in link is
-printed in the terminal running `npm run dev`. You arrive as an
-administrator; invite others from Admin → Invites, or admit whole domains
-from Admin → Domains.
+**First administrator.** Either way:
 
-**On Vercel.** Import the repository, set the environment for Production,
-and deploy. `vercel.json` schedules the retention job; set `"regions"` to
-the region nearest your database. BotID (bot protection on sign-up) works
-on Vercel only.
+- Put your address in `AUTH_BOOTSTRAP_ADMINS`, open `/login`, and sign in
+  with the emailed link (in development without an email server, the link is
+  printed in the terminal running `npm run dev`).
+- Or, without email, from the command line:
 
-**Elsewhere.** `npm run build && npm start` runs a Node server. You lose
-BotID, and must call the retention job yourself once a day:
+  ```bash
+  npx surfer users add you@statec.lu --admin
+  npx surfer users password you@statec.lu      # prompts; or pipe it in; --generate prints one
+  ```
+
+  and sign in with the password.
+
+Then invite others from Admin → Invites, admit whole domains from Admin →
+Domains, or use `surfer users add|admin|list`.
+
+**On any Node host.** `npm run build && npm start` runs the server
+(`PORT` sets its port). Run it behind your reverse proxy with TLS, and give
+the proxy a request timeout of at least 300 seconds: chat turns can run for
+minutes. Once a day, run the retention purge:
 
 ```bash
-curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://surfer.example.org/api/cron/retention
+npx surfer retention run        # e.g. from cron or a systemd timer, in the app's directory
 ```
 
-Chat turns can run for minutes; give the server and any proxy in front of
-it a request timeout of at least 300 seconds.
+(or call `GET /api/cron/retention` with `Authorization: Bearer $CRON_SECRET`).
+Bot protection is off; sign-up still requires an admitted address.
+
+**On Vercel.** Import the repository, set the environment for Production,
+and deploy. `vercel.json` schedules the retention job and sets the region;
+set `"regions"` to the one nearest your database. BotID protects sign-up.
 
 **Check it works.** Signed out, `/login`, `/about` and `/gallery` answer;
 `/` and `/builder` redirect to sign-in. Signed in: Explore lists your
@@ -366,8 +405,7 @@ since 1990") produces a dashboard whose charts load from your API.
   build script can make today.
 - **Coverage** (which areas and years have data) needs SPC's coverage
   artifact; without it the agent works from the gateway's availability.
-- **Account administration** happens in the Admin pages; there are no
-  command-line user tools yet.
+- **Accounts** are managed in the Admin pages or with `surfer users`.
 
 ## 13. Extensions
 
@@ -410,16 +448,17 @@ and UI's components (`@sdmx-surfer/ui/components/…`).
 1. Point the dependencies at the new version (or new tarballs) and
    `npm install`.
 2. `npx surfer routes sync`, then `npx surfer check` and `npx tsc --noEmit`.
-3. Apply new migrations (section 10).
+3. `npx surfer db migrate`.
 4. Read the release notes for new required settings.
 5. Build and deploy.
 
 ## 15. Limits today
 
-- Neon only, for the database.
-- Providers only from Surfer's registry and the gateway.
-- Models: SPC's platform list (through the Vercel AI Gateway or Anthropic),
-  plus each user's own keys.
-- No command-line tools for migrations or users yet.
+- Providers only from Surfer's registry and the gateway: a new provider is a
+  pull request to SPC's repository and the gateway's.
+- Semantic search and coverage need SPC's index builders.
+- Bot protection only with Vercel BotID.
+- The email proof of address (sign-up by sending an email) needs Resend
+  Receiving; sending works with any transport.
 
 These are tracked in `docs/superpowers/specs/2026-12-14-configuration-api-review.md`.

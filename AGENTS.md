@@ -23,7 +23,7 @@ flowchart LR
 - **Dashboard config:** the model writes an *intent-level* config (`packages/core/src/dashboard-authoring.ts`). It is compiled server-side to the library schema (`packages/core/src/dashboard-schema.ts`, zod) and checked by `packages/core/src/dashboard-safety.ts`. `sanitizeDashboard` is the single enforcement point: it applies the data-host allowlist, strips markup, and limits `extraOptions` to presentation-only keys (the rule lives in `packages/core/src/extra-options.ts`). It runs on `update_dashboard`, session saves and public reads. Publishing (`packages/core/src/routes/api/sessions/[id]/publish.ts`) runs a quota check, then `dashboardReferenceProblems`. Public reads (`packages/core/src/routes/api/public/dashboards/[id].ts`) re-sanitise on every read and return `no-store`.
 - **Security headers:** `next.config.ts` sets CSP, HSTS, `nosniff`, `Referrer-Policy` and `Permissions-Policy` through two non-overlapping header entries. `/p/:id` may be framed by SPC sites (`frame-ancestors` list, no `X-Frame-Options`); every other path gets `frame-ancestors 'self'` plus `X-Frame-Options: SAMEORIGIN`. Header values are built in `packages/core/src/content-security-policy.ts`.
 - **Sessions:** JWT sessions last 7 days (`packages/core/src/auth.config.ts`). The Node `jwt` callback re-checks the user against the DB every 5 minutes (`packages/core/src/session-revalidation.ts`), signs out removed or un-admitted users, and refreshes the role.
-- **Retention:** a daily Vercel Cron (`vercel.json`) calls `GET /api/cron/retention`, authenticated with `Authorization: Bearer $CRON_SECRET`. `packages/core/src/retention.ts`:
+- **Retention:** a daily Vercel Cron (`vercel.json`) calls `GET /api/cron/retention`, authenticated with `Authorization: Bearer $CRON_SECRET`; elsewhere a scheduler runs `npm run surfer -- retention run`. `packages/core/src/retention.ts`:
   - redacts `usage_logs` text after 3 months, keeping cost and token columns for the budget cap;
   - deletes `auth_events` after 90 days;
   - hard-deletes sessions 30 days after soft-delete;
@@ -65,7 +65,7 @@ npm run build-index    # rebuild models/dataflow-index.json (needs MCP gateway; 
 npm run build-coverage # incremental models/dataflow-coverage.json (--force, --only A,B)
 npm run report:provenance            # read-only diagnostic
 npm run surfer -- routes sync        # rewrite app/ from the route manifests; `routes check` reports drift
-npm run surfer -- check              # the app's configuration, as withSurfer() checks it, and its route files, outside Next
+npm run surfer -- check              # the app's configuration, as withSurfer() checks it, its route files and brand stylesheet, outside Next; --env adds the deployment stack and its variables
 scripts/packed-install.sh [reference] [pdh]   # install the packed packages into copies of the apps outside the workspace and check them (~4 GB: set PACKED_INSTALL_DIR to a disk path)
 (cd apps/reference && npm run build)  # the reference app; dev, build and surfer work the same there
 npx drizzle-kit generate             # new migration from packages/core/src/db/schema.ts (no npm script)
@@ -73,8 +73,9 @@ npx drizzle-kit generate             # new migration from packages/core/src/db/s
 Country Snapshots regeneration must run in this order: `npm run import:country-snapshots`, then `npx tsx scripts/generate-dataflow-dimensions.ts` (it reads the catalogue the import writes), then `npm run consolidate:country-snapshots` (it skips flows without dimensions), then `npm run augment:country-snapshot-types`. Re-running import wipes consolidation.
 
 Ops scripts that hit the real DB or external services:
-- `npx tsx scripts/add-pilot-user.ts <email> [--admin]`
-- `npm run set-password -- <email>` (the user must be admitted first)
+- `npm run surfer -- db status|migrate`: pending migrations (exit 1 while any is pending), apply them
+- `npm run surfer -- users add <email> [--admin]`, `users password <email> [--generate]` (hidden prompt, or stdin when piped; the user must be admitted first), `users admin <email> [--revoke]`, `users list`
+- `npm run surfer -- retention run`: the daily retention purge, for hosts without Vercel Cron
 - `scripts/seed-allowed-domains.mts` (dry run unless `--write`)
 - `scripts/migrate-extra-options.mts` (`--inventory`, `--dry-run`, or `--apply`)
 - `scripts/training-accounts.ts` (`--park` or `--delete`)
@@ -93,10 +94,12 @@ Do not run any of these without being asked.
   3. On failure, return `Response.json({ error: "Unauthorized" }, { status: 401 })`.
   4. Validate the body with zod.
 - **Error shapes:** errors are `{ error }`. Caps and quota add `message` (and `used`/`cap`). Never leak provider or LLM errors: chat returns a generic 500.
-- **Bot protection:** a public `POST` endpoint that calls `checkBotId()` must be listed in `packages/core/src/bot-protection.ts`, which the browser half reads (each app's generated `instrumentation-client.ts`); `tests/bot-protection.test.ts` checks the two agree.
-- **DB:** `packages/core/src/db/index.ts` uses `drizzle-orm/neon-http`, so `db.transaction` is unavailable. Use conditional updates (`where consumed_at is null`), `onConflictDoNothing`, and owner-scoped `where` clauses. Sessions soft-delete via `deleted_at`.
-  - The URL is chosen in this order: `POSTGRES_URL_NON_POOLING`, then `POSTGRES_URL`, then `DATABASE_URL`. `drizzle.config.ts` reads only `DATABASE_URL` from `.env.local`.
+- **Deployment stack:** `packages/core/src/stack.ts` `resolveStack(env)` decides the database driver, email transport, bot protection and model route from the environment (`DATABASE_DRIVER`, `EMAIL_TRANSPORT`, `BOT_PROTECTION`, `PLATFORM_MODEL`, else inferred: Neon host, `RESEND_API_KEY`/`SMTP_URL`, `VERCEL=1`, `USE_AI_GATEWAY`). Read these choices through it, never from the variables directly. Production (Vercel + Neon) resolves to neon-http, resend, vercel-botid, ai-gateway with no extra settings.
+- **Bot protection:** a public `POST` endpoint that classifies requests calls `isAutomatedRequest()` (`packages/core/src/bot-protection-server.ts`, which calls `checkBotId()` only when the stack says vercel-botid) and must be listed in `packages/core/src/bot-protection.ts`, which the browser half reads (each app's generated `instrumentation-client.ts`, enabled by the build-time `SURFER_BOT_PROTECTION` that `withSurfer` sets); `tests/bot-protection.test.ts` checks the two agree.
+- **DB:** `packages/core/src/db/index.ts` builds `db` with the stack's driver: `drizzle-orm/neon-http` for Neon, `drizzle-orm/node-postgres` (pool of 10) for any other Postgres; both are typed as `SurferDatabase` (`db/connection.ts`). `db.transaction` is off-limits on both, because neon-http has none. Use conditional updates (`where consumed_at is null`), `onConflictDoNothing`, and owner-scoped `where` clauses. Sessions soft-delete via `deleted_at`.
+  - The URL is chosen in this order: `POSTGRES_URL_NON_POOLING`, then `POSTGRES_URL`, then `DATABASE_URL`. `surfer db migrate|status` uses the same order and driver; `drizzle.config.ts` (for `drizzle-kit generate`) reads only `DATABASE_URL` from `.env.local`.
   - Scripts must load dotenv **before** dynamically importing `packages/core/src/db`.
+  - `tests/postgres.integration.test.ts` runs on a throwaway Postgres when `TEST_DATABASE_URL` is set (CI's `postgres` job); it drops the database's schemas first.
 - **Logging/usage:** `createRequestLogger(userId, sessionId)` (`packages/core/src/logger.ts`) writes `usage_logs` and swallows its own errors. `session_id` has an FK to `dashboard_sessions`, so snapshot chat passes `"anonymous"`. Caps live in `packages/core/src/usage-caps.ts` and `packages/country-snapshots/src/turn-cap.ts`.
 - **Secrets:** BYOK keys go through `packages/core/src/encryption.ts` (AES-256-GCM, per-provider HMAC key from `ENCRYPTION_SECRET`; decryption also tries `ENCRYPTION_SECRET_PREVIOUS`). An unreadable key logs a warning without key material and falls back to the platform key. The settings keys API flags it `unreadable`, and the builder hides its BYOK models. Read env vars from `process.env`. Never hardcode gateway URLs, and never put secrets in `NEXT_PUBLIC_*`.
 - **AI Gateway options:** `providerOptionsFor` (`packages/core/src/model-router.ts`) sends `zeroDataRetention` for models flagged in `packages/core/src/platform-models.ts` and `disallowPromptTraining` on every gateway request. A new platform model needs its `zeroDataRetention` flag checked live.
@@ -104,9 +107,9 @@ Do not run any of these without being asked.
 - **Package boundaries:** core imports neither UI nor a plugin, UI imports no plugin, and no package imports an app file (`eslint.config.mjs`, `tests/package-boundaries.test.ts`, which also keeps the snapshot content out of client components). Each package and app declares every package it imports (`tests/package-dependencies.test.ts`): undeclared imports resolve in the workspace but not in a scoped install such as Vercel's.
 - **Profile boundary:** only `surfer.config.ts` and `surfer.agent.ts` import from `profiles/`; enforced by `@typescript-eslint/no-restricted-imports` in `eslint.config.mjs` and `tests/profile-boundary.test.ts`. The product's name is `profile.product.name`; no package writes "Data Surfer" (`tests/core-neutrality.test.ts`).
 - **Generated files:** do not hand-edit `content/country-snapshots/catalogue.generated.ts`, `chart-types.generated.ts` or `models/*.json`. Change the generating script instead.
-- **Design tokens:** Tailwind v4 CSS-first `@theme`. `packages/ui/src/styles.css` holds the neutral defaults and every shared rule; `app/globals.css` imports it and sets the PDH identity (navy `#223b83`, turquoise `#00a6c8`, orange `#e37b0a`, the page pattern). Inter, headings at 600; small radii as on the live PDH sites: 4px tags and nav, 6px buttons, cards and inputs; flat cards with a `#e9ecef` edge. There is no `tailwind.config.*`.
+- **Design tokens:** Tailwind v4 CSS-first `@theme`. `packages/ui/src/styles.css` holds the neutral defaults and every shared rule; `app/globals.css` imports it and sets what PDH's CSS owns (derived tints, contrast variants, the page pattern). Inter, headings at 600; small radii as on the live PDH sites: 4px tags and nav, 6px buttons, cards and inputs; flat cards with a `#e9ecef` edge. There is no `tailwind.config.*`.
   - Chrome follows the live PDH tool bars and footer (`docs/pdh-visual-alignment.md`, "What the live sites do"): `AppHeader` and `AppFooter` on every user-facing page; text buttons are not pills.
-  - `profile.brand.theme` mirrors the tokens for charts and export (read by `packages/ui/src/lib/brand-theme.ts`). Change both together; `tests/brand-tokens.test.ts` fails when they disagree.
+  - The palette (13 theme colours and the chart palette: navy `#223b83`, turquoise `#00a6c8`, orange `#e37b0a`, …) lives only in `profile.brand.theme`; `SurferRootLayout` injects it as CSS custom properties (`packages/core/src/brand-tokens.ts`), overriding the stylesheet's fallbacks. An app's CSS must not set those tokens: `surfer check` and `tests/brand-tokens.test.ts` fail when it does.
   - Keep the contrast variants (`accent-on-dark`, `brand-icon`, `brand-pattern`) as they are.
   - The pattern goes around content, never under it (`brand-field.tsx` `patternArea`).
   - Ignore the "Oceanic Data-Scapes" design in `stitch_assets/` and in README.
@@ -136,7 +139,7 @@ Do not run any of these without being asked.
 - Next 16.2 / React 19.2 / AI SDK 6 / Auth.js v5 / Drizzle 0.45 / Tailwind 4 / Vitest 4.
 - Dev (Turbopack) and build (webpack) use different bundlers, so passing dev does not mean the build passes. `turbopack.root` is pinned because of a stray parent lockfile.
 - **Build cache trap:** webpack and Vercel's build cache key packages by version. When a dependency changes contents under the same version, delete `.next` locally, or deploy once with `VERCEL_FORCE_NO_BUILD_CACHE=1`.
-- Migrations live in `packages/core/drizzle/`. Apply them with `npx drizzle-kit migrate` from the repository root (its config loads `.env.local` from the working directory), after comparing `packages/core/drizzle/meta/_journal.json` with the target database's `drizzle.__drizzle_migrations`.
+- Migrations live in `packages/core/drizzle/`. Apply them with `npm run surfer -- db migrate` (it loads the app's `.env*` as Next does and uses the deployment's database driver), after `npm run surfer -- db status` and comparing `packages/core/drizzle/meta/_journal.json` with the target database's `drizzle.__drizzle_migrations`.
 - Deploys go to Vercel. Treat functions as stateless; use `waitUntil` for post-response work, and AI Gateway model strings (`USE_AI_GATEWAY=1`). Check current model IDs at `https://ai-gateway.vercel.sh/v1/models` rather than from memory.
 - Server functions are pinned to Sydney (`"regions": ["syd1"]` in `vercel.json`) next to the Neon database (`ap-southeast-2`); the MCP gateway runs on Railway in Singapore (`asia-southeast1`). Keep new data services in the same area, or every query crosses an ocean.
 

@@ -75,7 +75,7 @@ The AI agent produces **JSON configs, not code**. The preferred output is the si
 - **AI SDK v6** over LangChain/LangGraph: single-language stack (TypeScript throughout), native streaming to React, first-class MCP client support, Anthropic prompt caching built in.
 - **Gemini 3 Flash as free-tier default**: provides a zero-cost entry point for authenticated users without a BYOK key. Users who add their own Anthropic, OpenAI, or Google API key immediately unlock their preferred model.
 - **NextAuth v4** over Auth.js v5: v4 is stable and battle-tested. The App Router compatibility shim (`{ GET, POST }` from the handler) works cleanly. v5 migration can follow once it reaches GA.
-- **Drizzle ORM**: lightweight, type-safe, no runtime overhead. Paired with `@vercel/postgres` for the managed Neon connection pool on Vercel.
+- **Drizzle ORM**: lightweight, type-safe, no runtime overhead. Neon's HTTP driver on Neon, a `pg` pool on any other Postgres (`packages/core/src/db/connection.ts`, chosen by `packages/core/src/stack.ts`).
 - **Next.js 16 App Router**: server-side API route for the agent loop (keeps API keys server-side), client-side rendering for the dashboard (SDMXDashboard fetches data from .Stat directly).
 - **Tailwind v4**: CSS-first approach with `@theme` blocks for design tokens — no JavaScript config file needed.
 
@@ -1074,10 +1074,25 @@ Production environment variables (see `.env.example` for comments):
 ### Release procedure
 
 1. Merge to `dev`. Vercel deploys `sdmx-surfer.vercel.app`; check the change there against the development database branch.
-2. If the release adds migrations, back up the production database first (`pg_dump`), compare `packages/core/drizzle/meta/_journal.json` with the database's `drizzle.__drizzle_migrations`, then apply the new `packages/core/drizzle/NNNN_*.sql` migrations in order (`npx drizzle-kit migrate` with production's `DATABASE_URL`).
+2. If the release adds migrations, back up the production database first (`pg_dump`), then run `npm run surfer -- db status` and `npm run surfer -- db migrate` with production's connection string set in the shell (`POSTGRES_URL_NON_POOLING=…`; the shell wins over `.env.local`).
 3. Set any new environment variables in the Vercel project for Production.
 4. Fast-forward `main` to `dev`. Vercel deploys production.
 5. Check `x-vercel-id` on a production API response (it should read `…::syd1::…`) and smoke-test the changed surfaces.
+
+### Running off Vercel and Neon
+
+Nothing in core requires either. `packages/core/src/stack.ts` resolves the services from the environment, and each has a non-Vercel alternative:
+
+| Service | Production today | Elsewhere | Variable (when unset) |
+|---|---|---|---|
+| Database | Neon over HTTP (`drizzle-orm/neon-http`) | any Postgres through a `pg` pool of 10 (`drizzle-orm/node-postgres`) | `DATABASE_DRIVER` (neon-http for a `*.neon.tech` host) |
+| Email | Resend | SMTP (`SMTP_URL`, nodemailer) | `EMAIL_TRANSPORT` (resend with `RESEND_API_KEY`, smtp with `SMTP_URL`, else the development log) |
+| Bot protection | Vercel BotID | off | `BOT_PROTECTION` (vercel-botid when `VERCEL=1`); the browser half is fixed at build time |
+| Platform model | Vercel AI Gateway | the provider's API with its key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` with optional `OPENAI_BASE_URL`, `GOOGLE_AI_API_KEY`, `MISTRAL_API_KEY`) | `PLATFORM_MODEL` |
+| Retention cron | `vercel.json` | `npm run surfer -- retention run` once a day | |
+| Hosting | Vercel functions | `npm run build && npm start` behind a proxy with a ≥ 300 s timeout | |
+
+`npm run surfer -- check --env` prints the resolved stack and the missing variables. Moving production means: dump the Neon database and restore it into the new Postgres (the `drizzle` schema included, so `surfer db status` sees the migrations as applied), set the variables above, and schedule the retention run. The inbound email proof stays on Resend Receiving.
 
 ### Railway (MCP gateway)
 
