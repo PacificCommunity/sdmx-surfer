@@ -1,5 +1,6 @@
 import { getSystemPrompt as getBaseSystemPrompt } from "@sdmx-surfer/core/system-prompt";
 import { getMode, renderCatalogueForPrompt } from "./catalogue-access";
+import { FORK_LABEL } from "./fork-label";
 
 export type SnapshotContext = {
   countryCodes: string[];   // single-country page has one; compare has many
@@ -89,8 +90,8 @@ function buildDynamicContext(ctx: SnapshotContext): string {
         "You can call MCP discovery tools to investigate the data shown. " +
         "Do NOT call update_dashboard — the snapshot config is fixed. " +
         "If the user wants to add indicators, change the time range, or " +
-        "otherwise customise a view, tell them to use the 'Explore in " +
-        "Surfer' button to fork into an editable session.",
+        "otherwise customise a view, tell them to use the '" + FORK_LABEL + "' " +
+        "button to fork into an editable session.",
     );
   }
 

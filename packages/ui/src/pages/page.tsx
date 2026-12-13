@@ -10,7 +10,7 @@ import { signOut } from "next-auth/react";
 import { AppFooter } from "../components/app-footer";
 import { AppHeader } from "../components/app-header";
 import { BrandField } from "../components/brand-field";
-import { WithFlorin } from "../components/product-wordmark";
+import { WithBrandGlyphs } from "../components/brand-glyph";
 import { profile } from "@sdmx-surfer/core/profile";
 import type { StarterIcon } from "@sdmx-surfer/core/profile/types";
 
@@ -116,13 +116,9 @@ export default function WelcomePage() {
                 </span>
               )}
               <h2 className="font-[family-name:var(--font-display)] text-4xl font-extrabold leading-tight tracking-tight lg:text-5xl">
-                {/* A "ƒ" is the wordmark's florin, not Inter's. In running
-                    text it is the mark being quoted rather than a letter, so
-                    two different drawings of it in one view stop reading as one
-                    identity. */}
-                <WithFlorin
+                <WithBrandGlyphs
                   text={profile.home.headline.text}
-                  florinClassName="text-[var(--color-accent-on-dark)]"
+                  glyphClassName="text-[var(--color-accent-on-dark)]"
                 />{" "}
                 <span className="text-accent-light">{profile.home.headline.accent}</span>
               </h2>

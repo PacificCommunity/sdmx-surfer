@@ -71,7 +71,7 @@ export const referenceProfile: SurferProfile = {
     accessContact: "the administrator of this site",
   },
 
-  product: { name: "SDMx Surfer", wordmark: null },
+  product: { name: "SDMx Surfer", wordmark: null, glyphs: [] },
 
   hub: null,
 
@@ -171,6 +171,9 @@ export const referenceProfile: SurferProfile = {
   },
 
   embed: { frameAncestors: [] },
+
+  // Each adopter sets its own; without one there is no preview banner.
+  site: { canonicalOrigin: null },
 
   // Country Snapshots is PDH's: its catalogue is SPC's Pacific indicators.
   plugins: [],

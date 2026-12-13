@@ -11,13 +11,17 @@
  * mode off when the workshop ends; `scripts/clear-training-accounts.ts` removes
  * the accounts themselves.
  *
- * The addresses live on a subdomain that receives no mail. Nothing is ever sent
- * to them: these accounts sign in by password, never by magic link.
+ * The addresses live on a subdomain that receives no mail: "training." under the
+ * deployment's canonical host, or the reserved .invalid domain when it has none.
+ * Nothing is ever sent to them: these accounts sign in by password, never by
+ * magic link.
  */
 
 import { createHash, timingSafeEqual } from "node:crypto";
+import { profile } from "./profile";
 
-export const TRAINEE_EMAIL_DOMAIN = "training.sdmxsurfer.net";
+export const TRAINEE_EMAIL_DOMAIN =
+  "training." + (profile.site.canonicalOrigin ? new URL(profile.site.canonicalOrigin).hostname : "invalid");
 
 /**
  * Ceiling on accounts this route will ever create. A leaked code then costs at

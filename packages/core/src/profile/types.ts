@@ -43,6 +43,28 @@ export interface BadgeColors {
 /** Outline icons the home page's quick-start cards can use. */
 export type StarterIcon = "people" | "money" | "health" | "education" | "trend" | "building" | "exchange";
 
+/**
+ * A character the product draws from its wordmark rather than from the
+ * typeface, in display text such as the home headline: quoted there, it is
+ * the mark rather than a letter, and two drawings of it in one view stop
+ * reading as one identity.
+ */
+export interface BrandGlyph {
+  /** The character it stands for in display text, e.g. "ƒ". */
+  char: string;
+  /** What assistive technology reads, e.g. "f". */
+  label: string;
+  /** The outline in font units, y up, as exported from the font, with the viewBox that frames it. */
+  viewBox: string;
+  path: string;
+  /**
+   * Its size against the surrounding text, in em: height and width, and how
+   * far it descends below the baseline (an inline SVG otherwise sits on its
+   * bottom edge).
+   */
+  em: { height: number; width: number; descent: number };
+}
+
 /** Brand colours as values, for charts and export. */
 export interface BrandThemeColors {
   colors: {
@@ -88,6 +110,8 @@ export interface SurferProfile {
     name: string;
     /** Wordmark artwork (public paths), or null to set the name in type. */
     wordmark: { onDark: string; onLight: string } | null;
+    /** Characters display text draws from the wordmark (BrandGlyph); empty for none. */
+    glyphs: readonly BrandGlyph[];
   };
 
   /**
@@ -174,8 +198,8 @@ export interface SurferProfile {
     /** Small label above the headline, or null for none. */
     kicker: string | null;
     /**
-     * The hero's headline, then words set after it in the accent colour. A
-     * "ƒ" in `text` is drawn as the product's florin glyph.
+     * The hero's headline, then words set after it in the accent colour.
+     * Characters of product.glyphs in `text` are drawn as the product's.
      */
     headline: { text: string; accent: string };
     /** The paragraph under the headline. */
@@ -204,6 +228,17 @@ export interface SurferProfile {
 
   /** Origins, besides this site, allowed to frame published dashboards (/p/[id]). */
   embed: { frameAncestors: readonly string[] };
+
+  site: {
+    /**
+     * The deployment's stable public origin, e.g. "https://sdmxsurfer.net",
+     * or null when it has none. Pages served from another origin (preview
+     * builds) point visitors to it; invitation links fall back to it when
+     * AUTH_URL is not set; trainee accounts take their address domain from
+     * its host.
+     */
+    canonicalOrigin: string | null;
+  };
 
   /** Plugins the deployment uses, in the order their navigation follows core's. */
   plugins: readonly SurferPlugin[];

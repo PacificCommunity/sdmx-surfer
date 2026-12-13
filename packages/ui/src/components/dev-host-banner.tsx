@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { profile } from "@sdmx-surfer/core/profile";
 
 /**
- * Banner shown when the app is served from a *.vercel.app host — which,
- * now that production lives on sdmxsurfer.net, always means a dev or
- * preview deployment. Keying on the runtime hostname (rather than a
- * branch name or env var) means this needs no changes when dev branches
- * merge to main: production on the custom domain never matches, preview
- * deployments always do.
+ * Banner shown when the app is served from an origin other than the
+ * deployment's canonical one (profile.site.canonicalOrigin): a dev or preview
+ * deployment. Keying on the runtime origin (rather than a branch name or env
+ * var) means this needs no changes when dev branches merge to main:
+ * production on the canonical origin never matches, previews always do. A
+ * deployment without a canonical origin, and local development, show none.
  *
  * Dismissal is per browser session (sessionStorage), so habitual
  * old-URL visitors get a gentle reminder each visit without being
@@ -17,21 +17,21 @@ import { profile } from "@sdmx-surfer/core/profile";
  */
 const DISMISS_KEY = "dev-host-banner-dismissed";
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 export function DevHostBanner() {
   const [stableUrl, setStableUrl] = useState<string | null>(null);
+  const canonical = profile.site.canonicalOrigin;
 
   useEffect(() => {
-    if (!window.location.hostname.endsWith(".vercel.app")) return;
+    if (!canonical) return;
+    if (window.location.origin === canonical || LOCAL_HOSTS.has(window.location.hostname)) return;
     if (sessionStorage.getItem(DISMISS_KEY)) return;
-    // Same path on the stable host, so users land where they were.
-    setStableUrl(
-      "https://sdmxsurfer.net" +
-        window.location.pathname +
-        window.location.search,
-    );
-  }, []);
+    // Same path on the stable origin, so users land where they were.
+    setStableUrl(canonical + window.location.pathname + window.location.search);
+  }, [canonical]);
 
-  if (!stableUrl) return null;
+  if (!stableUrl || !canonical) return null;
 
   return (
     <div className="fixed inset-x-0 top-0 z-[100] flex justify-center px-3 pt-3">
@@ -43,7 +43,7 @@ export function DevHostBanner() {
             href={stableUrl}
             className="font-semibold underline decoration-[#fed7aa] underline-offset-2 hover:text-[#fed7aa]"
           >
-            sdmxsurfer.net
+            {new URL(canonical).host}
           </a>{" "}
           for the stable version.
         </p>

@@ -5,6 +5,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import type { SnapshotContext } from "../system-prompt";
 import { ChatMarkdown } from "./chat-markdown";
+import { FORK_LABEL } from "../fork-label";
 import { CHAT_UI_THROTTLE_MS } from "@sdmx-surfer/core/chat-ui";
 import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@sdmx-surfer/core/chat-availability";
 
@@ -75,7 +76,7 @@ export function ChatOverlay({
   });
 
   const ctxKey = `${snapshotContext.countryCodes.join("+")}/${snapshotContext.themeSlug}`;
-  // Both "Explore in Surfer" buttons submit the one fork form below (a <form>
+  // Both fork (FORK_LABEL) buttons submit the one fork form below (a <form>
   // cannot nest inside the cap-reached <p>). Forking creates a session, so it
   // is a POST; the browser follows the 303 into the builder like a link.
   const forkFormId = useId();
@@ -102,7 +103,7 @@ export function ChatOverlay({
             {messages.length === 0 ? (
               <p className="text-xs italic text-neutral-500">
                 Ask about anything visible on this page. The assistant cannot
-                modify the snapshot; use &ldquo;Explore in Surfer&rdquo; below to
+                modify the snapshot; use &ldquo;{FORK_LABEL}&rdquo; below to
                 customise it.
               </p>
             ) : null}
@@ -136,7 +137,7 @@ export function ChatOverlay({
                   form={forkFormId}
                   className="cursor-pointer underline"
                 >
-                  Explore in Surfer
+                  {FORK_LABEL}
                 </button>{" "}
                 to continue.
               </p>
@@ -207,7 +208,7 @@ export function ChatOverlay({
               type="submit"
               className="cursor-pointer text-on-secondary-container underline"
             >
-              Explore in Surfer
+              {FORK_LABEL}
             </button>
           </form>
         </aside>

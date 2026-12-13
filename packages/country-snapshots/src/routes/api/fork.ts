@@ -27,7 +27,7 @@ const SNAPSHOT_ROOT = "/countrysnapshots";
  *      the session may have expired), redirect to /login with a
  *      `callbackUrl` pointing at the snapshot page the form was submitted
  *      from. A POST cannot be replayed after sign-in, so the visitor lands
- *      back on the snapshot and presses "Explore in Surfer" again.
+ *      back on the snapshot and presses the fork button (FORK_LABEL) again.
  *   3. Build the dashboard config from (countries, theme) and insert a new
  *      dashboard_sessions row owned by the signed-in user, seeded with the
  *      config and a leading system note explaining the fork origin.

@@ -7,6 +7,7 @@
 
 import { countrySnapshotsPlugin } from "@sdmx-surfer/country-snapshots/plugin";
 import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
+import { DATA_SURFER_FLORIN } from "./florin";
 
 export const pdhProfile: SurferProfile = {
   org: {
@@ -23,6 +24,8 @@ export const pdhProfile: SurferProfile = {
       onDark: "/brand/wordmark/data-surfer-white.svg",
       onLight: "/brand/wordmark/data-surfer.svg",
     },
+    // "Surƒ the Data": the headline quotes the wordmark's florin.
+    glyphs: [DATA_SURFER_FLORIN],
   },
 
   hub: {
@@ -246,6 +249,8 @@ export const pdhProfile: SurferProfile = {
     ],
     copyright: (year) => "Pacific Data Hub · Copyright " + year + " SPC Pacific Community",
   },
+
+  site: { canonicalOrigin: "https://sdmxsurfer.net" },
 
   // Published dashboards are embedded in SPC sites.
   embed: {

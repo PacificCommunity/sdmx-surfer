@@ -13,6 +13,7 @@ import {
 import { checkCsrf } from "../../../csrf";
 import { deriveJoinedAt, hasSignedUp } from "../../../admin-query";
 import { buildInvitationBody, INVITATION_SUBJECT } from "../../../magic-link-email";
+import { profile } from "../../../profile";
 
 // ---------------------------------------------------------------------------
 // Input validation
@@ -202,7 +203,11 @@ export async function POST(req: Request) {
         const { Resend } = await import("resend");
         const resend = new Resend(process.env.RESEND_API_KEY);
         const from = process.env.EMAIL_FROM || "noreply@example.com";
-        const loginUrl = (process.env.NEXTAUTH_URL || "https://sdmx-surfer.vercel.app") + "/login";
+        // The configured origin, else the deployment's canonical one, else the
+        // origin the admin is using now.
+        const origin =
+          process.env.AUTH_URL || process.env.NEXTAUTH_URL || profile.site.canonicalOrigin || new URL(req.url).origin;
+        const loginUrl = origin + "/login";
 
         const { html, text } = buildInvitationBody(email, loginUrl);
         await resend.emails.send({ from, to: email, subject: INVITATION_SUBJECT, html, text });

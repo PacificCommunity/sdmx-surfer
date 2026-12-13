@@ -5,6 +5,11 @@ import { snapshotCopy } from "./copy";
 
 const { curator, areaShortName, featured, regions } = snapshotCopy;
 
+/** Country codes from the app's own catalogue, for the agent's examples. */
+function exampleCodes(cat: Catalogue, count: number): string[] {
+  return cat.countries.slice(0, count).map((country) => country.code);
+}
+
 export type CatalogueAccessMode = "prompt" | "tool";
 
 export function getMode(): CatalogueAccessMode {
@@ -38,7 +43,7 @@ export function renderCatalogueForPrompt(
   lines.push(
     "1. For requests about " + curator + "-style snapshots, BUILD the dashboard " +
       "from this catalogue. Substitute [TAG_GEO] with the user's country " +
-      "code(s) — for multiple countries join with '+' (e.g. TO+WS+VU). " +
+      "code(s) — for multiple countries join with '+' (e.g. " + exampleCodes(cat, 3).join("+") + "). " +
       "Do NOT re-discover the SERIES codes or dimensions — they are " +
       "already encoded in the URL template.",
   );
@@ -112,6 +117,12 @@ export function renderCatalogueForPrompt(
  * Returns up to 50 matches per call plus a `truncated` flag so the agent
  * can narrow its query if needed.
  */
+const [exampleCountry] = getSnapshotCatalogue().countries;
+const exampleThemes = getSnapshotCatalogue()
+  .themes.slice(0, 3)
+  .map((theme) => "'" + theme.slug + "'")
+  .join(", ");
+
 export const catalogueTool = tool({
   description:
     "Look up Country Snapshot indicators by theme, search term, or country. " +
@@ -122,14 +133,14 @@ export const catalogueTool = tool({
       .string()
       .optional()
       .describe(
-        "Theme slug (kebab-case), e.g. 'health', 'education', 'climate-and-environment'. " +
+        "Theme slug (kebab-case), e.g. " + exampleThemes + ". " +
           "Restricts results to indicators in that theme.",
       ),
     countryCode: z
       .string()
       .optional()
       .describe(
-        "ISO-2 country code, e.g. 'TO' for Tonga. Carried back in the response " +
+        "ISO-2 country code, e.g. '" + exampleCountry.code + "' for " + exampleCountry.name + ". Carried back in the response " +
           "for the agent's context; does not currently filter the indicator list.",
       ),
     search: z
