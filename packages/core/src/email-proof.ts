@@ -67,6 +67,11 @@ export interface EmailProofConfig {
  * The flow's configuration, or null when it is switched off. All three are
  * needed: without the domain there is nowhere to send, without the secret the
  * webhook cannot be trusted, without the key the message cannot be checked.
+ *
+ * Receiving runs on Resend whatever the outbound transport (EMAIL_TRANSPORT):
+ * it needs Resend's verdict on how the message authenticated, which an SMTP
+ * server does not give. A deployment sending over SMTP can still offer it by
+ * configuring Resend Receiving; without Resend the flow is simply off.
  */
 export function emailProofConfig(): EmailProofConfig | null {
   const inboundDomain = normaliseDomain(process.env.INBOUND_EMAIL_DOMAIN ?? "");

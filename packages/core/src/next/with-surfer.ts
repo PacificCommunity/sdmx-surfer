@@ -11,7 +11,10 @@
 //   - the checks that make a misconfigured app fail here, at config time:
 //     the whole deployment (createDeployment: providers, plugins,
 //     navigation, map presets) and the agreement between the profile's
-//     plugins and the app's extensions.
+//     plugins and the app's extensions;
+//   - the deployment's bot protection choice (stack.ts), resolved from the
+//     build's environment and inlined into the bundles, since the browser
+//     half of BotID cannot read the server's environment.
 //
 // Runs inside next.config.ts, where no alias applies, so everything it
 // imports takes the profile as an argument. See "next.config" in
@@ -25,11 +28,13 @@ import {
   embedFrameAncestors,
   SAME_ORIGIN_FRAME_ANCESTORS,
 } from "../content-security-policy";
+import { BOT_PROTECTION_BUILD_ENV } from "../bot-protection";
 import { createDeployment } from "../deployment-config";
 import { appModuleAliases, appModules, appPackages } from "../routes/app-routes";
 import { checkPluginRoutes } from "../routes/plugin-routes";
 import type { SurferProfile } from "../profile/types";
 import type { AppRoutes } from "../routes/types";
+import { resolveStack } from "../stack";
 
 /** Packages that must stay out of the server bundle (they load at runtime). */
 const SERVER_EXTERNAL_PACKAGES = ["@ai-sdk/mcp"];
@@ -73,6 +78,7 @@ export function withSurfer(options: SurferAppOptions, config: NextConfig = {}): 
 
   return {
     ...config,
+    env: { ...config.env, [BOT_PROTECTION_BUILD_ENV]: resolveStack(process.env).botProtection },
     turbopack: {
       ...config.turbopack,
       root: workspaceRoot,

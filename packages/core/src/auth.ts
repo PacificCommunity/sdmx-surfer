@@ -1,15 +1,16 @@
 /**
- * Auth.js (NextAuth v5) configuration with the Drizzle adapter and Resend
+ * Auth.js (NextAuth v5) configuration with the Drizzle adapter and email
  * magic links. Runs in the Node runtime only (it imports the DB client and,
  * via password.ts, the native @node-rs/argon2 binding). The edge-safe
  * subset used by the middleware lives in auth..config.ts.
  *
  * Magic links use a custom `email`-type provider whose sendVerificationRequest
- * calls the Resend SDK directly. We deliberately do NOT use
- * `next-auth/providers/email` / `next-auth/providers/nodemailer`, which eagerly
- * import nodemailer; avoiding them keeps nodemailer out of the dependency tree.
+ * sends through the deployment's transport (email-transport.ts: Resend, SMTP
+ * or the development log), rather than `next-auth/providers/nodemailer`,
+ * whose links would carry the single-use token in the email (see below).
  */
 
+import { randomBytes } from "node:crypto";
 import NextAuth from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
@@ -22,6 +23,7 @@ import {
   signupIsOpenFor,
 } from "./signup-policy";
 import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "./magic-link-email";
+import { sendEmail } from "./email-transport";
 import { profile } from "./profile";
 import { isEmailAdmitted } from "./admission";
 import {
@@ -42,6 +44,7 @@ import {
   authVerificationTokens,
   authEvents,
   emailProofs,
+  authMagicLinkRefs,
 } from "./db";
 import {
   verifyPassword,
@@ -52,98 +55,52 @@ import {
 import { isCredentialAttemptThrottled } from "./auth-throttle";
 
 // ---------------------------------------------------------------------------
-// Resend email sender
+// Magic link sender
 // ---------------------------------------------------------------------------
+const MAGIC_LINK_MAX_AGE_SECONDS = 15 * 60;
+
 async function sendMagicLink(params: {
   identifier: string;
   url: string;
 }): Promise<void> {
   const { identifier, url } = params;
-
-  // Without RESEND_API_KEY the link is printed for local development. Never
-  // in production: server logs are read by more people than the inbox, and a
-  // printed link is a live sign-in for whoever sees it.
-  if (!process.env.RESEND_API_KEY) {
-    if (process.env.NODE_ENV === "production") {
-      throw new Error("RESEND_API_KEY is not set; magic links cannot be sent.");
-    }
-    console.log("\n" +
-      "========================================\n" +
-      "  MAGIC LINK for " + identifier + "\n" +
-      "========================================\n" +
-      "  " + url + "\n" +
-      "========================================\n",
-    );
-    return;
-  }
-
-  // In production: send via Resend
-  // Store the callback URL server-side and send only a reference ID in the email.
-  // This defeats Outlook SafeLinks which extracts and pre-fetches URLs from emails,
-  // consuming the single-use Auth.js token before the user clicks.
-  const { Resend } = await import("resend");
-  const crypto = await import("node:crypto");
-  const resend = new Resend(process.env.RESEND_API_KEY);
-  const from = process.env.EMAIL_FROM || "noreply@example.com";
   const host = new URL(url).host;
   const baseUrl =
     process.env.AUTH_URL || process.env.NEXTAUTH_URL || "https://" + host;
 
-  // Store the callback URL in the database with a random reference ID
-  const refId = crypto.randomBytes(16).toString("hex");
+  // Store the callback URL server-side and send only a reference ID in the
+  // email. This defeats Outlook SafeLinks, which extracts and pre-fetches URLs
+  // from emails, consuming the single-use Auth.js token before the user clicks.
+  const refId = randomBytes(16).toString("hex");
+  let verifyUrl = baseUrl + "/login/verify?ref=" + refId;
   try {
-    const { db } = await import("./db");
-    const { sql } = await import("drizzle-orm");
-    await db.execute(
-      sql`INSERT INTO auth_magic_link_refs (ref_id, callback_url, expires_at)
-          VALUES (${refId}, ${url}, NOW() + INTERVAL '15 minutes')`
-    );
-  } catch (err) {
-    // If DB storage fails, fall back to direct URL (less safe but functional)
-    console.error("Failed to store magic link ref:", err);
-    const verifyUrl = baseUrl + "/login/verify?url=" + encodeURIComponent(url);
-    const { html, text } = buildMagicLinkBody(profile, verifyUrl);
-    const { error } = await resend.emails.send({
-      from,
-      to: identifier,
-      subject: MAGIC_LINK_SUBJECT,
-      html,
-      text,
+    await db.insert(authMagicLinkRefs).values({
+      refId,
+      callbackUrl: url,
+      expiresAt: new Date(Date.now() + MAGIC_LINK_MAX_AGE_SECONDS * 1000),
     });
-    if (error) throw new Error("Failed to send magic link: " + error.message);
-    return;
+  } catch (err) {
+    // If DB storage fails, fall back to the direct URL (less safe but functional)
+    console.error("Failed to store magic link ref:", err);
+    verifyUrl = baseUrl + "/login/verify?url=" + encodeURIComponent(url);
   }
 
-  // The email contains only the ref ID — no auth token or callback URL
-  const verifyUrl = baseUrl + "/login/verify?ref=" + refId;
   const { html, text } = buildMagicLinkBody(profile, verifyUrl);
-
-  const { error } = await resend.emails.send({
-    from,
-    to: identifier,
-    subject: MAGIC_LINK_SUBJECT,
-    html,
-    text,
-  });
-
-  if (error) {
-    throw new Error("Failed to send magic link: " + error.message);
-  }
+  await sendEmail({ to: identifier, subject: MAGIC_LINK_SUBJECT, html, text });
 }
 
 // ---------------------------------------------------------------------------
 // Custom email (magic link) provider.
 //
 // Shaped like @auth/core's HTTP email providers (resend, sendgrid, …): a plain
-// `type: "email"` object with our own sendVerificationRequest. Importing
-// next-auth/providers/email would pull in nodemailer, which we are removing.
+// `type: "email"` object with our own sendVerificationRequest.
 // ---------------------------------------------------------------------------
 const emailProvider = {
   id: "email",
   type: "email" as const,
   name: "Email",
   from: process.env.EMAIL_FROM ?? "noreply@example.com",
-  maxAge: 15 * 60, // token validity: 15 minutes
+  maxAge: MAGIC_LINK_MAX_AGE_SECONDS,
   sendVerificationRequest: sendMagicLink,
   options: {},
 };

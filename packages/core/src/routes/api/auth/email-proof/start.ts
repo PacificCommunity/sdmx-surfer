@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { checkBotId } from "botid/server";
 import { z } from "zod";
 import { and, count, eq, gte, lt } from "drizzle-orm";
 import { db, emailProofs, authEvents } from "../../../../db";
+import { isAutomatedRequest } from "../../../../bot-protection-server";
 import { checkCsrf } from "../../../../csrf";
 import { hashPassword, validatePasswordShape } from "../../../../password";
 import { isEmailAdmitted } from "../../../../admission";
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
   }
 
   // Listed in bot-protection.ts, so the browser attaches the challenge.
-  if ((await checkBotId()).isBot) {
+  if (await isAutomatedRequest()) {
     return NextResponse.json({ error: "Automated requests are not allowed." }, { status: 403 });
   }
 

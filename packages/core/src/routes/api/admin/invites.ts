@@ -13,6 +13,8 @@ import {
 import { checkCsrf } from "../../../csrf";
 import { deriveJoinedAt, hasSignedUp } from "../../../admin-query";
 import { buildInvitationBody, invitationSubject } from "../../../magic-link-email";
+import { sendEmail } from "../../../email-transport";
+import { resolveStack } from "../../../stack";
 import { profile } from "../../../profile";
 
 // ---------------------------------------------------------------------------
@@ -197,12 +199,11 @@ export async function POST(req: Request) {
       .values({ email, invited_by: invitedBy })
       .onConflictDoNothing();
 
-    // Send invitation email via Resend (if configured)
-    if (process.env.RESEND_API_KEY) {
+    // Email the invitation when the deployment can send mail; without a
+    // transport (the development log) the invite stands without one, and the
+    // admin panel shows it as not emailed.
+    if (resolveStack(process.env).email.transport !== "log") {
       try {
-        const { Resend } = await import("resend");
-        const resend = new Resend(process.env.RESEND_API_KEY);
-        const from = process.env.EMAIL_FROM || "noreply@example.com";
         // The configured origin, else the deployment's canonical one, else the
         // origin the admin is using now.
         const origin =
@@ -210,7 +211,7 @@ export async function POST(req: Request) {
         const loginUrl = origin + "/login";
 
         const { html, text } = buildInvitationBody(profile, email, loginUrl);
-        await resend.emails.send({ from, to: email, subject: invitationSubject(profile), html, text });
+        await sendEmail({ to: email, subject: invitationSubject(profile), html, text });
 
         // Mark invite email as sent
         await db
