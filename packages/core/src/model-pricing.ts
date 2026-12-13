@@ -1,6 +1,9 @@
+import type { LanguageModelUsage, ProviderMetadata } from "ai";
+import type { KeySource } from "./model-router";
+
 /**
- * Model pricing in USD per million tokens.
- * Updated March 2026.
+ * Model pricing in USD per million tokens, list price. Updated March 2026.
+ * Prices direct platform calls, which report no cost of their own.
  */
 
 interface ModelPrice {
@@ -12,8 +15,7 @@ const PRICING: Record<string, ModelPrice> = {
   // Anthropic
   "claude-haiku-4-5": { input: 1.0, output: 5.0 },
   "claude-sonnet-4-6": { input: 3.0, output: 15.0 },
-  // Standard rate; intro pricing ($2/$10 through 2026-08-31) bills lower via
-  // the gateway — this table is only the fallback when gateway cost is null.
+  // Standard rate; intro pricing ($2/$10 through 2026-08-31) billed lower.
   "claude-sonnet-5": { input: 3.0, output: 15.0 },
   "claude-sonnet-5-5": { input: 2.0, output: 10.0 },
   "claude-opus-4-6": { input: 5.0, output: 25.0 },
@@ -34,17 +36,34 @@ const PRICING: Record<string, ModelPrice> = {
 };
 
 /**
- * Estimate the cost of a request in USD.
- * Returns 0 if the model is unknown or tokens are missing.
+ * What one agent step cost the platform, in USD, for usage_logs.cost_usd and
+ * so for AI_BUDGET_CAP_USD; null when it cannot be told.
+ *
+ * - platform-gateway: the cost the gateway billed, as it reports it.
+ * - platform-direct: estimated from the step's tokens at list price, every
+ *   input token at the input rate. Cached input bills lower at the provider
+ *   (and Anthropic cache writes a little higher), so this overstates a
+ *   cache-heavy turn, the safe side for a budget. A model missing from
+ *   PRICING has no estimate and counts nothing against the budget.
+ * - byok: the user's own key; the platform pays nothing.
  */
-export function estimateCost(
+export function stepCostUsd(
+  keySource: KeySource,
   modelId: string,
-  inputTokens: number | null | undefined,
-  outputTokens: number | null | undefined,
-): number {
-  const price = PRICING[modelId];
-  if (!price) return 0;
-  const inp = (inputTokens ?? 0) / 1_000_000 * price.input;
-  const out = (outputTokens ?? 0) / 1_000_000 * price.output;
-  return inp + out;
+  step: { providerMetadata: ProviderMetadata | undefined; usage: LanguageModelUsage },
+): number | null {
+  if (keySource === "platform-gateway") {
+    const cost = step.providerMetadata?.gateway?.cost;
+    const parsed = typeof cost === "string" || typeof cost === "number" ? Number(cost) : NaN;
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (keySource === "platform-direct") {
+    const price: ModelPrice | undefined = PRICING[modelId];
+    if (price === undefined) return null;
+    return (
+      (step.usage.inputTokens ?? 0) / 1_000_000 * price.input +
+      (step.usage.outputTokens ?? 0) / 1_000_000 * price.output
+    );
+  }
+  return null;
 }

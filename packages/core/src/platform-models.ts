@@ -67,3 +67,14 @@ export function findPlatformModel(
     (m) => m.providerId === providerId && m.modelId === modelId,
   );
 }
+
+// The variable holding the platform's own key for each provider it can call
+// directly, without the AI Gateway. These four are the providers the BYOK
+// settings accept too, so the router builds both kinds of model the same way.
+// GOOGLE_AI_API_KEY is the one embeddings already use.
+export const PLATFORM_KEY_VARIABLES: Readonly<Record<string, string>> = {
+  anthropic: "ANTHROPIC_API_KEY",
+  openai: "OPENAI_API_KEY",
+  google: "GOOGLE_AI_API_KEY",
+  mistral: "MISTRAL_API_KEY",
+};

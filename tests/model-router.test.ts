@@ -20,9 +20,10 @@ vi.mock("@sdmx-surfer/core/internal/encryption", () => ({
   }),
 }));
 
-import { getModelForUser, toGatewaySlug } from "@sdmx-surfer/core/internal/model-router";
+import { getModelForUser, platformModelOptions, toGatewaySlug } from "@sdmx-surfer/core/internal/model-router";
+import type { ModelConfig } from "@sdmx-surfer/core/internal/model-router";
 import { db } from "@sdmx-surfer/core/internal/db";
-import { PLATFORM_MODELS } from "@sdmx-surfer/core/internal/platform-models";
+import { PLATFORM_KEY_VARIABLES, PLATFORM_MODELS } from "@sdmx-surfer/core/internal/platform-models";
 
 /** Build a mock chain: select().from().where().orderBy().limit() → rows */
 function mockDbRows(rows: unknown[]) {
@@ -55,11 +56,34 @@ function enableGateway() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  for (const variable of Object.values(PLATFORM_KEY_VARIABLES)) delete process.env[variable];
   process.env.ANTHROPIC_API_KEY = "test-anthropic-key";
   process.env.ENCRYPTION_SECRET = "test-secret-at-least-16-chars-long";
   delete process.env.USE_AI_GATEWAY;
   delete process.env.AI_GATEWAY_API_KEY;
+  delete process.env.PLATFORM_MODEL;
+  delete process.env.OPENAI_BASE_URL;
 });
+
+/** The URL a model's request goes to, caught by a stubbed fetch: nothing leaves the test. */
+async function requestedUrl(config: ModelConfig): Promise<string> {
+  const { model } = config;
+  if (typeof model === "string" || model.specificationVersion !== "v3") {
+    throw new Error("expected a provider SDK model");
+  }
+  const fetchStub = vi.fn<typeof fetch>(async () => {
+    throw new Error("offline");
+  });
+  vi.stubGlobal("fetch", fetchStub);
+  try {
+    await model.doGenerate({ prompt: [{ role: "user", content: [{ type: "text", text: "hi" }] }] });
+  } catch {
+    // The stub refuses every request; only the URL it saw matters.
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  return String(fetchStub.mock.calls[0][0]);
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -245,7 +269,21 @@ describe("model-router", () => {
       }
     });
 
-    it("disallows prompt training for an Anthropic model outside the catalog", async () => {
+    it("disallows prompt training for a PLATFORM_MODEL outside the catalog", async () => {
+      enableGateway();
+      process.env.PLATFORM_MODEL = "anthropic/claude-unlisted-1-0";
+      mockDbRows([]);
+
+      const config = await getModelForUser("user-no-keys");
+
+      expect(config.modelId).toBe("claude-unlisted-1-0");
+      expect(config.keySource).toBe("platform-gateway");
+      expect(config.providerOptions).toEqual({
+        gateway: { disallowPromptTraining: true },
+      });
+    });
+
+    it("does not put a model outside the catalog on the platform's bill", async () => {
       enableGateway();
       mockByokLookup([]);
 
@@ -254,10 +292,8 @@ describe("model-router", () => {
         model: "claude-unlisted-1-0",
       });
 
-      expect(config.keySource).toBe("platform-gateway");
-      expect(config.providerOptions).toEqual({
-        gateway: { disallowPromptTraining: true },
-      });
+      expect(config.providerId).toBe("openai");
+      expect(config.modelId).toBe("gpt-6.1-terra");
     });
 
     it("leaves BYOK requests without gateway options", async () => {
@@ -296,6 +332,146 @@ describe("model-router", () => {
 
       expect(config.providerId).toBe("anthropic");
       expect(config.providerOptions).toBeUndefined();
+    });
+  });
+
+  describe("platform route", () => {
+    it("serves PLATFORM_MODEL through the gateway when the gateway is on", async () => {
+      enableGateway();
+      process.env.PLATFORM_MODEL = "anthropic/claude-opus-5-5";
+      mockDbRows([]);
+
+      const config = await getModelForUser("user-no-keys");
+
+      expect(config.providerId).toBe("anthropic");
+      expect(config.modelId).toBe("claude-opus-5-5");
+      expect(config.keySource).toBe("platform-gateway");
+    });
+
+    it("serves an OpenAI PLATFORM_MODEL directly with OPENAI_API_KEY, without the gateway", async () => {
+      delete process.env.ANTHROPIC_API_KEY;
+      process.env.PLATFORM_MODEL = "openai/gpt-5.4";
+      process.env.OPENAI_API_KEY = "test-openai-key";
+      mockDbRows([]);
+
+      const config = await getModelForUser("user-no-keys");
+
+      expect(config.providerId).toBe("openai");
+      expect(config.modelId).toBe("gpt-5.4");
+      expect(config.keySource).toBe("platform-direct");
+      expect(config.providerOptions).toBeUndefined();
+      expect(await requestedUrl(config)).toBe("https://api.openai.com/v1/responses");
+    });
+
+    it("sends the platform OpenAI key to OPENAI_BASE_URL over Chat Completions", async () => {
+      process.env.PLATFORM_MODEL = "openai/local-model";
+      process.env.OPENAI_API_KEY = "test-openai-key";
+      process.env.OPENAI_BASE_URL = "http://localhost:8000/v1";
+      mockDbRows([]);
+
+      const config = await getModelForUser("user-no-keys");
+
+      expect(await requestedUrl(config)).toBe("http://localhost:8000/v1/chat/completions");
+    });
+
+    it("keeps a user's own OpenAI key on OpenAI when OPENAI_BASE_URL is set", async () => {
+      process.env.OPENAI_BASE_URL = "http://localhost:8000/v1";
+      mockDbRows([{
+        provider: "openai",
+        encrypted_key: "fake-encrypted-openai-key",
+        model_preference: null,
+      }]);
+
+      const config = await getModelForUser("user-with-openai");
+
+      expect(config.keySource).toBe("byok");
+      expect(await requestedUrl(config)).toBe("https://api.openai.com/v1/responses");
+    });
+
+    it("names the missing platform key for a direct PLATFORM_MODEL", async () => {
+      process.env.PLATFORM_MODEL = "openai/gpt-5.4";
+      mockDbRows([]);
+
+      await expect(getModelForUser("user-no-keys")).rejects.toThrow(/OPENAI_API_KEY is not set/);
+    });
+
+    it("names ANTHROPIC_API_KEY when the direct default has no key", async () => {
+      delete process.env.ANTHROPIC_API_KEY;
+      mockDbRows([]);
+
+      await expect(getModelForUser("user-no-keys")).rejects.toThrow(/ANTHROPIC_API_KEY is not set/);
+    });
+
+    it("refuses a direct PLATFORM_MODEL from a provider without a direct route", async () => {
+      process.env.PLATFORM_MODEL = "xai/grok-5";
+      mockDbRows([]);
+
+      await expect(getModelForUser("user-no-keys")).rejects.toThrow(/xai\/grok-5 has no direct route/);
+    });
+
+    it("serves a chosen catalogue model directly when its provider's platform key is set", async () => {
+      process.env.GOOGLE_AI_API_KEY = "test-google-key";
+      mockByokLookup([]);
+
+      const config = await getModelForUser("user-no-keys", {
+        provider: "google",
+        model: "gemini-3.8-flash",
+      });
+
+      expect(config.providerId).toBe("google");
+      expect(config.modelId).toBe("gemini-3.8-flash");
+      expect(config.keySource).toBe("platform-direct");
+    });
+
+    it("falls back to the default for a chosen model whose provider has no platform key", async () => {
+      mockByokLookup([]);
+
+      const config = await getModelForUser("user-no-keys", {
+        provider: "google",
+        model: "gemini-3.8-flash",
+      });
+
+      expect(config.providerId).toBe("anthropic");
+      expect(config.modelId).toBe("claude-sonnet-5-5");
+      expect(config.keySource).toBe("platform-direct");
+    });
+  });
+
+  describe("platformModelOptions", () => {
+    const ids = () => platformModelOptions().map((m) => m.providerId + "/" + m.modelId);
+
+    it("offers the whole catalogue through the gateway, in catalogue order", () => {
+      enableGateway();
+
+      expect(ids()).toEqual(PLATFORM_MODELS.map((m) => m.providerId + "/" + m.modelId));
+    });
+
+    it("puts PLATFORM_MODEL first, labelled by its id when the catalogue does not list it", () => {
+      delete process.env.ANTHROPIC_API_KEY;
+      process.env.PLATFORM_MODEL = "openai/gpt-5.4";
+      process.env.OPENAI_API_KEY = "test-openai-key";
+
+      expect(platformModelOptions()).toEqual([
+        { providerId: "openai", modelId: "gpt-5.4", label: "gpt-5.4" },
+        { providerId: "openai", modelId: "gpt-6.1-terra", label: "GPT-6.1 Terra" },
+      ]);
+    });
+
+    it("offers directly only the providers with a platform key, the default first", () => {
+      process.env.GOOGLE_AI_API_KEY = "test-google-key";
+
+      expect(ids()).toEqual([
+        "anthropic/claude-sonnet-5-5",
+        "anthropic/claude-opus-5-5",
+        "google/gemini-4-argon",
+        "google/gemini-3.8-flash",
+      ]);
+    });
+
+    it("offers nothing when no platform key is set", () => {
+      delete process.env.ANTHROPIC_API_KEY;
+
+      expect(platformModelOptions()).toEqual([]);
     });
   });
 });

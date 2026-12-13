@@ -330,8 +330,8 @@ export default function AdminOverviewPage() {
             value={formatUsd(totals.costUsd)}
             hint={
               costScopeDiffers
-                ? "since " + costLabel + " · gateway-tracked only"
-                : "gateway-tracked only"
+                ? "since " + costLabel + " · gateway figures, list-price estimates for direct keys"
+                : "gateway figures, list-price estimates for direct keys"
             }
           />
         </div>

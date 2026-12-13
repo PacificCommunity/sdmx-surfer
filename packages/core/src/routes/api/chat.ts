@@ -1,6 +1,7 @@
 import { streamText, tool, convertToModelMessages, stepCountIs, type UIMessage } from "ai";
 import { sharedMcpTools } from "../../mcp-client";
 import { getModelForUser, STREAM_TIMEOUT } from "../../model-router";
+import { stepCostUsd } from "../../model-pricing";
 import { auth } from "../../auth";
 import { checkCsrf } from "../../csrf";
 import { checkChatAllowed } from "../../usage-caps";
@@ -317,14 +318,13 @@ export async function POST(req: Request) {
         timer.toolFinished(stepNumber, toolCall.toolName, durationMs, success);
       },
       // Cost is summed as each step finishes, so a turn that ends in onError
-      // or onAbort (stream timeout) still records what the gateway already
-      // billed. onFinish's own usage/providerMetadata cover the final step only.
-      onStepFinish: ({ providerMetadata }) => {
+      // or onAbort (stream timeout) still records what the platform already
+      // paid. onFinish's own usage/providerMetadata cover the final step only.
+      onStepFinish: (step) => {
         timer.stepFinished();
-        const cost = providerMetadata?.gateway?.cost;
-        const parsed = typeof cost === "string" || typeof cost === "number" ? Number(cost) : NaN;
-        if (!Number.isFinite(parsed)) return;
-        turnCostUsd = (turnCostUsd ?? 0) + parsed;
+        const cost = stepCostUsd(modelConfig.keySource, modelConfig.modelId, step);
+        if (cost === null) return;
+        turnCostUsd = (turnCostUsd ?? 0) + cost;
         logger.setCostUsd(turnCostUsd);
       },
       onFinish: async ({ text, totalUsage, steps }) => {

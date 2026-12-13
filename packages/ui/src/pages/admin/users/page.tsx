@@ -306,8 +306,8 @@ export default function UsersPage() {
                           className="tabular-nums"
                           title={
                             user.totalCostUsd === null
-                              ? "No gateway-tracked requests yet"
-                              : "Sum of authoritative per-request cost (gateway path only)"
+                              ? "No priced requests yet"
+                              : "Per-request cost: the AI Gateway's figure, or a list-price estimate for the platform's direct keys; users' own keys are not counted"
                           }
                         >
                           {formatUsd(user.totalCostUsd)}

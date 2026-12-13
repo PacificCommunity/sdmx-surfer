@@ -132,7 +132,7 @@ beforeEach(() => {
     model: { id: "fake-model" },
     modelId: "m",
     providerId: "p",
-    keySource: "platform-direct",
+    keySource: "platform-gateway",
     providerOptions: undefined,
   });
   mock.sharedMcpTools.mockReset().mockResolvedValue({

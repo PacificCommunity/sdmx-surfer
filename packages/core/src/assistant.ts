@@ -44,6 +44,8 @@ import { createRequestLogger } from "./logger";
 import { sharedMcpTools } from "./mcp-client";
 import { filterMcpTools } from "./mcp-tool-policy";
 import { getModelForUser, STREAM_TIMEOUT } from "./model-router";
+import type { ModelConfig } from "./model-router";
+import { stepCostUsd } from "./model-pricing";
 import { saveConversationTurn } from "./owned-session";
 import type { SurferAgentProfile } from "./profile/types";
 import { sanitizeToolInputs } from "./sanitize-messages";
@@ -142,20 +144,17 @@ function lastUserText(messages: readonly UIMessage[]): string {
   return lastUser?.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join(" ") ?? "";
 }
 
-/** The gateway's cost for the turn, summed over its steps; null when it reported none. */
-function turnCostUsd(steps: ReadonlyArray<{ providerMetadata: ProviderMetadata | undefined }>): number | null {
-  let total = 0;
-  let any = false;
+/** The platform's cost for the turn, summed over its steps; null when no step had one. */
+function turnCostUsd(
+  modelConfig: ModelConfig,
+  steps: ReadonlyArray<{ providerMetadata: ProviderMetadata | undefined; usage: LanguageModelUsage }>,
+): number | null {
+  let total: number | null = null;
   for (const step of steps) {
-    const cost = step.providerMetadata?.gateway?.cost;
-    if (cost == null) continue;
-    const parsed = parseFloat(String(cost));
-    if (Number.isFinite(parsed)) {
-      total += parsed;
-      any = true;
-    }
+    const cost = stepCostUsd(modelConfig.keySource, modelConfig.modelId, step);
+    if (cost !== null) total = (total ?? 0) + cost;
   }
-  return any ? total : null;
+  return total;
 }
 
 /**
@@ -229,7 +228,7 @@ export function assistantChatHandler(options: AssistantChatOptions): (req: Reque
                 " uncached=" + cache.uncached + " across " + steps.length + " steps",
             );
           }
-          logger.setCostUsd(turnCostUsd(steps));
+          logger.setCostUsd(turnCostUsd(modelConfig, steps));
           await logger.flush(
             totalUsage ? { input: totalUsage.inputTokens ?? 0, output: totalUsage.outputTokens ?? 0 } : undefined,
           );

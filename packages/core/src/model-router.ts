@@ -1,4 +1,3 @@
-import { anthropic } from "@ai-sdk/anthropic";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
@@ -9,7 +8,9 @@ import { type ProviderOptions } from "@ai-sdk/provider-utils";
 import { db, userApiKeys } from "./db";
 import { eq, and, desc } from "drizzle-orm";
 import { decryptApiKey } from "./encryption";
-import { findPlatformModel } from "./platform-models";
+import { findPlatformModel, PLATFORM_KEY_VARIABLES, PLATFORM_MODELS } from "./platform-models";
+import { resolveStack } from "./stack";
+import type { DeploymentStack } from "./stack";
 
 export type KeySource = "platform-direct" | "platform-gateway" | "byok";
 
@@ -21,6 +22,16 @@ export interface ModelConfig {
   providerOptions?: ProviderOptions;
 }
 
+/** A platform model the model picker may offer. */
+export interface PlatformModelOption {
+  providerId: string;
+  modelId: string;
+  label: string;
+}
+
+type Environment = Readonly<Record<string, string | undefined>>;
+type PlatformModels = DeploymentStack["models"];
+
 /**
  * streamText `timeout`: end a turn whose model stream goes silent. A provider
  * or gateway stream can stall mid-reply (seen once on 9 Nov 2026, mid tool
@@ -30,13 +41,6 @@ export interface ModelConfig {
  */
 export const STREAM_TIMEOUT = { chunkMs: 120_000 };
 
-function useGateway(): boolean {
-  return (
-    process.env.USE_AI_GATEWAY === "1" &&
-    !!process.env.AI_GATEWAY_API_KEY
-  );
-}
-
 // Provider SDKs and the Vercel AI Gateway disagree on version-number punctuation.
 // Native SDK slugs put a dash between version parts; the gateway uses a dot.
 // Translate at the boundary so the rest of the codebase keeps one canonical form.
@@ -45,10 +49,26 @@ export function toGatewaySlug(providerId: string, modelId: string): string {
   return providerId + "/" + normalized;
 }
 
-// Single source of truth for provider-specific options. Every Mistral and
-// Anthropic construction site in this file must route through this helper so
-// that, e.g., Mistral's parallelToolCalls:false fix applies to BYOK paths too,
-// not just the platform-gateway path.
+// @ai-sdk/openai sends requests to OPENAI_BASE_URL whenever no baseURL is
+// passed. That variable points the platform's own key at an OpenAI-compatible
+// endpoint; a user's own OpenAI key belongs to OpenAI, so BYOK pins this one.
+const OPENAI_API_URL = "https://api.openai.com/v1";
+
+type ModelFactory = (apiKey: string, modelId: string) => LanguageModel;
+
+// One construction per provider, for a user's key and the platform's direct
+// key alike. The providers are those PLATFORM_KEY_VARIABLES names.
+const PROVIDER_MODELS: Readonly<Partial<Record<string, ModelFactory>>> = {
+  anthropic: (apiKey, modelId) => createAnthropic({ apiKey })(modelId),
+  openai: (apiKey, modelId) => createOpenAI({ apiKey, baseURL: OPENAI_API_URL })(modelId),
+  google: (apiKey, modelId) => createGoogleGenerativeAI({ apiKey })(modelId),
+  mistral: (apiKey, modelId) => createMistral({ apiKey })(modelId),
+};
+
+// Single source of truth for provider-specific options. Every construction
+// site in this file routes through this helper so that, e.g., Mistral's
+// parallelToolCalls:false fix applies to BYOK and direct paths too, not just
+// the platform-gateway path.
 //
 //   - Mistral: parallelToolCalls:false — Mistral's default eager parallel
 //     tool-calling breaks sequential ReAct loops (calls every tool in one
@@ -59,8 +79,9 @@ export function toGatewaySlug(providerId: string, modelId: string): string {
 //     zeroDataRetention in platform-models.ts route only to providers with
 //     a ZDR agreement; the rest still run but only on providers that do not
 //     train on prompts. A model missing from the catalog gets the latter
-//     rather than risk failing with no_zdr_providers_available. BYOK paths never
-//     touch the gateway and stay under the user's own provider agreement.
+//     rather than risk failing with no_zdr_providers_available. BYOK and
+//     direct platform calls never touch the gateway: they run under the
+//     agreement of whoever holds the key, which no request option can change.
 //
 // NOTE on Anthropic prompt caching: a call-level
 // `anthropic.cacheControl` used to live here. It was a silent no-op —
@@ -106,30 +127,99 @@ function decryptStoredKey(
   }
 }
 
-// Platform-key path for any provider in PLATFORM_MODELS, routed through the
-// gateway.
-function platformViaGateway(providerId: string, modelId: string): ModelConfig {
+function byokConfig(providerId: string, modelId: string, apiKey: string): ModelConfig | null {
+  const factory = PROVIDER_MODELS[providerId];
+  if (factory === undefined) return null;
   return {
-    model: gateway(toGatewaySlug(providerId, modelId)),
+    model: factory(apiKey, modelId),
     modelId,
     providerId,
-    keySource: "platform-gateway",
-    providerOptions: providerOptionsFor(providerId, modelId),
+    keySource: "byok",
+    providerOptions: providerOptionsFor(providerId),
   };
 }
 
-// Platform-key path: either route through the Vercel AI Gateway (flag on) or
-// call the Anthropic SDK directly (flag off — unchanged pre-migration path).
-// Anthropic only — the other three platform providers are gateway-only.
-function platformAnthropic(modelId: string): ModelConfig {
-  if (useGateway()) return platformViaGateway("anthropic", modelId);
+// Whether the platform key can serve a model on this deployment: through the
+// gateway, the default and the whole catalogue (one Vercel key pays for all);
+// directly, the default and the catalogue models of providers whose platform
+// key is set. Routing and the model picker both ask this.
+function platformOffers(
+  models: PlatformModels,
+  env: Environment,
+  providerId: string,
+  modelId: string,
+): boolean {
+  const { platformDefault } = models;
+  const isDefault = platformDefault.provider === providerId && platformDefault.model === modelId;
+  if (!isDefault && !findPlatformModel(providerId, modelId)) return false;
+  if (models.route === "ai-gateway") return true;
+  const variable: string | undefined = PLATFORM_KEY_VARIABLES[providerId];
+  return variable !== undefined && !!env[variable];
+}
+
+// The platform key, through the gateway or, without it, the provider's own SDK
+// with the key its PLATFORM_KEY_VARIABLES entry names. Throws, naming what to
+// set, rather than let the provider SDK fail mid-stream on a missing key.
+function platformConfig(
+  models: PlatformModels,
+  env: Environment,
+  providerId: string,
+  modelId: string,
+): ModelConfig {
+  if (models.route === "ai-gateway") {
+    return {
+      model: gateway(toGatewaySlug(providerId, modelId)),
+      modelId,
+      providerId,
+      keySource: "platform-gateway",
+      providerOptions: providerOptionsFor(providerId, modelId),
+    };
+  }
+  const variable: string | undefined = PLATFORM_KEY_VARIABLES[providerId];
+  const factory = PROVIDER_MODELS[providerId];
+  if (variable === undefined || factory === undefined) {
+    throw new Error(
+      "The platform model " + providerId + "/" + modelId + " has no direct route: without the AI Gateway " +
+        "(USE_AI_GATEWAY=1 and AI_GATEWAY_API_KEY) PLATFORM_MODEL must name one of " +
+        Object.keys(PLATFORM_KEY_VARIABLES).join(", "),
+    );
+  }
+  const apiKey = env[variable];
+  if (!apiKey) {
+    throw new Error(
+      variable + " is not set: the platform model " + providerId + "/" + modelId +
+        " is served directly by " + providerId + ", without the AI Gateway",
+    );
+  }
+  // An OpenAI-compatible endpoint (Azure OpenAI, a local server) speaks Chat
+  // Completions; the Responses API the SDK defaults to is OpenAI's own.
+  const baseURL = providerId === "openai" ? env.OPENAI_BASE_URL : undefined;
   return {
-    model: anthropic(modelId),
+    model: baseURL ? createOpenAI({ apiKey, baseURL }).chat(modelId) : factory(apiKey, modelId),
     modelId,
-    providerId: "anthropic",
+    providerId,
     keySource: "platform-direct",
-    providerOptions: providerOptionsFor("anthropic"),
+    providerOptions: providerOptionsFor(providerId),
   };
+}
+
+/**
+ * The platform models this deployment can serve, the default first, then the
+ * catalogue in order. The builder's model picker offers these (through
+ * /api/settings/keys: only the server can see which keys are set).
+ */
+export function platformModelOptions(): PlatformModelOption[] {
+  const env = process.env;
+  const { models } = resolveStack(env);
+  const { provider, model } = models.platformDefault;
+  const listed = findPlatformModel(provider, model);
+  const candidates: PlatformModelOption[] = [
+    listed ?? { providerId: provider, modelId: model, label: model },
+    ...PLATFORM_MODELS.filter((m) => m !== listed),
+  ];
+  return candidates
+    .filter((m) => platformOffers(models, env, m.providerId, m.modelId))
+    .map(({ providerId, modelId, label }) => ({ providerId, modelId, label }));
 }
 
 const DEFAULT_MODELS: Record<string, string> = {
@@ -140,28 +230,30 @@ const DEFAULT_MODELS: Record<string, string> = {
   mistral: "mistral-large-latest",
 };
 
+/**
+ * The model for a user's turn: their explicit choice when their own key or
+ * the platform can serve it, else their most recent own key, else the
+ * platform default. Throws when the platform default cannot be served
+ * (a direct route without its provider's key).
+ */
 export async function getModelForUser(
   userId: string,
   override?: { provider: string; model: string },
 ): Promise<ModelConfig> {
+  const env = process.env;
+  const { models } = resolveStack(env);
+
   // If the user explicitly chose a provider+model in the UI, use that
   if (override && override.provider && override.model) {
     // Check if they have a BYOK key for this provider
-    const byokConfig = await tryByokProvider(userId, override.provider, override.model);
-    if (byokConfig) return byokConfig;
+    const byok = await tryByokProvider(userId, override.provider, override.model);
+    if (byok) return byok;
 
-    // Platform via gateway — any provider in the PLATFORM_MODELS catalog
-    // resolves here when USE_AI_GATEWAY is on. One Vercel key pays for all.
-    if (useGateway() && findPlatformModel(override.provider, override.model)) {
-      return platformViaGateway(override.provider, override.model);
+    // A model the platform does not offer falls through to the default
+    // rather than run on the platform's bill.
+    if (platformOffers(models, env, override.provider, override.model)) {
+      return platformConfig(models, env, override.provider, override.model);
     }
-
-    // Anthropic has a legacy direct-SDK platform path (pre-gateway) that
-    // still works when the flag is off — keep it for rollback safety.
-    if (override.provider === "anthropic" && process.env.ANTHROPIC_API_KEY) {
-      return platformAnthropic(override.model);
-    }
-    // Fall through to default logic if override can't be satisfied
   }
 
   // Query all BYOK keys for this user
@@ -189,55 +281,12 @@ export async function getModelForUser(
     const apiKey = decryptStoredKey(row.encrypted_key, providerId, userId);
     if (apiKey === null) continue;
 
-    if (providerId === "anthropic") {
-      const provider = createAnthropic({ apiKey });
-      return {
-        model: provider(modelId),
-        modelId,
-        providerId,
-        keySource: "byok",
-        providerOptions: providerOptionsFor(providerId),
-      };
-    }
-
-    if (providerId === "openai") {
-      const provider = createOpenAI({ apiKey });
-      return {
-        model: provider(modelId),
-        modelId,
-        providerId,
-        keySource: "byok",
-        providerOptions: providerOptionsFor(providerId),
-      };
-    }
-
-    if (providerId === "google") {
-      const provider = createGoogleGenerativeAI({ apiKey });
-      return {
-        model: provider(modelId),
-        modelId,
-        providerId,
-        keySource: "byok",
-        providerOptions: providerOptionsFor(providerId),
-      };
-    }
-
-    if (providerId === "mistral") {
-      const provider = createMistral({ apiKey });
-      return {
-        model: provider(modelId),
-        modelId,
-        providerId,
-        keySource: "byok",
-        providerOptions: providerOptionsFor(providerId),
-      };
-    }
+    const byok = byokConfig(providerId, modelId, apiKey);
+    if (byok) return byok;
   }
 
-  // No BYOK key found — platform default. GPT-6.1 Terra is gateway-only;
-  // without the gateway, fall back to the direct Anthropic SDK path.
-  if (useGateway()) return platformViaGateway("openai", "gpt-6.1-terra");
-  return platformAnthropic("claude-sonnet-5-5");
+  const { provider, model } = models.platformDefault;
+  return platformConfig(models, env, provider, model);
 }
 
 /**
@@ -266,49 +315,7 @@ async function tryByokProvider(
     const apiKey = decryptStoredKey(rows[0].encrypted_key, providerId, userId);
     if (apiKey === null) return null;
 
-    if (providerId === "anthropic") {
-      const provider = createAnthropic({ apiKey });
-      return {
-        model: provider(modelId),
-        modelId,
-        providerId,
-        keySource: "byok",
-        providerOptions: providerOptionsFor(providerId),
-      };
-    }
-
-    if (providerId === "openai") {
-      const provider = createOpenAI({ apiKey });
-      return {
-        model: provider(modelId),
-        modelId,
-        providerId,
-        keySource: "byok",
-        providerOptions: providerOptionsFor(providerId),
-      };
-    }
-
-    if (providerId === "google") {
-      const provider = createGoogleGenerativeAI({ apiKey });
-      return {
-        model: provider(modelId),
-        modelId,
-        providerId,
-        keySource: "byok",
-        providerOptions: providerOptionsFor(providerId),
-      };
-    }
-
-    if (providerId === "mistral") {
-      const provider = createMistral({ apiKey });
-      return {
-        model: provider(modelId),
-        modelId,
-        providerId,
-        keySource: "byok",
-        providerOptions: providerOptionsFor(providerId),
-      };
-    }
+    return byokConfig(providerId, modelId, apiKey);
   } catch {
     // DB error — skip
   }

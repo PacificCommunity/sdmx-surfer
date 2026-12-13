@@ -5,7 +5,7 @@ import { auth } from "../../../auth";
 import { db, userApiKeys } from "../../../db";
 import { checkCsrf } from "../../../csrf";
 import { encryptApiKey, isApiKeyReadable } from "../../../encryption";
-import { PLATFORM_MODELS } from "../../../platform-models";
+import { platformModelOptions } from "../../../model-router";
 
 // ---------------------------------------------------------------------------
 // Input validation schemas
@@ -77,16 +77,9 @@ export async function GET() {
       unreadable: !isApiKeyReadable(row.encryptedKey, row.provider),
     }));
 
-    // Platform models available to everyone (no BYOK needed). Gateway-routed
-    // options require both the flag and the key; Anthropic also has a legacy
-    // direct-SDK path when only ANTHROPIC_API_KEY is set.
-    const gatewayEnabled =
-      process.env.USE_AI_GATEWAY === "1" && !!process.env.AI_GATEWAY_API_KEY;
-    const anthropicDirectAvailable = !!process.env.ANTHROPIC_API_KEY;
-    const platformModels = PLATFORM_MODELS.filter((m) => {
-      if (gatewayEnabled) return true;
-      return m.providerId === "anthropic" && anthropicDirectAvailable;
-    });
+    // Platform models available to everyone (no BYOK needed): those the
+    // deployment's route and platform keys can actually serve.
+    const platformModels = platformModelOptions();
 
     return NextResponse.json({ keys, platformModels });
   } catch {
