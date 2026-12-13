@@ -345,7 +345,7 @@ Cached lookup for human-readable dataflow names, used by the data-source extract
 
 ### `packages/core/src/embeddings.ts` — Semantic Search Embeddings
 
-Client-side ONNX inference wrapper around `granite-embedding-small-r2` used by `/explore` for semantic dataflow search. See Section 19 (Deployment) for the build-time index.
+Semantic dataflow search for `/explore` and the agent's catalogue search, over `models/dataflow-index.json` when the profile's `data.catalogueIndex` is on. The embeddings themselves (Google `gemini-embedding-001`) are in `embedding-model.ts`. See Section 19 (Deployment) for the index build.
 
 ### `packages/core/src/sanitize-messages.ts` — Message Sanitization
 
@@ -1069,12 +1069,12 @@ Production environment variables (see `.env.example` for comments):
 | Models | `USE_AI_GATEWAY`, `AI_GATEWAY_API_KEY`, `ANTHROPIC_API_KEY` (direct fallback), `GOOGLE_AI_API_KEY` (embeddings) |
 | Sign-in | `AUTH_GOOGLE_ID`/`_SECRET`, `AUTH_MICROSOFT_ENTRA_ID_ID`/`_SECRET`, `AUTH_GITHUB_ID`/`_SECRET`, `AUTH_BOOTSTRAP_ADMINS`, `AUTH_OPEN_SIGNUP_PROVIDERS`, `UNVERIFIED_SIGNUP_DOMAINS` |
 | Email | `RESEND_API_KEY` (required in production: magic links refuse to fall back to logging), `EMAIL_FROM`, `INBOUND_EMAIL_DOMAIN`, `RESEND_WEBHOOK_SECRET`, `RESEND_RECEIVING_API_KEY` |
-| Caps and features | `OPEN_TIER_DAILY_TURNS`, `OPEN_TIER_MAX_DASHBOARDS`, `AI_BUDGET_CAP_USD`, `AI_BUDGET_EPOCH`, `SNAPSHOT_CHAT_DAILY_TURNS`, `INCLUDE_COUNTRY_SNAPSHOTS`, `SNAPSHOT_CATALOGUE_MODE`, `TRAINING_MODE`, `TRAINING_ACCESS_CODE` |
+| Caps and features | `OPEN_TIER_DAILY_TURNS`, `OPEN_TIER_MAX_DASHBOARDS`, `AI_BUDGET_CAP_USD`, `AI_BUDGET_EPOCH`, `SNAPSHOT_CHAT_DAILY_TURNS`, `SNAPSHOT_CATALOGUE_MODE`, `TRAINING_MODE`, `TRAINING_ACCESS_CODE` |
 
 ### Release procedure
 
 1. Merge to `dev`. Vercel deploys `sdmx-surfer.vercel.app`; check the change there against the development database branch.
-2. If the release adds migrations, back up the production database first (`pg_dump`), then apply the new `drizzle/NNNN_*.sql` files in order. Compare `drizzle/meta/_journal.json` with what the database already has before you start.
+2. If the release adds migrations, back up the production database first (`pg_dump`), compare `packages/core/drizzle/meta/_journal.json` with the database's `drizzle.__drizzle_migrations`, then apply the new `packages/core/drizzle/NNNN_*.sql` migrations in order (`npx drizzle-kit migrate` with production's `DATABASE_URL`).
 3. Set any new environment variables in the Vercel project for Production.
 4. Fast-forward `main` to `dev`. Vercel deploys production.
 5. Check `x-vercel-id` on a production API response (it should read `…::syd1::…`) and smoke-test the changed surfaces.
@@ -1093,7 +1093,7 @@ npm run build-coverage # refresh models/dataflow-coverage.json
 
 ### Semantic search index
 
-`/explore` and the agent's catalogue search use `models/dataflow-index.json`. It holds dataflow metadata and Google `gemini-embedding-001` embeddings (`packages/core/src/embeddings.ts`), built by `scripts/build-index.ts` and refreshed daily by GitHub Actions. A search query is embedded at request time with the same model, so `GOOGLE_AI_API_KEY` must be set in production.
+`/explore` and the agent's catalogue search use `models/dataflow-index.json`. It holds dataflow metadata and Google `gemini-embedding-001` embeddings (`packages/core/src/embedding-model.ts`), built by `scripts/build-index.ts` and refreshed daily by GitHub Actions. A search query is embedded at request time with the same model, so `GOOGLE_AI_API_KEY` must be set in production.
 
 ---
 

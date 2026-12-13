@@ -1,0 +1,286 @@
+# Maintaining Data Surfer
+
+For an SPC developer who reviews changes to Data Surfer, keeps it running,
+and changes it. `AGENTS.md` is the reference map (modules, invariants,
+conventions); this manual is the procedures. `CLAUDE.md` says where the
+current truth lives.
+
+To get a working copy, follow the README's Quick Start (`.env.example` →
+`.env.local`, migrations, a first admin with `scripts/add-pilot-user.ts`).
+Production is `sdmxsurfer.net` (branch `main`), development is
+`sdmx-surfer.vercel.app` (branch `dev`); the services behind them and the
+production environment variables are in `docs/technical-reference.md` §19.
+
+## 1. The system in one page
+
+```mermaid
+flowchart TB
+  subgraph Repo["this repository (npm workspaces)"]
+    PDH["PDH app (root): app/, profiles/pdh, content/, scripts/"]
+    REF["apps/reference: neutral app on BIS"]
+    CORE["packages/core: server, contracts, surfer CLI"]
+    UI["packages/ui: pages, components, styles"]
+    CS["packages/country-snapshots: extension"]
+  end
+  PDH --> CORE & UI & CS
+  REF --> CORE & UI
+  CS --> CORE & UI
+  UI --> CORE
+  CORE --> Neon[(Neon Postgres)]
+  CORE --> GW["sdmx-mcp-gateway (Railway, Baffelan/sdmx-mcp-gateway)"]
+  CORE --> Models["Vercel AI Gateway / Anthropic"]
+```
+
+Three rules hold it together, each enforced by a test:
+
+1. **Direction.** Core imports neither UI nor a plugin; UI imports no plugin;
+   no package imports an app (`tests/package-boundaries.test.ts`,
+   `eslint.config.mjs`).
+2. **The binding rule.** Only the bindings (`packages/core/src/profile/index.ts`,
+   `profile/agent.ts`, `deployment.ts`), adapters (route handlers, pages,
+   layouts, `root-layout.tsx`) and the bound services (`auth.ts`,
+   `mcp-client.ts`, `embeddings.ts`, `dataflow-names.ts`, `coverage/load.ts`)
+   read the configuration. Everything else takes a `Deployment`
+   (`{ profile, providers, plugins, navigation }`) or the value it uses
+   (`tests/binding-rule.test.ts`).
+3. **The exports are the contract.** Each package's `package.json` exports its
+   supported and framework entries by name, generated files' modules by
+   wildcard, and the rest under `./internal/*`. Apps and extensions may not
+   import `internal`; UI, tests and PDH's scripts may
+   (`tests/package-interface.test.ts`, whose record must equal the exports).
+
+## 2. Checks
+
+| What | Command | When |
+|---|---|---|
+| Types, both apps | `npx tsc --noEmit -p .` and `(cd apps/reference && npx tsc --noEmit)` | every change |
+| Lint | `npm run lint` | every change |
+| Tests | `npm test` (vitest; one file: `npx vitest run tests/<name>.test.ts`) | every change |
+| Configuration and generated files | `npm run surfer -- check`, and the same in `apps/reference` | every change to routes, profiles, packages |
+| Builds | `npm run build`, `(cd apps/reference && npm run build)` | before calling a branch ready; dev (Turbopack) and build (webpack) differ |
+| Packages as adopters get them | `scripts/packed-install.sh [reference] [pdh]` | changes to exports, dependencies, CSS, the CLI |
+| Contrast | `python3 scripts/audit-contrast.py [app-dir]`, from the repository root; it exits 0 either way, so read "below threshold" | colour changes |
+
+Locally, builds and the packed install are memory-hungry: run one at a time,
+under a cap, e.g. `systemd-run --user --scope -q -p MemoryMax=6G npm run build`,
+and give the packed install a disk path (`PACKED_INSTALL_DIR`), not a
+memory-backed `/tmp`. CI (`.github/workflows/ci.yml`, on pull requests and
+pushes to `main`, so not on a direct push to `dev`) runs lint, tests, the
+PDH build, and the packed install for both apps.
+
+## 3. Reviewing a change
+
+- Does a new module read the profile, the agent profile or `deployment.ts`?
+  Only adapters and bound services may; logic takes the deployment.
+- Does an app or the plugin import a package's `internal` entry, or a new
+  entry point? New entry points are a decision: add them to `exports` and to
+  the record in `tests/package-interface.test.ts`, with a class and a reason.
+- Does it store, log or send something new about a user? Check the
+  invariants in section 7.
+- Does it change what the agent is told or can call? Check
+  `tests/system-prompt.test.ts`, `tests/mcp-tool-policy.test.ts`, and the
+  grounding rule (figures come only from data tools).
+- Does it add a dashboard source, link or option? It must pass
+  `validateDashboard(input, deployment)` (new content) and
+  `prepareStoredDashboard` (stored content).
+- UI: rendering identical where not intended to change; checked in a browser.
+
+## 4. Procedures
+
+### Change core logic
+
+Take what the function needs as an argument (`deployment`, or one value);
+the caller, an adapter, reads it from the binding. Test it by building a
+deployment, not by mocking modules:
+
+```ts
+import { createDeployment } from "@sdmx-surfer/core/deployment-config";
+import { profile } from "@sdmx-surfer/core/profile"; // the PDH profile under vitest
+const deployment = createDeployment(profile);
+```
+
+For the reference app's profile, import `../apps/reference/surfer.config`
+(see `tests/core-neutrality.test.ts`).
+
+### Add or change a profile field
+
+1. The type, in `packages/core/src/profile/types.ts` (`SurferProfile`, and
+   `SurferProfileInput` if adopters set it; a field in an existing section
+   needs nothing there, the input takes each section as `Partial`).
+2. Its neutral default, in `profile/defaults.ts`; if it needs a merge rule
+   other than field by field, in `profile/define.ts`.
+3. PDH's value, in `profiles/pdh/index.ts`. PDH's profile is a full
+   `SurferProfile`, not `defineProfile`, so tsc fails until it has the field.
+   tsc also names any code or test that builds the section by hand (adding
+   to `site` breaks `tests/training-access.test.ts`, which passes a `site`
+   object to `traineeEmailDomain`).
+4. The reference fixture: `tests/fixtures/reference-profile.json` pins the
+   reference app's resolved profile, so `tests/profile-defaults.test.ts`
+   fails from step 2 until you add the field there.
+5. Read it where the binding rule allows, pass it on from there.
+6. Client components see only `ClientProfile`
+   (`packages/ui/src/lib/client-profile.ts`): add the field there, and to
+   `clientProfile()` below it, if a client component needs it.
+
+### Add a route or a page
+
+1. The handler or page module, in `packages/core/src/routes/api/…` or
+   `packages/ui/src/pages/…`.
+2. Its entry in the package's route manifest (`packages/core/src/routes/manifest.ts`
+   or `packages/ui/src/pages/manifest.ts`): file, module, exports, segment
+   config (`maxDuration`, `runtime`, `dynamic`) as data.
+3. If signed-out visitors may reach it, a `publicPaths` prefix in that same
+   manifest (it must lead to one of the manifest's own files).
+4. If it is a state-changing request a bot might abuse, decide whether it
+   joins BotID's list (`packages/core/src/bot-protection.ts`;
+   `tests/bot-protection.test.ts` matches the list with the handlers that
+   call `checkBotId()`).
+5. `npm run surfer -- routes sync` here and in `apps/reference`; commit the
+   generated files (the route file and `proxy.ts`, whose matcher carries the
+   `publicPaths`). Until then `surfer check` reports the file missing and
+   `tests/routes.test.ts` fails for each app.
+
+### Add a data provider
+
+The gateway and the registry must agree: the gateway lets the agent find
+data, the registry lets dashboards fetch it, link to it and pass the CSP.
+
+1. Ask the gateway's maintainers to add it there (its `list_available_endpoints`
+   shows the key and base URL).
+2. Check the API serves SDMX-JSON with CORS for browsers (otherwise the host
+   needs `packages/core/src/proxied-hosts.ts`, which also holds keys for
+   key-protected APIs).
+3. Add an entry to `ENDPOINTS` in `packages/core/src/endpoints-registry.ts`:
+   key (as the gateway names it), name, `apiHosts` (exact hosts), `agency`,
+   `otherAgencies` if other agencies own some of its flows, and
+   `buildExplorerUrl` when it has a Data Explorer. Take the explorer's link
+   format from the provider's own published links.
+4. Tests: a gateway URL in `tests/data-explorer-url.test.ts` and its link.
+   No test fails without them, so add them deliberately. The CSP, provider
+   scope and prompt follow from the registry, in every profile that leaves
+   `data.endpoints` unset (both apps today); a profile that sets it must list
+   the new key.
+
+### Change what a package exports
+
+Add the entry to the package's `exports` by name and to the record in
+`tests/package-interface.test.ts` with its class and reason. The record
+lists only entries a consumer imports (an app, Country Snapshots or PDH's
+scripts), so an entry with no consumer yet fails "lists only entry points
+something still imports". Removing or renaming a supported entry is a
+breaking change for adopters once published.
+
+### Work on Country Snapshots
+
+- It is an extension: `packages/country-snapshots/src/extension.ts`
+  describes it; PDH registers it in `surfer.routes.ts` and puts its plugin
+  in `profiles/pdh/index.ts`.
+- Its content contract is `content-types.ts`; PDH's content is in
+  `content/country-snapshots/` (catalogue and chart-type cache are
+  generated).
+- Regenerating the content runs in this order:
+  `npm run import:country-snapshots`, then
+  `npx tsx scripts/generate-dataflow-dimensions.ts`, then
+  `npm run consolidate:country-snapshots`, then
+  `npm run augment:country-snapshot-types`. The dimensions script reads the
+  catalogue the import writes, and consolidation skips any flow without
+  dimensions, so a flow new in the spreadsheet needs the import first.
+  Re-running the import wipes the consolidation. The dimensions and
+  augmentation scripts call the gateway with the settings in `.env.local`.
+- Its chat and warm routes are core's assistant handlers
+  (`packages/core/src/assistant.ts`); the plugin's
+  `packages/country-snapshots/src/chat-assembly.ts` builds its prompt and
+  tools, and chat and warm must produce the same prefix for the prompt
+  cache.
+
+### Change the database
+
+1. Edit `packages/core/src/db/schema.ts`.
+2. `npx drizzle-kit generate`, from the repository root (it reads
+   `.env.local` there), writes the migration into `packages/core/drizzle/`
+   (with `drizzle.config.ts` at the root). With no schema change it says
+   "No schema changes, nothing to migrate" and writes nothing.
+3. The driver is `drizzle-orm/neon-http`: no transactions; order writes so a
+   partial failure can be retried (see `account-deletion.ts`).
+4. Anything stored about a person needs a retention rule
+   (`packages/core/src/retention.ts`) and a line on `/about` ("What we
+   record").
+5. Production needs the migration before the code that uses it (section 6).
+
+### Change the agent
+
+- Core's prompt: `packages/core/src/system-prompt.ts`
+  (`getSystemPrompt(deployment, agentProfile)`); PDH's part:
+  `profiles/pdh/agent.ts`.
+- Tools offered to the agent: `packages/core/src/mcp-tool-policy.ts`
+  (`MCP_TOOL_ALLOWLIST` overrides); every gateway call goes through
+  `prepareGatewayRequest` (`gateway-request.ts`).
+- Models: `packages/core/src/platform-models.ts` and `model-router.ts`.
+  After changing them, `npx tsx scripts/smoke-gateway.ts` calls each
+  platform model through the Vercel AI Gateway and Anthropic directly
+  (needs `AI_GATEWAY_API_KEY` and `ANTHROPIC_API_KEY` in `.env.local`; the
+  calls are billed). It does not touch the MCP gateway.
+- The grounding rule: every figure in a reply or a dashboard comes from a
+  data tool.
+
+### Change the UI
+
+- Client components read `useSurferProfile()` (`ClientProfile`); shared
+  components take props; only pages, layouts and `root-layout.tsx` read the
+  profile.
+- PDH's tokens: `app/globals.css`, mirrored in `profiles/pdh` `brand.theme`;
+  UI's neutral defaults: `packages/ui/src/styles.css`, mirrored in core's
+  `profile/defaults.ts`. `tests/brand-tokens.test.ts` checks both apps.
+- The pattern goes around content, never under it
+  (`packages/ui/src/components/brand-field.tsx`).
+
+## 5. The gateway
+
+`sdmx-mcp-gateway` is a separate repository (Baffelan), deployed on Railway.
+Surfer depends on its tool names and arguments, on its endpoint keys, and
+since gateway commit 9f231bf (deployed 2026-12-13) on its data URLs naming
+the owning agency (`OWNER,FLOW`). Nothing in CI calls it, and no script
+checks it. After a gateway release, with an MCP client on the gateway:
+`list_available_endpoints` gives the keys of `ENDPOINTS`
+(`endpoints-registry.ts`); the tools include
+`DEFAULT_MODEL_FACING_MCP_TOOLS` (`mcp-tool-policy.ts`) and the two the app
+calls itself, `get_structure_diagram` and
+`find_code_usage_across_dataflows`; `build_data_url` still names the owner
+(an OECD `@` flow comes back as `OECD.…,FLOW`); and `probe_data_url` finds
+data on a flow per provider you rely on. Rotate `MCP_AUTH_TOKEN` on Railway
+and Vercel together.
+
+## 6. Release
+
+1. Merge to `dev`; Vercel deploys the development site against the
+   development database branch. Check the change there.
+2. If the release adds migrations: back up production (`pg_dump` into
+   `~/sdmx-backups/`), compare `packages/core/drizzle/meta/_journal.json`
+   with the database's `drizzle.__drizzle_migrations`, then apply the new
+   migrations in order (`npx drizzle-kit migrate` with production's
+   `DATABASE_URL`).
+3. Set new environment variables in Vercel for Production.
+4. Fast-forward `main` to `dev`; Vercel deploys production.
+5. Check `x-vercel-id` on an API response (`…::syd1::…`) and smoke-test what
+   changed.
+
+The reference app is its own Vercel project, Root Directory
+`apps/reference`, production branch `dev`.
+
+## 7. Invariants to keep
+
+- `agent_events` holds no user id and no user text: tool arguments pass an
+  allowlist; search terms and URLs are never stored.
+- Nothing deletes `usage_logs` rows or their cost columns; the global budget
+  sums them. Account deletion goes through `deleteAccount`.
+- Every gateway call and every dashboard data URL stays within the
+  deployment's providers (https, default port, exact registered host).
+- Dashboards carry no markup; new content is refused, stored content is
+  cleaned when shown.
+- Magic links never print in production.
+- `npm audit --omit=dev` stays clean (`SECURITY_AUDIT.md`).
+
+## 8. Known debts
+
+The list is in `docs/superpowers/specs/2026-12-14-configuration-api-review.md`
+(adopter-facing gaps) and in the phase C design's "Left for C3".

@@ -70,7 +70,7 @@ scripts/packed-install.sh [reference] [pdh]   # install the packed packages into
 (cd apps/reference && npm run build)  # the reference app; dev, build and surfer work the same there
 npx drizzle-kit generate             # new migration from packages/core/src/db/schema.ts (no npm script)
 ```
-Country Snapshots regeneration must run in this order: `npx tsx scripts/generate-dataflow-dimensions.ts`, then `npm run import:country-snapshots`, then `npm run consolidate:country-snapshots`, then `npm run augment:country-snapshot-types`. Re-running import wipes consolidation.
+Country Snapshots regeneration must run in this order: `npm run import:country-snapshots`, then `npx tsx scripts/generate-dataflow-dimensions.ts` (it reads the catalogue the import writes), then `npm run consolidate:country-snapshots` (it skips flows without dimensions), then `npm run augment:country-snapshot-types`. Re-running import wipes consolidation.
 
 Ops scripts that hit the real DB or external services:
 - `npx tsx scripts/add-pilot-user.ts <email> [--admin]`
@@ -136,7 +136,7 @@ Do not run any of these without being asked.
 - Next 16.2 / React 19.2 / AI SDK 6 / Auth.js v5 / Drizzle 0.45 / Tailwind 4 / Vitest 4.
 - Dev (Turbopack) and build (webpack) use different bundlers, so passing dev does not mean the build passes. `turbopack.root` is pinned because of a stray parent lockfile.
 - **Build cache trap:** webpack and Vercel's build cache key packages by version. When a dependency changes contents under the same version, delete `.next` locally, or deploy once with `VERCEL_FORCE_NO_BUILD_CACHE=1`.
-- Migrations are inconsistent. README uses `drizzle-kit push`, some docs use `migrate` or manual SQL. Check `drizzle/meta/_journal.json` against the target DB before deploying a schema change.
+- Migrations live in `packages/core/drizzle/`. Apply them with `npx drizzle-kit migrate` from the repository root (its config loads `.env.local` from the working directory), after comparing `packages/core/drizzle/meta/_journal.json` with the target database's `drizzle.__drizzle_migrations`.
 - Deploys go to Vercel. Treat functions as stateless; use `waitUntil` for post-response work, and AI Gateway model strings (`USE_AI_GATEWAY=1`). Check current model IDs at `https://ai-gateway.vercel.sh/v1/models` rather than from memory.
 - Server functions are pinned to Sydney (`"regions": ["syd1"]` in `vercel.json`) next to the Neon database (`ap-southeast-2`); the MCP gateway runs on Railway in Singapore (`asia-southeast1`). Keep new data services in the same area, or every query crosses an ocean.
 
