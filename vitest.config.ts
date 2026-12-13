@@ -16,6 +16,8 @@ export default defineConfig({
       // Content for the Country Snapshots plugin (content/country-snapshots).
       "@sdmx-surfer/country-snapshots-content": path.resolve(__dirname, "content/country-snapshots/index.ts"),
       "@sdmx-surfer/country-snapshots-copy": path.resolve(__dirname, "content/country-snapshots/copy.ts"),
+      // Throws outside a Next server bundle; tests are neither server nor client.
+      "server-only": path.resolve(__dirname, "tests/stubs/server-only.ts"),
     },
   },
 });

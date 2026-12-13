@@ -80,12 +80,17 @@
     "typescript": "^5.9.3"
   },
   "devDependencies": {
+    "@ai-sdk/provider-utils": "^4.0.66",
+    "@next/eslint-plugin-next": "^16.2.3",
     "@vitejs/plugin-react": "^6.0.1",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9.39.4",
     "exceljs": "^4.4.0",
+    "globals": "^14.0.0",
     "tsx": "^4.21.0",
-    "vitest": "^4.1.1"
+    "typescript-eslint": "^8.73.0",
+    "vitest": "^4.1.1",
+    "zod": "^4.6.7"
   },
   "overrides": {
     "qs": "^6.16.2"

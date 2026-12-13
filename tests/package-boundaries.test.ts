@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { readSource } from "./helpers/source-imports";
 
 // The packages as they will be once they are their own repositories: a
 // package imports nothing outside its own directory except other packages by
@@ -21,21 +22,16 @@ function walk(dir: string): string[] {
     if (name === "node_modules" || name.startsWith(".")) return [];
     const full = join(dir, name);
     if (statSync(full).isDirectory()) return walk(full);
-    return /\.(ts|tsx|mts)$/.test(name) ? [full] : [];
+    return /\.(ts|tsx|mts)$/.test(name) && !name.endsWith(".d.ts") ? [full] : [];
   });
 }
-
-// A client component: "use client" first, after any comment lines.
-const USE_CLIENT = /^(?:\s*\/\/[^\n]*\n)*\s*"use client"/;
-
-const SPECIFIER = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)["']([^"'\n]+)["']/g;
 
 describe("package boundaries", () => {
   it.each(PACKAGES)("$dir imports only itself and the packages below it", ({ dir, forbidden }) => {
     const packageRoot = resolve(ROOT, dir);
     const violations = walk(packageRoot).flatMap((file) =>
-      [...readFileSync(file, "utf8").matchAll(SPECIFIER)]
-        .map(([, specifier]) => specifier)
+      readSource(file)
+        .imports.map(({ specifier }) => specifier)
         .filter((specifier) => {
           if (specifier.startsWith("@/")) return true;
           if (specifier.startsWith(".")) {
@@ -53,17 +49,25 @@ describe("package boundaries", () => {
     const pluginRoot = resolve(ROOT, "packages/country-snapshots/src");
     const files = walk(pluginRoot);
     const moduleOf = (file: string) => file.replace(/\.tsx?$/, "");
-    // Value imports between the plugin's own modules, by module path.
+    const CONTENT = "@sdmx-surfer/country-snapshots-content";
+    // Value imports between the plugin's own modules, by module path, and of
+    // the content module itself.
     const imports = new Map(
       files.map((file) => [
         moduleOf(file),
-        [...readFileSync(file, "utf8").matchAll(/^import (?!type )[^;]*?from ["'](\.[^"']*)["']/gm)].map(
-          ([, specifier]) => resolve(dirname(file), specifier),
-        ),
+        readSource(file)
+          .imports.filter((entry) => !entry.typeOnly)
+          .flatMap(({ specifier }) => {
+            if (specifier === CONTENT) return [CONTENT];
+            if (specifier.startsWith("@sdmx-surfer/country-snapshots/")) {
+              return [join(pluginRoot, specifier.slice("@sdmx-surfer/country-snapshots/".length))];
+            }
+            return specifier.startsWith(".") ? [resolve(dirname(file), specifier)] : [];
+          }),
       ]),
     );
     // Every module that loads the content, directly or through another.
-    const loadsContent = new Set([join(pluginRoot, "content")]);
+    const loadsContent = new Set([CONTENT]);
     for (let grew = true; grew; ) {
       grew = false;
       for (const [module, targets] of imports) {
@@ -74,10 +78,11 @@ describe("package boundaries", () => {
       }
     }
     const offenders = files
-      .filter((file) => USE_CLIENT.test(readFileSync(file, "utf8")))
+      .filter((file) => readSource(file).useClient)
       .filter((file) => loadsContent.has(moduleOf(file)))
       .map((file) => relative(ROOT, file));
 
+    expect(loadsContent.has(join(pluginRoot, "catalogue"))).toBe(true);
     expect(offenders).toEqual([]);
   });
 });

@@ -2,14 +2,27 @@ import { builtinModules } from "node:module";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { packageName, readSource } from "./helpers/source-imports";
 
-// Every package an SDMx Surfer package imports must be in its own
+// Every package an SDMx Surfer package or app imports must be in its own
 // package.json. In this workspace an undeclared import still resolves,
-// through whatever the root app happens to install; installed on its own (a
-// git tag, or Vercel building one app of the workspace) it does not.
+// through whatever another workspace happens to install; installed on its
+// own (a git tag, a tarball, or Vercel building one app of the workspace) it
+// does not.
+//
+// A library counts only dependencies and peerDependencies: its
+// devDependencies are not installed for the app that uses it. An app counts
+// its devDependencies too (scripts, tests, configuration).
 
 const ROOT = process.cwd();
-const PACKAGES = ["packages/core", "packages/ui", "packages/country-snapshots", "apps/reference"];
+
+const TARGETS: ReadonlyArray<{ dir: string; kind: "library" | "app" }> = [
+  { dir: "packages/core", kind: "library" },
+  { dir: "packages/ui", kind: "library" },
+  { dir: "packages/country-snapshots", kind: "library" },
+  { dir: "apps/reference", kind: "app" },
+  { dir: ".", kind: "app" },
+];
 
 // Modules an app supplies under an alias (withSurfer's moduleAliases), not
 // installed packages.
@@ -20,47 +33,43 @@ const SUPPLIED_BY_THE_APP = new Set([
   "@sdmx-surfer/country-snapshots-copy",
 ]);
 
+// Not source: other workspaces (checked on their own), output, data, assets.
+const SKIPPED = new Set([
+  "node_modules", "packages", "apps", "drizzle", "data", "models", "public", "docs",
+  "stitch_assets", "internal", "brand", "web_assets",
+]);
+
 const BUILTINS = new Set(builtinModules);
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
-    if (name === "node_modules" || name.startsWith(".") || name === "drizzle") return [];
+    if (name.startsWith(".") || SKIPPED.has(name)) return [];
     const full = join(dir, name);
     if (statSync(full).isDirectory()) return sourceFiles(full);
     return /\.(ts|tsx|mts|mjs|css)$/.test(name) && !name.endsWith(".d.ts") ? [full] : [];
   });
 }
 
-/** The package a bare specifier names: "@scope/name" or "name". */
-function packageName(specifier: string): string {
-  const parts = specifier.split("/");
-  return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+function specifiersOf(file: string): string[] {
+  if (file.endsWith(".css")) {
+    return [...readFileSync(file, "utf8").matchAll(/^@import\s+["']([^"']+)["']/gm)].map(([, specifier]) => specifier);
+  }
+  return readSource(file).imports.map(({ specifier }) => specifier);
 }
 
-// Import statements only (static, side-effect, dynamic, CSS), so strings
-// that happen to contain "from " are not read as imports.
-const SPECIFIERS = [
-  /^\s*(?:import|export)\s+(?:type\s+)?[\w*\s{},]+?\s+from\s+["']([^"'$][^"']*)["']/gm,
-  /^\s*import\s+["']([^"']+)["']/gm,
-  /\bimport\(\s*["']([^"'$]+)["']\s*\)/g,
-  /^@import\s+["']([^"']+)["']/gm,
-];
-
 describe("package dependencies", () => {
-  it.each(PACKAGES)("%s declares every package it imports", (dir) => {
+  it.each(TARGETS)("$dir declares every package it imports", ({ dir, kind }) => {
     const manifest = JSON.parse(readFileSync(resolve(ROOT, dir, "package.json"), "utf8"));
     const declared = new Set([
       manifest.name,
       ...Object.keys(manifest.dependencies ?? {}),
       ...Object.keys(manifest.peerDependencies ?? {}),
-      ...Object.keys(manifest.devDependencies ?? {}),
+      ...(kind === "app" ? Object.keys(manifest.devDependencies ?? {}) : []),
     ]);
     const undeclared = new Set<string>();
     for (const file of sourceFiles(resolve(ROOT, dir))) {
-      const text = readFileSync(file, "utf8");
-      for (const [, specifier] of SPECIFIERS.flatMap((pattern) => [...text.matchAll(pattern)])) {
-        if (specifier.startsWith(".") || specifier.startsWith("/") || specifier.startsWith("node:")) continue;
-        if (SUPPLIED_BY_THE_APP.has(specifier)) continue;
+      for (const specifier of specifiersOf(file)) {
+        if (/^(\.|\/|node:|@\/)/.test(specifier) || SUPPLIED_BY_THE_APP.has(specifier)) continue;
         const name = packageName(specifier);
         if (BUILTINS.has(name) || declared.has(name)) continue;
         undeclared.add(name + " (" + relative(ROOT, file) + ")");
