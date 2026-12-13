@@ -91,7 +91,7 @@ Most of those tools also accept an optional `agency_id=<ID>` argument for flows 
 
 ## Design System Quick Reference
 
-The **Pacific Data Hub visual identity** (guidelines V1.0, 2025). This replaced the "Oceanic Data-Scapes" theme; that older system survives only in `stitch_assets/` and should not be followed. Tokens live in `app/globals.css` and are mirrored in `packages/ui/src/lib/brand-theme.ts`.
+The **Pacific Data Hub visual identity** (guidelines V1.0, 2025). This replaced the "Oceanic Data-Scapes" theme; that older system survives only in `stitch_assets/` and should not be followed. Tokens live in `app/globals.css` and are mirrored in the profile's `brand.theme`, which `packages/ui/src/lib/brand-theme.ts` reads; `tests/brand-tokens.test.ts` fails when the two disagree.
 
 - **Palette:** Dark blue `#223b83` (primary, Pantone Dark Blue C), Turquoise `#00a6c8` (secondary, Pantone 312 C), Deep orange `#e37b0a` (tertiary, Pantone 138 C, accent only).
 - **Reserved variants:** `--color-accent-on-dark: #f6942a` for orange on dark fields, `--color-brand-icon: #f47216` for pictograms, `--color-brand-pattern: #1ab4cf` for the pattern. Each exists because the base colour fails contrast or looks wrong in that one place.

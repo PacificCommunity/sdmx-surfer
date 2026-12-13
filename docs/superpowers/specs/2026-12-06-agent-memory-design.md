@@ -53,9 +53,10 @@ One row per event: `created_at`, `session_ref`, `turn_ref`, `kind`, `tool`,
   `turn_ref`) after 30 days, after which rows are anonymous. `turn_ref` is a
   random id per chat turn, shared with no other table.
 - **Tool arguments are allowlisted** (endpoint, dataflow, filters, periods,
-  dimension ids, codes). Search keywords are kept only after cleaning (lower
-  case, no digits, e-mail addresses or URLs, at most 5 terms of 40
-  characters), since they map words to dataflows.
+  dimension ids, codes). Search keywords were first kept after cleaning;
+  since the C1 review (2026-12-12) neither search terms nor URLs are stored,
+  because cleaning cannot tell a name from a topic. A data URL is read only
+  for the provider and dataflow it names.
 - **Kept indefinitely.** They contain nothing about a person once
   `session_ref` is cleared. `/about` states this.
 

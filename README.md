@@ -325,6 +325,17 @@ Production (`sdmxsurfer.net`) builds from `main`; the development deployment (`s
 npx tsx scripts/add-pilot-user.ts admin@example.com --admin
 ```
 
+### The reference app
+
+`apps/reference` deploys as its own Vercel project with Root Directory `apps/reference`; its `vercel.json` schedules the same retention cron. It needs the same services and environment variables as the PDH app (`.env.example`), including `CRON_SECRET` for the cron and `MCP_GATEWAY_URL`. Before deploying, from `apps/reference`:
+
+```bash
+npm run surfer -- routes check   # the app's route files match the packages
+npx tsc --noEmit                 # the app typechecks on its own
+```
+
+BotID runs on Vercel through the app's generated `instrumentation-client.ts`; an app hosted elsewhere has no bot check and relies on the email proof at signup. An adopter sets its stable origin in `profile.site.canonicalOrigin`, used for the preview banner, invitation links and trainee addresses.
+
 ### Railway (MCP gateway)
 
 1. Create a new Railway project and add a service from the `sdmx-mcp-gateway` GitHub repo

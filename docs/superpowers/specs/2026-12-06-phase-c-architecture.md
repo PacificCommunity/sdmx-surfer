@@ -275,8 +275,86 @@ Left for C2 and C3: ops scripts as `surfer` commands; scripts and tests still
 live at the repository root and move with their packages in C3; a `github:`
 dependency on Vercel.
 
+### C1 review (2026-12-12)
+
+Two reviews of `c1-workspaces` (range `origin/main..c1-workspaces`) were
+checked against the code; every finding they raised in scope was confirmed
+and fixed on the branch:
+
+- **Gateway calls.** One pure `prepareGatewayRequest(providers, tool, args)`
+  (`gateway-request.ts`) for the agent's tools and the app's own calls; it
+  reads no global profile. It fills `endpoint`, `endpoint_a` and `endpoint_b`,
+  and checks every URL argument on every tool. A provider URL is in scope only
+  over https, on the default port, at a host the registry lists exactly, and
+  an omitted `profile.data.endpoints` means exactly the registered providers.
+  The proxy's host table is a `Map`, so prototype keys are refused.
+- **Outcome log.** Search terms and URLs are no longer stored; a data URL is
+  read only for its provider and dataflow. Exports are recorded when the file
+  exists, early builder reports wait for the session's first save, and rows
+  keep the agent's call order.
+- **Drafts.** The preview and editor are keyed by session, a dirty draft asks
+  before the session changes, and an edit for another session is ignored.
+- **Stored dashboards** are prepared by one function
+  (`dashboard-preparation.ts`) for the builder preview, both presentation
+  pages, the public API and every export: a panel whose data or links are no
+  longer allowed becomes a note.
+- **Deployment.** `createDeployment(profile)` returns providers, plugins and
+  navigation, and checks map presets; navigation is computed, not a module
+  constant of core. `withSurfer({ routes })` runs it, compiles the packages
+  the route manifests name, and fails when the profile's plugins and the
+  plugin manifests disagree.
+- **Routes.** Public paths are path prefixes matched on whole segments,
+  escaped, each leading to one of its manifest's own files; Next's static
+  files are built in, and the app declares its public assets
+  (`ROUTES.publicAssets`). Sync checks every file before writing any and
+  removes folders it empties.
+- **PDH values out of the packages:** the canonical origin
+  (`profile.site.canonicalOrigin`, for the preview banner, invitation links
+  and trainee addresses), the florin (`profile.product.glyphs`), examples in
+  prompts and tool descriptions, and the fork button's name.
+- **Checks.** Import tests read source with the TypeScript parser; library
+  packages count only dependencies and peer dependencies, and the root app is
+  checked too. Runtimes whose instance crosses packages (`next-auth`, `ai`,
+  `@ai-sdk/react`, `zod`, `drizzle-orm`, `sdmx-dashboard-components`,
+  `echarts`) are peer dependencies of UI and the plugin. The profile's theme
+  is tested against each app's stylesheet, and the contrast audit reads the
+  packages.
+
+Facts established during the review:
+
+- **BotID works on Vercel without `withBotId`.** In production the challenge
+  script answers 200 ahead of the sign-in proxy, and a scripted signup gets
+  403. `withBotId` only adds rewrites to Vercel's API, so it stays out; an
+  adopter hosting elsewhere has no BotID and relies on the email proof.
+- **Migration gate.** Production has no `agent_events` table (12 migrations
+  applied; development has it). Migration 0012 must be applied to production
+  before this branch deploys, or the chat route's event writes and the
+  retention cron fail. Retention fails loudly rather than skipping the table.
+
+Deferred, with reasons:
+
+- **Distribution.** Both reviews show that core and UI cannot be installed
+  from one repository's git tags: npm installs a `github:` dependency from the
+  repository root, one package per repository. The choice between one package
+  with subpath exports, registry packages published from this monorepo,
+  tarballs, and separate repositories is open (see Open questions).
+- **One plugin registration.** A plugin is listed in the profile and its
+  manifest in `surfer.routes.ts`; `withSurfer` now fails when they disagree.
+  Deriving one from the other waits for distribution.
+- **Adopter endpoints.** Providers come only from core's registry.
+- **Scripts outside Next** (index and coverage builders) resolve the profile
+  aliases through `tsx` and the root `tsconfig.json`; C2.
+- **Rate limiting `POST /api/sessions/[id]/events`** (authenticated, per
+  session, schema-capped).
+- **Stylesheets of dependencies** (Bootstrap and the library's CSS) are
+  imported by each app's layout; one `html2canvas` for UI and the plugin;
+  `config-builder`'s 30-country limit; a hash inventory of generated files; a
+  check on the built proxy matcher.
+
 ## Open questions
 
+- **Distribution for C3**, replacing the git-tag decision above, which does not
+  hold for two packages in one repository (C1 review).
 - Whether the dataflow index and coverage builders stay in core (generic, per
   endpoint) or move to each specialisation. They move to core in C1 as they
   are, gated by the profile.
