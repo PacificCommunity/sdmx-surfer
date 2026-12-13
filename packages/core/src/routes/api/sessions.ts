@@ -4,7 +4,7 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { auth } from "../../auth";
 import { db, dashboardSessions } from "../../db";
 import { checkCsrf } from "../../csrf";
-import { sanitizeDashboard } from "../../dashboard-safety";
+import { insertSessionRow, newSessionRow, validateSessionMessages } from "../../owned-session";
 
 // ---------------------------------------------------------------------------
 // Input validation schemas
@@ -74,7 +74,13 @@ export async function GET() {
 }
 
 // ---------------------------------------------------------------------------
-// POST /api/sessions — create a new session
+// POST /api/sessions — the builder's autosave of a session it started
+//
+// Only the builder posts here, with its own state: useChat's messages and
+// dashboards that went through its checks when it made them. A session made
+// from outside the builder (a plugin handing over a dashboard) is created by
+// createOwnedSession (owned-session.ts) instead, which holds the dashboard to
+// the rules for new content. Both build the row the same way.
 // ---------------------------------------------------------------------------
 
 export async function POST(req: Request) {
@@ -100,25 +106,26 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid input" }, { status: 400 });
   }
 
-  const { id, title, messages, configHistory, configPointer } = parsed.data;
+  const { id, title, configHistory, configPointer } = parsed.data;
+  // A new session's conversation comes straight from useChat, so it is held
+  // to the UIMessage shape the builder renders. Updates (PUT) stay lenient:
+  // they also re-save conversations loaded from rows older than that rule.
+  const messages = await validateSessionMessages(parsed.data.messages ?? []);
+  if (!messages.ok) {
+    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+  }
 
   try {
-    // Build insert payload — only include id if provided (otherwise DB default applies)
-    const payload = {
-      ...(id ? { id } : {}),
-      user_id: userId,
+    const created = await insertSessionRow(newSessionRow({
+      ownerId: userId,
+      id,
       title: title ?? "Untitled",
-      messages: messages ?? [],
-      config_history: (configHistory ?? []).map((entry) => sanitizeDashboard(entry).config),
-      config_pointer: configPointer ?? -1,
-    };
+      messages: messages.messages,
+      configHistory: configHistory ?? [],
+      configPointer: configPointer ?? -1,
+    }));
 
-    const rows = await db
-      .insert(dashboardSessions)
-      .values(payload)
-      .returning({ id: dashboardSessions.id });
-
-    return NextResponse.json({ id: rows[0].id }, { status: 201 });
+    return NextResponse.json({ id: created }, { status: 201 });
   } catch (err: unknown) {
     // Unique constraint violation — session already exists
     const msg = err instanceof Error ? err.message : "";

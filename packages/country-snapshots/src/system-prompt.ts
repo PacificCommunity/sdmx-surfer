@@ -1,5 +1,5 @@
 import { getMode, renderCatalogueForPrompt } from "./catalogue-access";
-import { FORK_LABEL } from "./fork-label";
+import { forkLabel } from "./fork-label";
 
 export type SnapshotContext = {
   countryCodes: string[];   // single-country page has one; compare has many
@@ -11,8 +11,8 @@ export type SnapshotContext = {
  * System prompt for the snapshot-area chat, split into two blocks so the
  * stable prefix can carry an Anthropic cache breakpoint:
  *
- *   stable  — base Surfer prompt (core's getSystemPrompt, which the routes
- *             build for their deployment) + (in prompt mode) the full
+ *   stable  — base Surfer prompt (core's getSystemPrompt, which the assistant
+ *             workflow builds for the deployment) + (in prompt mode) the full
  *             catalogue dump.
  *             Identical across every turn and step; cached at the provider.
  *   dynamic — the per-page snapshot context (country/theme/indicators) and
@@ -26,6 +26,8 @@ export type SnapshotContext = {
 export function buildSnapshotSystemPromptParts(args: {
   ctx: SnapshotContext;
   baseSystemPrompt: string;
+  /** The deployment's product name, which names the fork button. */
+  productName: string;
 }): { stable: string; dynamic: string } {
   const stableParts: string[] = [];
   stableParts.push(args.baseSystemPrompt);
@@ -38,20 +40,11 @@ export function buildSnapshotSystemPromptParts(args: {
 
   return {
     stable: stableParts.join("\n"),
-    dynamic: buildDynamicContext(args.ctx),
+    dynamic: buildDynamicContext(args.ctx, args.productName),
   };
 }
 
-/** Single-string form, kept for tests and non-caching callers. */
-export function buildSnapshotSystemPrompt(args: {
-  ctx: SnapshotContext;
-  baseSystemPrompt: string;
-}): string {
-  const { stable, dynamic } = buildSnapshotSystemPromptParts(args);
-  return stable + "\n" + dynamic;
-}
-
-function buildDynamicContext(ctx: SnapshotContext): string {
+function buildDynamicContext(ctx: SnapshotContext, productName: string): string {
   const parts: string[] = [];
   parts.push("# Current Snapshot Context");
 
@@ -91,7 +84,7 @@ function buildDynamicContext(ctx: SnapshotContext): string {
         "You can call MCP discovery tools to investigate the data shown. " +
         "Do NOT call update_dashboard — the snapshot config is fixed. " +
         "If the user wants to add indicators, change the time range, or " +
-        "otherwise customise a view, tell them to use the '" + FORK_LABEL + "' " +
+        "otherwise customise a view, tell them to use the '" + forkLabel(productName) + "' " +
         "button to fork into an editable session.",
     );
   }

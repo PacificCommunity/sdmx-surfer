@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { tool } from "ai";
+import { z } from "zod";
 import {
   snapshotContextSchema,
   chatRequestSchema,
@@ -76,35 +78,33 @@ describe("chatRequestSchema", () => {
 // system message). Any drift between the warm route and the chat route
 // silently breaks cache hits.
 describe("snapshot chat / warm cache prefix parity", () => {
-  const indexCtx = { countryCodes: [], themeSlug: "index", indicatorIds: [] };
   const pageCtx = { countryCodes: ["TO"], themeSlug: "health", indicatorIds: ["II.1"] };
 
   it("keeps the warm stable system message byte-identical to chat's first system message with message-level cacheControl", () => {
-    const warmStable = buildStableSystemMessage(indexCtx, BASE_PROMPT);
-    const [chatStable, chatDynamic] = buildSystemMessages(pageCtx, BASE_PROMPT);
+    const warmStable = buildStableSystemMessage(BASE_PROMPT, "Test Surfer");
+    const [chatStable, chatDynamic] = buildSystemMessages(pageCtx, BASE_PROMPT, "Test Surfer");
 
     expect(warmStable).toEqual(chatStable);
     expect(chatStable.providerOptions).toEqual({
       anthropic: { cacheControl: { type: "ephemeral" } },
     });
     expect(chatDynamic).not.toHaveProperty("providerOptions");
+    // The page chat points to the fork button by the deployment's name for it.
+    expect(chatDynamic.content).toContain("'Explore in Test Surfer'");
   });
 
-  it("offers update_dashboard in index mode only, and applies the same MCP tool filter in both modes", () => {
-    const rawMcp = {
-      list_dataflows: { description: "list" },
-      get_structure_diagram: { description: "app-only" },
-      update_dashboard: { description: "stale" },
+  it("offers update_dashboard in index mode only", () => {
+    const gatewayTools = {
+      list_dataflows: tool({ description: "list", inputSchema: z.object({}) }),
+      update_dashboard: tool({ description: "stale", inputSchema: z.object({}) }),
     };
-    const indexTools = buildSnapshotTools(rawMcp, "index", DEPLOYMENT);
-    const pageTools = buildSnapshotTools(rawMcp, "page", DEPLOYMENT);
+    const indexTools = buildSnapshotTools(gatewayTools, "index", DEPLOYMENT);
+    const pageTools = buildSnapshotTools(gatewayTools, "page", DEPLOYMENT);
 
     expect(Object.keys(indexTools)).toContain("list_dataflows");
-    expect(Object.keys(indexTools)).toContain("update_dashboard");
-    expect(Object.keys(indexTools)).not.toContain("get_structure_diagram");
+    expect(indexTools.update_dashboard.description).not.toBe("stale");
 
     expect(Object.keys(pageTools)).toContain("list_dataflows");
     expect(Object.keys(pageTools)).not.toContain("update_dashboard");
-    expect(Object.keys(pageTools)).not.toContain("get_structure_diagram");
   });
 });

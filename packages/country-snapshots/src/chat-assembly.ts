@@ -1,4 +1,4 @@
-import { tool } from "ai";
+import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import {
   compileDashboardToolConfig,
@@ -14,7 +14,6 @@ import {
   buildSnapshotSystemPromptParts,
   type SnapshotContext,
 } from "./system-prompt";
-import { filterMcpTools } from "@sdmx-surfer/core/mcp-tool-policy";
 
 /**
  * Shared request assembly for the snapshot chat — used by BOTH the chat
@@ -22,7 +21,8 @@ import { filterMcpTools } from "@sdmx-surfer/core/mcp-tool-policy";
  * the byte-exact prefix (tools → system up to the breakpoint), so the two
  * routes must assemble tools and the stable system message identically or
  * warming silently stops working. Keep every prefix-affecting decision in
- * this module.
+ * this module; core's assistant workflow hands both routes the same gateway
+ * tools and base prompt.
  */
 
 export type SnapshotChatMode = "index" | "page";
@@ -51,10 +51,15 @@ export const snapshotContextSchema = z.object({
 });
 
 export const chatRequestSchema = z.object({
-  messages: z.array(z.unknown()).max(MAX_MESSAGES),
+  messages: z.array(z.record(z.string(), z.unknown())).max(MAX_MESSAGES),
   snapshotContext: snapshotContextSchema,
   sessionId: z.string().uuid().optional(),
 });
+
+/** The session title a snapshot conversation is kept under in the builder. */
+export function conversationTitle(ctx: SnapshotContext): string {
+  return `Snapshot chat — ${ctx.countryCodes.join("+") || "catalogue"} ${ctx.themeSlug}`;
+}
 
 /**
  * The system messages for a snapshot chat: a stable block carrying the
@@ -65,8 +70,8 @@ export const chatRequestSchema = z.object({
  * NOTE: cache_control must sit on MESSAGE-level providerOptions — the
  * provider silently ignores it at the streamText call level.
  */
-export function buildSystemMessages(ctx: SnapshotContext, baseSystemPrompt: string) {
-  const { stable, dynamic } = buildSnapshotSystemPromptParts({ ctx, baseSystemPrompt });
+export function buildSystemMessages(ctx: SnapshotContext, baseSystemPrompt: string, productName: string) {
+  const { stable, dynamic } = buildSnapshotSystemPromptParts({ ctx, baseSystemPrompt, productName });
   return [
     {
       role: "system" as const,
@@ -79,9 +84,16 @@ export function buildSystemMessages(ctx: SnapshotContext, baseSystemPrompt: stri
   ];
 }
 
-/** The stable system message alone — the minimal prefix a warm needs. */
-export function buildStableSystemMessage(ctx: SnapshotContext, baseSystemPrompt: string) {
-  return buildSystemMessages(ctx, baseSystemPrompt)[0];
+/**
+ * The stable system message alone — the minimal prefix a warm needs. It is
+ * the same for every snapshot context; the index context stands in.
+ */
+export function buildStableSystemMessage(baseSystemPrompt: string, productName: string) {
+  return buildSystemMessages(
+    { countryCodes: [], themeSlug: "index", indicatorIds: [] },
+    baseSystemPrompt,
+    productName,
+  )[0];
 }
 
 export function buildUpdateDashboardTool(deployment: Deployment) {
@@ -121,7 +133,8 @@ export function buildUpdateDashboardTool(deployment: Deployment) {
 }
 
 /**
- * Assemble the tool set for a snapshot chat mode from the live MCP tools.
+ * Assemble the tool set for a snapshot chat mode from the gateway's tools,
+ * which core has already narrowed to the model-facing set.
  *
  *   index — full agent: all MCP tools + update_dashboard (+ catalogue tool
  *           in tool mode).
@@ -134,28 +147,23 @@ export function buildUpdateDashboardTool(deployment: Deployment) {
  * warming permanently — which is why both call this.
  */
 export function buildSnapshotTools(
-  rawMcpTools: Record<string, unknown>,
+  gatewayTools: ToolSet,
   mode: SnapshotChatMode,
   deployment: Deployment,
-): Record<string, unknown> {
-  // Narrow to the model-facing workflow set. This MUST happen here rather than
-  // in the routes: the chat and warm routes both call this helper, and their
-  // cached prompt prefixes (tools → system → messages) have to stay
-  // byte-identical or the warm-up stops priming the chat turn's cache.
-  const mcpTools = filterMcpTools(rawMcpTools, deployment.providers);
+): ToolSet {
   if (mode === "index") {
     return {
-      ...mcpTools, // index mode is allowed to mutate
+      ...gatewayTools, // index mode is allowed to mutate
       ...(getMode() === "tool"
         ? { list_catalogue_indicators: catalogueTool }
         : {}),
       update_dashboard: buildUpdateDashboardTool(deployment),
     };
   }
-  const safeMcpTools = Object.fromEntries(
-    Object.entries(mcpTools).filter(([name]) => name !== "update_dashboard"),
+  const safeTools = Object.fromEntries(
+    Object.entries(gatewayTools).filter(([name]) => name !== "update_dashboard"),
   );
   return getMode() === "tool"
-    ? { ...safeMcpTools, list_catalogue_indicators: catalogueTool }
-    : safeMcpTools;
+    ? { ...safeTools, list_catalogue_indicators: catalogueTool }
+    : safeTools;
 }

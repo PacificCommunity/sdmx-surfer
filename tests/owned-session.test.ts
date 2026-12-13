@@ -4,11 +4,14 @@ import { convertToModelMessages } from "ai";
 // The boundary a plugin uses to hand a dashboard to the builder: core checks
 // and stores the session (createOwnedSession), and the builder opens it with
 // its ordinary reader (loadSession → GET /api/sessions/[id]). The database is
-// an in-memory table, so the test follows the row from write to read.
+// an in-memory table, so the test follows the row from write to read. Updates
+// apply their `where` as the database would for a conjunction of equalities.
 
 const store = vi.hoisted(() => ({
   rows: [] as Array<Record<string, unknown>>,
   failWrites: false,
+  /** The columns each update matched on. */
+  updateWheres: [] as string[][],
   user: { userId: "owner-1" } as { userId: string } | null,
 }));
 
@@ -18,15 +21,35 @@ vi.mock("@sdmx-surfer/core/auth", () => ({
 
 vi.mock("@sdmx-surfer/core/db", async () => {
   const schema = await import("@sdmx-surfer/core/db/schema");
+  // vi.mock factories run before the file's static imports exist.
+  const { PgDialect } = await import("drizzle-orm/pg-core");
+  const dialect = new PgDialect();
   const db = {
     insert: () => ({
       values: (row: Record<string, unknown>) => ({
         returning: async () => {
           if (store.failWrites) throw new Error("connection reset");
+          if (store.rows.some((stored) => stored.id === row.id)) {
+            throw new Error("duplicate key value violates unique constraint");
+          }
           const stored = { id: "session-" + (store.rows.length + 1), created_at: new Date(), updated_at: new Date(), deleted_at: null, ...row };
           store.rows.push(stored);
           return [{ id: stored.id }];
         },
+      }),
+    }),
+    update: () => ({
+      set: (values: Record<string, unknown>) => ({
+        where: (condition: Parameters<typeof dialect.sqlToQuery>[0]) => ({
+          returning: async () => {
+            const query = dialect.sqlToQuery(condition);
+            const equalities = [...query.sql.matchAll(/"(\w+)" = \$(\d+)/g)].map(([, column, n]) => ({ column, value: query.params[Number(n) - 1] }));
+            store.updateWheres.push(equalities.map(({ column }) => column));
+            const matched = store.rows.filter((row) => equalities.every(({ column, value }) => row[column] === value));
+            for (const row of matched) Object.assign(row, values);
+            return matched.map((row) => ({ id: row.id }));
+          },
+        }),
       }),
     }),
     // GET /api/sessions/[id] filters by id, owner and deletion; the table
@@ -41,9 +64,10 @@ vi.mock("@sdmx-surfer/core/db", async () => {
 });
 
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
-import { createOwnedSession } from "@sdmx-surfer/core/owned-session";
+import { createOwnedSession, saveConversationTurn } from "@sdmx-surfer/core/owned-session";
 import { loadSession } from "@sdmx-surfer/core/session";
 import { GET as readSession } from "@sdmx-surfer/core/routes/api/sessions/[id]";
+import { POST as autosave } from "@sdmx-surfer/core/routes/api/sessions";
 import { POST as fork } from "@sdmx-surfer/country-snapshots/routes/api/fork";
 import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/catalogue";
 
@@ -74,6 +98,7 @@ const opening = [{ id: "m1", role: "assistant", parts: [{ type: "text", text: "H
 beforeEach(() => {
   store.rows = [];
   store.failWrites = false;
+  store.updateWheres = [];
   store.user = { userId: "owner-1" };
   vi.stubEnv("NEXTAUTH_URL", APP);
   vi.unstubAllGlobals();
@@ -154,5 +179,67 @@ describe("createOwnedSession", () => {
     const res = await fork(forkRequest(countries[0].code, themes[0].slug));
     expect(res.status).toBe(500);
     expect(res.headers.get("location")).toBeNull();
+  });
+});
+
+describe("saveConversationTurn", () => {
+  const question = { id: "q1", role: "user" as const, parts: [{ type: "text" as const, text: "Population?" }] };
+  const answer = { id: "a1", role: "assistant" as const, parts: [{ type: "text" as const, text: "About 100,000." }] };
+
+  it("keeps a conversation in one row for its owner, created on the first turn", async () => {
+    await saveConversationTurn({ ownerId: "owner-1", sessionId: "c1", title: "Snapshot chat — TO health", messages: [question] });
+    await saveConversationTurn({ ownerId: "owner-1", sessionId: "c1", title: "ignored", messages: [question, answer] });
+
+    expect(store.rows).toHaveLength(1);
+    expect(store.rows[0]).toMatchObject({
+      id: "c1",
+      user_id: "owner-1",
+      title: "Snapshot chat — TO health",
+      messages: [question, answer],
+      config_history: [],
+      config_pointer: -1,
+    });
+  });
+
+  it("never touches another person's conversation, whatever id the client sends", async () => {
+    await saveConversationTurn({ ownerId: "owner-1", sessionId: "c1", title: "Mine", messages: [question] });
+    await expect(
+      saveConversationTurn({ ownerId: "intruder", sessionId: "c1", title: "Theirs", messages: [question, answer] }),
+    ).rejects.toThrow(/unique/);
+
+    expect(store.updateWheres).toHaveLength(2);
+    expect(store.updateWheres.every((columns) => columns.includes("id") && columns.includes("user_id"))).toBe(true);
+    expect(store.rows).toHaveLength(1);
+    expect(store.rows[0]).toMatchObject({ user_id: "owner-1", title: "Mine", messages: [question] });
+  });
+});
+
+describe("POST /api/sessions, the builder's autosave", () => {
+  function save(body: unknown): Promise<Response> {
+    return autosave(new Request(APP + "/api/sessions", {
+      method: "POST",
+      headers: { origin: APP, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }));
+  }
+
+  it("stores a new session for the signed-in user, empty or with useChat's messages, with its dashboards cleaned of markup", async () => {
+    expect((await save({ id: "s-empty" })).status).toBe(201);
+    expect(store.rows[0]).toMatchObject({ id: "s-empty", user_id: "owner-1", title: "Untitled", messages: [], config_history: [], config_pointer: -1 });
+
+    const dashboard = { ...noteDashboard, header: { title: { text: "Pop<b>ulation</b>" } } };
+    const res = await save({ id: "s-full", title: "Mine", messages: opening, configHistory: [dashboard], configPointer: 0 });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ id: "s-full" });
+    expect(store.rows[1]).toMatchObject({ user_id: "owner-1", messages: opening, config_pointer: 0 });
+    expect(store.rows[1].config_history).toEqual([{ ...noteDashboard, header: { title: { text: "Population" } } }]);
+
+    expect((await save({ id: "s-full" })).status).toBe(409);
+  });
+
+  it("refuses messages the builder could not render", async () => {
+    const res = await save({ id: "s-bare", messages: [{ role: "assistant", content: "bare" }] });
+    expect(res.status).toBe(400);
+    expect(store.rows).toEqual([]);
   });
 });

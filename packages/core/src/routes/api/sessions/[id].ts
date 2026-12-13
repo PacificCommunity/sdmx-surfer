@@ -4,7 +4,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { auth } from "../../../auth";
 import { db, dashboardSessions } from "../../../db";
 import { checkCsrf } from "../../../csrf";
-import { sanitizeDashboard } from "../../../dashboard-safety";
+import { storedConfigHistory } from "../../../owned-session";
 
 // ---------------------------------------------------------------------------
 // Input validation schema for PUT
@@ -58,6 +58,11 @@ export async function GET(
 
 // ---------------------------------------------------------------------------
 // PUT /api/sessions/[id] — update a session (scoped to user)
+//
+// The builder's autosave of a session it already holds. Messages are stored
+// as sent, unlike on POST: the builder re-saves conversations it loaded from
+// rows written before messages were checked, and refusing those would leave
+// the session unsaveable.
 // ---------------------------------------------------------------------------
 
 export async function PUT(
@@ -95,9 +100,7 @@ export async function PUT(
   };
   if (title !== undefined) updates.title = title;
   if (messages !== undefined) updates.messages = messages;
-  if (configHistory !== undefined) {
-    updates.config_history = configHistory.map((entry) => sanitizeDashboard(entry).config);
-  }
+  if (configHistory !== undefined) updates.config_history = storedConfigHistory(configHistory);
   if (configPointer !== undefined) updates.config_pointer = configPointer;
 
   try {

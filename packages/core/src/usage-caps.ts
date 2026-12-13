@@ -97,21 +97,38 @@ export function usageOfPerson(userId: string) {
 }
 
 /**
- * Per-user agent turns in the last rolling 24 hours. Each completed chat turn
- * writes one usage_logs row, so the row count equals the turn count.
+ * Agent turns the person behind `userId` took in the last rolling 24 hours.
+ * Each completed chat turn writes one usage_logs row, so the row count equals
+ * the turn count: across every assistant (the builder and an extension's
+ * alike, since all log under the same user id) and across accounts the same
+ * person deleted (usageOfPerson).
  */
-export async function checkDailyTurns(userId: string): Promise<{
-  allowed: boolean;
-  used: number;
-  cap: number;
-}> {
+export async function turnsInLastDay(userId: string): Promise<number> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const rows = await db
     .select({ id: usageLogs.id })
     .from(usageLogs)
     .where(and(usageOfPerson(userId), gte(usageLogs.created_at, since)));
+  return rows.length;
+}
+
+/** The builder's per-user daily turn cap (OPEN_TIER_DAILY_TURNS). */
+export async function checkDailyTurns(userId: string): Promise<{
+  allowed: boolean;
+  used: number;
+  cap: number;
+}> {
+  const used = await turnsInLastDay(userId);
   const cap = dailyTurnCap();
-  return { allowed: rows.length < cap, used: rows.length, cap };
+  return { allowed: used < cap, used, cap };
+}
+
+/**
+ * The refusal while the global budget pauses AI requests. `stillAvailable`
+ * closes it with what the person can still use from where they asked.
+ */
+export function budgetPausedMessage(productName: string, stillAvailable: string): string {
+  return productName + " has reached its AI usage budget for now, so new requests are paused while it is topped up. " + stillAvailable;
 }
 
 /**
@@ -159,8 +176,7 @@ export async function checkChatAllowed(
       allowed: false,
       status: 503,
       reason: "global_budget",
-      message:
-        productName + " has reached its AI usage budget for now, so new requests are paused while it is topped up. Your saved dashboards are still available.",
+      message: budgetPausedMessage(productName, "Your saved dashboards are still available."),
     };
   }
 
