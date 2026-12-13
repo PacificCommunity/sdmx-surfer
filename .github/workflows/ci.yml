@@ -41,3 +41,25 @@ jobs:
         env:
           AUTH_SECRET: ci-build-only-not-a-secret
           NEXT_TELEMETRY_DISABLED: "1"
+
+  # The packages as an adopter installs them: packed, installed into copies of
+  # the apps outside the workspace, then typechecked, checked (`surfer check`),
+  # built and served. Catches a dependency a package only gets from the
+  # workspace, an import of an app alias in a command, or server-only text in
+  # browser bundles, none of which the workspace's own checks can see.
+  packed-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [reference, pdh]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: scripts/packed-install.sh ${{ matrix.app }}
