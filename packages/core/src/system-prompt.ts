@@ -1,5 +1,6 @@
 import { DEPLOYMENT_PROVIDERS } from "./deployment";
 import type { DeploymentProviders } from "./deployment-providers";
+import type { EndpointInfo } from "./endpoints-registry";
 import { agentProfile } from "./profile/agent";
 import { profile } from "./profile";
 import type { MapPreset, SurferAgentProfile } from "./profile/types";
@@ -352,25 +353,22 @@ function endpointRules(providers: DeploymentProviders, defaultKey: string): stri
     );
   }
   if (bullets.length > 0) sections[0] += "\n\n" + bullets.join("\n");
-  if (keys.includes("OECD")) {
-    sections.push(oecdAgencyRules(keys.filter((key) => key !== "OECD")));
-  }
+  const multiAgency = providers.endpoints.filter((endpoint) => endpoint.otherAgencies);
+  if (multiAgency.length > 0) sections.push(agencyRules(multiAgency));
   return sections.join("\n\n");
 }
 
-function oecdAgencyRules(otherKeys: readonly string[]): string {
+function agencyRules(endpoints: readonly EndpointInfo[]): string {
   return `### Passing agency_id for sub-agency flows
 
-Some dataflows are owned by an agency different from the endpoint's default. OECD is the clearest case: flows like \`DSD_RDS_GERD@DF_GERD_SOF\` are owned by sub-agencies such as \`OECD.STI.STP\`, not by plain \`OECD\`. The \`@\` in a dataflow id is a reliable signal that a sub-agency is involved.
+Some providers here hold dataflows owned by an agency other than the endpoint's default:
+
+${endpoints.map((endpoint) => "- `" + endpoint.key + "`: " + endpoint.otherAgencies + ".").join("\n")}
 
 - \`list_dataflows\` summaries include an \`agency\` field per entry. When it is non-empty, carry it forward as \`agency_id\` on every downstream call for that flow (\`get_dataflow_structure\`, \`probe_data_url\`, \`build_data_url\`, etc.).
-- **Do not hunt for the agency if it is not handed to you.** The \`agency\` field can come back empty (observed on OECD \`@\`-flows), and \`get_dataflow_structure\` does not report an agency at all. In that case simply omit \`agency_id\` and let the gateway resolve it (see the wildcard retry below); do not spend extra tool calls looking for it.
+- **Do not hunt for the agency if it is not handed to you.** The \`agency\` field can come back empty, and \`get_dataflow_structure\` does not report an agency at all. Then omit \`agency_id\`: the gateway looks up the dataflow's owner itself and writes it into the data URL. Do not spend tool calls looking for it.
 - \`probe_data_url\` uses \`agency_id\` to build the URL from \`dataflow_id\` and \`filters\`; it ignores \`agency_id\` when you pass a \`data_url\`, which already names the agency.
-- \`agency_id\` is orthogonal to \`endpoint\`. \`endpoint\` picks the provider (base URL); \`agency_id\` picks the owning agency inside that provider. A typical OECD sub-agency call passes both: \`endpoint="OECD"\` and \`agency_id="OECD.STI.STP"\`.
-- If you omit \`agency_id\` on an OECD \`@\`-flow, the gateway auto-retries once with the \`agency="all"\` wildcard and recovers the sub-agency from the response. That makes initial discovery tolerant, but it costs an extra round-trip; pass \`agency_id\` explicitly when you already know it.` +
-    (otherKeys.length > 0
-      ? "\n- For non-OECD providers (" + otherKeys.join(", ") + "), omitting `agency_id` resolves to the endpoint's default agency, which is correct."
-      : "");
+- \`agency_id\` is orthogonal to \`endpoint\`. \`endpoint\` picks the provider (base URL); \`agency_id\` picks the owning agency inside that provider, so a call for such a flow passes both.`;
 }
 
 const DATA_URL_TIPS = `Tips:

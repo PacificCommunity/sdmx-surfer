@@ -42,6 +42,12 @@ export interface EndpointInfo {
   // plain "OECD" default here only produces correct DE links when the URL
   // itself carries the agency.
   agency?: string;
+  /**
+   * Which other agencies own some of this provider's dataflows, in words for
+   * the agent's prompt (system-prompt.ts); absent when every flow is the
+   * default agency's.
+   */
+  otherAgencies?: string;
   buildExplorerUrl?: (parsed: ParsedApiUrl) => string | null;
 }
 
@@ -190,6 +196,7 @@ export const ENDPOINTS: EndpointInfo[] = [
     // "OECD" default only produces a correct DE link when the URL is in comma
     // form and carries the specific subagency.
     agency: "OECD",
+    otherAgencies: "sub-agencies such as `OECD.STI.STP`; an `@` in the dataflow id signals one",
     buildExplorerUrl: (p) =>
       buildDotStatUrl(
         "https://data-explorer.oecd.org/vis",
@@ -223,6 +230,7 @@ export const ENDPOINTS: EndpointInfo[] = [
     // Most IMF flows register under "IMF.STA"; other divisions (RES, FAD, …)
     // exist. Only used as a fallback when the URL is bare-flow.
     agency: "IMF.STA",
+    otherAgencies: "other IMF departments, such as `IMF.RES`",
   },
   {
     key: "ECB",
@@ -298,6 +306,7 @@ export const ENDPOINTS: EndpointInfo[] = [
     // bare-flow URL does not say which, so only a URL naming the agency gets
     // an explorer link; the others keep their API link.
     agency: "CH1",
+    otherAgencies: "federal offices such as `CH1.SSV`; plain `CH1` owns no dataflow",
     buildExplorerUrl: (p) =>
       p.agencyFromUrl ? buildDotStatUrl("https://stats.swiss/vis", "disseminate", p) : null,
   },
@@ -316,6 +325,7 @@ export const ENDPOINTS: EndpointInfo[] = [
     shortName: "NBB",
     apiHosts: ["nsidisseminate-stat.nbb.be"],
     agency: "BE2",
+    otherAgencies: "the IMF, for the IMF-format flows it hosts (`CPI`, `BOP_BPM6`, …)",
     // NBB.Stat also hosts IMF-owned flows (CPI, BOP_BPM6, …) beside its own,
     // whose ids all start with DF_. A bare-flow URL for an IMF flow would
     // get a link under BE2, which the explorer cannot find, so it keeps only
