@@ -8,17 +8,19 @@ import { createMCPClient, type MCPClient } from "@ai-sdk/mcp";
 import type { DeploymentProviders } from "./deployment-providers";
 import { prepareGatewayRequest } from "./gateway-request";
 
-const MCP_URL = process.env.MCP_GATEWAY_URL || "http://localhost:8000/mcp";
-const MCP_AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
-
-/** How to reach the gateway: MCP_GATEWAY_URL, with MCP_AUTH_TOKEN when set. */
+/**
+ * How to reach the gateway: MCP_GATEWAY_URL, with MCP_AUTH_TOKEN when set.
+ * Read when called, not when the module loads, so a script that loads its
+ * environment after its imports (dotenv's `config()`) still reaches it.
+ */
 export function mcpTransportConfig() {
   const config: { type: "http"; url: string; headers?: Record<string, string> } = {
     type: "http",
-    url: MCP_URL,
+    url: process.env.MCP_GATEWAY_URL || "http://localhost:8000/mcp",
   };
-  if (MCP_AUTH_TOKEN) {
-    config.headers = { Authorization: "Bearer " + MCP_AUTH_TOKEN };
+  const token = process.env.MCP_AUTH_TOKEN;
+  if (token) {
+    config.headers = { Authorization: "Bearer " + token };
   }
   return config;
 }

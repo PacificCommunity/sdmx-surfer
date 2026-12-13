@@ -10,9 +10,9 @@
  * augmentation removes that drift.
  *
  * Usage: tsx scripts/generate-dataflow-dimensions.ts
- * Requires MCP_GATEWAY_URL (and optionally MCP_AUTH_TOKEN) in the env.
+ * Requires MCP_GATEWAY_URL (and optionally MCP_AUTH_TOKEN), from .env.local.
  */
-import "dotenv/config";
+import { config } from "dotenv";
 import { writeFileSync } from "node:fs";
 import { catalogue } from "../content/country-snapshots/catalogue.generated";
 import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/mcp-connection";
@@ -21,6 +21,8 @@ import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/mcp-connection";
 // vitest and tsc. Its providers decide which gateway calls may be made.
 import { profile } from "../surfer.config";
 import { deploymentProviders } from "@sdmx-surfer/core/deployment-providers";
+
+config({ path: ".env.local" });
 
 const providers = deploymentProviders(profile.data);
 

@@ -30,10 +30,10 @@
  *     [--recheck-locked]   (re-probe locked pairs too; data can disappear)
  *     [--direct]           (fetch SPC URLs directly; default concurrency 6)
  *
- * Requires MCP_GATEWAY_URL (and optionally MCP_AUTH_TOKEN) in the environment
+ * Requires MCP_GATEWAY_URL (and optionally MCP_AUTH_TOKEN), from .env.local,
  * unless every probed URL is on the SPC endpoint and `--direct` is set.
  */
-import "dotenv/config";
+import { config } from "dotenv";
 import { parseArgs } from "node:util";
 import { writeFileSync } from "node:fs";
 import { catalogue } from "../content/country-snapshots/catalogue.generated";
@@ -50,6 +50,8 @@ import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/mcp-connection";
 // vitest and tsc. Its providers decide which gateway calls may be made.
 import { profile } from "../surfer.config";
 import { deploymentProviders } from "@sdmx-surfer/core/deployment-providers";
+
+config({ path: ".env.local" });
 
 const providers = deploymentProviders(profile.data);
 

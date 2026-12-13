@@ -215,7 +215,7 @@ export default function AdminOverviewPage() {
                 </div>
                 <div className="mt-0.5 text-[10px]">
                   {formatUsd(gatewayCredits.totalUsedUsd)} used in total ·
-                  shared key, covers dev + production
+                  the whole AI Gateway account, not only this deployment
                 </div>
               </>
             ) : (
