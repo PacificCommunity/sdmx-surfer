@@ -1,19 +1,24 @@
-// This deployment's settings, resolved from its profile and checked once,
-// when this module loads: the providers it may use and the plugins it runs.
-// The pure functions behind them (deployment-providers.ts, plugins/) take
-// the profile as an argument, for next.config.ts, where the profile alias
-// does not apply.
+// This deployment's settings: createDeployment (deployment-config.ts) bound
+// to the app's profile, resolved and checked once when this module loads.
+// Code that must run under another configuration (tests, next.config.ts,
+// scripts) calls createDeployment with that profile instead.
 
-import { deploymentProviders, type DeploymentProviders } from "./deployment-providers";
-import { checkedPlugins } from "./plugins";
+import { createDeployment, type Deployment } from "./deployment-config";
+import type { DeploymentProviders } from "./deployment-providers";
+import type { Navigation } from "./navigation";
 import type { SurferPlugin } from "./plugins/types";
 import { profile } from "./profile";
 
+export const DEPLOYMENT: Deployment = createDeployment(profile);
+
 /** The providers this deployment may use. */
-export const DEPLOYMENT_PROVIDERS: DeploymentProviders = deploymentProviders(profile.data);
+export const DEPLOYMENT_PROVIDERS: DeploymentProviders = DEPLOYMENT.providers;
 
 /** The deployment's plugins, in the order its profile lists them. */
-export const PLUGINS: readonly SurferPlugin[] = checkedPlugins(profile.plugins);
+export const PLUGINS: readonly SurferPlugin[] = DEPLOYMENT.plugins;
+
+/** Header, footer and Explore links, arranged. Client-safe. */
+export const NAVIGATION: Navigation = DEPLOYMENT.navigation;
 
 /** Whether the deployment uses the plugin with this id. */
 export function isPluginEnabled(id: string): boolean {

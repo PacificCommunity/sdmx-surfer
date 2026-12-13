@@ -3,11 +3,13 @@
 //   - the profile aliases: core imports "@sdmx-surfer/profile" and
 //     "@sdmx-surfer/agent-profile", which this maps to the app's files for
 //     both bundlers (webpack for builds, Turbopack for dev);
-//   - transpilePackages for core, UI and the app's plugins, which ship
-//     TypeScript source;
+//   - transpilePackages for every package the app's routes come from (core,
+//     UI, plugins), which ship TypeScript source;
 //   - security headers and the CSP, from the app's profile;
-//   - the checks that make a misconfigured profile fail here, at config
-//     time: its providers (deployment-providers.ts) and plugins (plugins/).
+//   - the checks that make a misconfigured app fail here, at config time:
+//     the whole deployment (createDeployment: providers, plugins,
+//     navigation, map presets) and the agreement between the profile's
+//     plugins and the app's route manifests.
 //
 // Runs inside next.config.ts, where no alias applies, so everything it
 // imports takes the profile as an argument. See "next.config" in
@@ -20,12 +22,9 @@ import {
   embedFrameAncestors,
   SAME_ORIGIN_FRAME_ANCESTORS,
 } from "../content-security-policy";
-import { deploymentProviders } from "../deployment-providers";
-import { checkedPlugins } from "../plugins";
+import { checkPluginRoutes, createDeployment } from "../deployment-config";
 import type { SurferProfile } from "../profile/types";
-
-/** Packages core's own code ships as TypeScript source. */
-const SURFER_PACKAGES = ["@sdmx-surfer/core", "@sdmx-surfer/ui"];
+import type { AppRoutes } from "../routes/types";
 
 /** Packages that must stay out of the server bundle (they load at runtime). */
 const SERVER_EXTERNAL_PACKAGES = ["@ai-sdk/mcp"];
@@ -45,8 +44,8 @@ export interface SurferAppOptions {
   profileModule?: string;
   /** The module core reads as "@sdmx-surfer/agent-profile", relative to appDir. */
   agentProfileModule?: string;
-  /** Plugin packages the app uses, compiled from source like core. */
-  pluginPackages?: readonly string[];
+  /** The app's routes (surfer.routes.ts): the packages to compile, and the plugins to check against the profile. */
+  routes: AppRoutes;
   /**
    * Further modules the app supplies to packages, by the name the package
    * imports, relative to appDir: e.g. a plugin's content,
@@ -62,12 +61,12 @@ export function withSurfer(options: SurferAppOptions, config: NextConfig = {}): 
     profile,
     profileModule = "surfer.config.ts",
     agentProfileModule = "surfer.agent.ts",
-    pluginPackages = [],
+    routes,
     moduleAliases = {},
   } = options;
 
-  deploymentProviders(profile.data);
-  checkedPlugins(profile.plugins);
+  checkPluginRoutes(createDeployment(profile), routes);
+  const packages = [...new Set(routes.manifests.map((manifest) => manifest.source))];
 
   const aliases = Object.fromEntries(
     Object.entries({
@@ -77,9 +76,10 @@ export function withSurfer(options: SurferAppOptions, config: NextConfig = {}): 
     }).map(([name, file]) => [name, path.join(appDir, file)]),
   );
   // Turbopack resolves alias targets as module requests from the project
-  // directory, so they are relative to it rather than absolute.
+  // directory, so they are relative to it, with forward slashes on every
+  // platform, rather than absolute.
   const turbopackAliases = Object.fromEntries(
-    Object.entries(aliases).map(([name, file]) => [name, "./" + path.relative(appDir, file)]),
+    Object.entries(aliases).map(([name, file]) => [name, "./" + path.relative(appDir, file).split(path.sep).join("/")]),
   );
 
   return {
@@ -89,7 +89,7 @@ export function withSurfer(options: SurferAppOptions, config: NextConfig = {}): 
       root: workspaceRoot,
       resolveAlias: { ...config.turbopack?.resolveAlias, ...turbopackAliases },
     },
-    transpilePackages: [...SURFER_PACKAGES, ...pluginPackages, ...(config.transpilePackages ?? [])],
+    transpilePackages: [...packages, ...(config.transpilePackages ?? [])],
     serverExternalPackages: [...SERVER_EXTERNAL_PACKAGES, ...(config.serverExternalPackages ?? [])],
     webpack(webpackConfig, context) {
       webpackConfig.resolve.alias = { ...webpackConfig.resolve.alias, ...aliases };

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BrandField } from "./brand-field";
-import { NAVIGATION } from "@sdmx-surfer/core/navigation";
+import { NAVIGATION } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 
 /**

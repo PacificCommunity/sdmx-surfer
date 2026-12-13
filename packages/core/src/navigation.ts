@@ -1,9 +1,10 @@
-// The deployment's navigation: core's own items, then each plugin's in the
-// order the profile lists the plugins, arranged per placement by the profile
-// (profile.navigation). Client-safe; the header, footer and Explore read it.
+// Navigation: core's own items, then each plugin's in the order the profile
+// lists the plugins, arranged per placement by the profile
+// (profile.navigation). Pure: the deployment's own navigation is NAVIGATION
+// in deployment.ts, built by createDeployment (deployment-config.ts), which
+// withSurfer() also runs at config time so a typo in profile.navigation fails
+// the build.
 
-import { profile } from "./profile";
-import { PLUGINS } from "./deployment";
 import {
   NAV_PLACEMENTS,
   type NavArrangement,
@@ -12,15 +13,16 @@ import {
   type SurferPlugin,
 } from "./plugins/types";
 
-
-/** Core's own items. */
-export const CORE_NAV: readonly NavContribution[] = [
-  { id: "home", placement: "header", label: "Home", href: "/" },
-  { id: "explore", placement: "header", label: "Explore", href: "/explore" },
-  { id: "gallery", placement: "header", label: "Gallery", href: "/gallery" },
-  { id: "about", placement: "header", label: "About", href: "/about" },
-  { id: "surfer", placement: "footer", label: profile.product.name, href: "/" },
-];
+/** Core's own items; the footer's product entry carries the deployment's product name. */
+export function coreNavigation(productName: string): readonly NavContribution[] {
+  return [
+    { id: "home", placement: "header", label: "Home", href: "/" },
+    { id: "explore", placement: "header", label: "Explore", href: "/explore" },
+    { id: "gallery", placement: "header", label: "Gallery", href: "/gallery" },
+    { id: "about", placement: "header", label: "About", href: "/about" },
+    { id: "surfer", placement: "footer", label: productName, href: "/" },
+  ];
+}
 
 export type Navigation = Readonly<Record<NavPlacement, readonly NavContribution[]>>;
 
@@ -72,6 +74,3 @@ function arrange(
     )
     .map(({ item }) => item);
 }
-
-/** This deployment's navigation. */
-export const NAVIGATION: Navigation = composeNavigation(CORE_NAV, PLUGINS, profile.navigation);

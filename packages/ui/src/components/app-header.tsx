@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BrandField } from "./brand-field";
-import { NAVIGATION } from "@sdmx-surfer/core/navigation";
+import { NAVIGATION } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 
 export interface Wordmark {
@@ -80,7 +80,7 @@ export function AppHeader({
             </>
           )}
           {/* The box is padded so its centre is the CAP centre, not the
-              bounding-box centre, which the florin's descender would otherwise
+              bounding-box centre, which a descender in the wordmark (a florin, in PDH's) would otherwise
               pull off. So items-center is correct here and no nudge is needed.
               Caps are 49% of the image height, hence the larger h. */}
           {wordmark.src ? (

@@ -114,4 +114,7 @@ export const UI_ROUTES: RouteManifest = {
       exports: ["default"],
     },
   ],
+  // Pages signed-out visitors may open: sign-in, About, the gallery and
+  // published dashboards, and the training sign-up.
+  publicPaths: ["login", "about", "gallery", "p", "training"],
 };

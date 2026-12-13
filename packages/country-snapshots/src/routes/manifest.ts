@@ -5,6 +5,7 @@ import type { RouteManifest } from "@sdmx-surfer/core/routes/types";
 
 export const COUNTRY_SNAPSHOTS_ROUTES: RouteManifest = {
   source: "@sdmx-surfer/country-snapshots",
+  plugin: "countrysnapshots",
   files: [
     {
       file: "api/countrysnapshots/chat/route.ts",

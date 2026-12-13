@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isPluginEnabled } from "@sdmx-surfer/core/deployment";
+import { isPluginEnabled, NAVIGATION } from "@sdmx-surfer/core/deployment";
+import { createDeployment } from "@sdmx-surfer/core/deployment-config";
 import { checkedPlugins } from "@sdmx-surfer/core/plugins";
 import { PLUGIN_API_VERSION, type NavContribution, type SurferPlugin } from "@sdmx-surfer/core/plugins/types";
-import { composeNavigation, CORE_NAV, NAVIGATION } from "@sdmx-surfer/core/navigation";
+import { composeNavigation, coreNavigation } from "@sdmx-surfer/core/navigation";
+import { profile } from "@sdmx-surfer/core/profile";
+
+const CORE_NAV = coreNavigation("Data Surfer");
 
 const plugin = (id: string, nav: NavContribution[] = [], apiVersion = PLUGIN_API_VERSION): SurferPlugin => ({
   id,
@@ -61,5 +65,21 @@ describe("navigation", () => {
     expect(ids(NAVIGATION.header)).toEqual(["home", "explore", "gallery", "about"]);
     expect(ids(NAVIGATION.footer)).toEqual(["surfer", "countrysnapshots"]);
     expect(NAVIGATION.explore.map((item) => item.href)).toEqual(["/countrysnapshots"]);
+  });
+});
+
+describe("createDeployment", () => {
+  // withSurfer() runs this at config time, so each of these fails the build.
+  it("rejects a navigation arrangement naming an item that does not exist", () => {
+    expect(() =>
+      createDeployment({ ...profile, navigation: { footer: { order: ["countrysnapshot"] } } }),
+    ).toThrow("profile.navigation.footer names countrysnapshot");
+  });
+
+  it("rejects a map preset whose layer host the CSP would block", () => {
+    const [preset] = profile.data.mapPresets;
+    expect(() =>
+      createDeployment({ ...profile, data: { ...profile.data, mapLayerHosts: [] } }),
+    ).toThrow("Map preset " + preset.id + " loads its layer from");
   });
 });

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { AppHeader } from "../../components/app-header";
 import { AppFooter } from "../../components/app-footer";
 import { BrandField } from "../../components/brand-field";
-import { NAVIGATION } from "@sdmx-surfer/core/navigation";
+import { NAVIGATION } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import {
   FRAMEWORKS,
@@ -67,7 +67,7 @@ function DataflowCard({ df }: { df: Dataflow }) {
       {/* Category badges, with the Pacific Data Hub pictogram for the domain
           where one exists. Only five of the ten categories have a pictogram
           that honestly means them, so this is absent more often than not; see
-          lib/category-icons. The badges stay because the pictograms cover
+          @sdmx-surfer/core/category-icons. The badges stay because the pictograms cover
           subjects only, not the SDG/BP50/NMDI frameworks. */}
       {(topics.length > 0 || devFrameworks.length > 0) && (
         <div className="mb-2.5 flex flex-wrap items-center gap-1">
@@ -307,7 +307,7 @@ export default function ExplorePage() {
         </BrandField>
 
         {/* Curated products of the deployment's plugins, above the raw
-            catalogue (explore navigation, lib/navigation.ts). */}
+            catalogue (explore navigation, @sdmx-surfer/core/navigation). */}
         {NAVIGATION.explore.length > 0 && (
           <section aria-label="Curated views" className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {NAVIGATION.explore.map((item) => (

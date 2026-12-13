@@ -190,27 +190,11 @@ export const CORE_ROUTES: RouteManifest = {
       exports: ["POST"],
     },
   ],
-  publicPaths: [
-    // Sign-in itself, and the routes that check a session or a secret of
-    // their own (public dashboards, the data proxy, training claims, cron).
-    "api/auth",
-    "api/public",
-    "api/sdmx-proxy",
-    "api/training",
-    "api/cron",
-    // Public pages.
-    "login",
-    "about(?:/|$)",
-    "gallery(?:/|$)",
-    "p(?:/|$)",
-    "training(?:/|$)",
-    // Static files.
-    "_next/static",
-    "_next/image",
-    "favicon.ico",
-    "models/",
-    "brand/",
-  ],
+  // Sign-in itself, and the routes that check a session or a secret of their
+  // own (public dashboards, the data proxy, training claims, cron). Public
+  // pages are UI's; Next's files and the app's assets are the app's
+  // (cli/routes.ts).
+  publicPaths: ["api/auth", "api/public", "api/sdmx-proxy", "api/training", "api/cron"],
   // Starts BotID in the browser (bot-protection-client.ts).
   rootModules: [{ file: "instrumentation-client.ts", module: "@sdmx-surfer/core/bot-protection-client" }],
 };

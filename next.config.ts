@@ -1,5 +1,6 @@
 import { withSurfer } from "@sdmx-surfer/core/next/with-surfer";
 import { profile } from "./surfer.config";
+import { ROUTES } from "./surfer.routes";
 
 // Pin the workspace root (withSurfer's turbopack.root). A stray
 // package-lock.json exists above this directory, and Turbopack's root
@@ -12,7 +13,7 @@ export default withSurfer(
   {
     appDir: __dirname,
     profile,
-    pluginPackages: ["@sdmx-surfer/country-snapshots"],
+    routes: ROUTES,
     moduleAliases: {
       "@sdmx-surfer/country-snapshots-content": "content/country-snapshots/index.ts",
       "@sdmx-surfer/country-snapshots-copy": "content/country-snapshots/copy.ts",

@@ -32,13 +32,18 @@ export interface RouteFile {
 }
 
 export interface RouteManifest {
-  /** The package the files come from, named in each file's header. */
+  /** The package the files come from, named in each file's header; compiled from source by the app. */
   source: string;
+  /** The plugin these files belong to (SurferPlugin.id), when the package is a plugin. */
+  plugin?: string;
   files: readonly RouteFile[];
   /**
-   * Path prefixes (as the proxy matcher writes them, without the leading
-   * slash) that the sign-in proxy leaves alone: public pages, assets, and API
-   * routes that do their own authentication.
+   * Routes of this manifest that the sign-in proxy leaves alone: public
+   * pages, and API routes that do their own authentication. Each is a path
+   * prefix without the leading slash, matched on whole segments ("about"
+   * covers /about and /about/x, not /aboutx), and must lead to at least one
+   * of this manifest's own files, so a package can only open routes it
+   * provides (cli/routes.ts).
    */
   publicPaths?: readonly string[];
   /**
@@ -47,4 +52,16 @@ export interface RouteManifest {
    * app starts.
    */
   rootModules?: ReadonlyArray<{ file: string; module: string }>;
+}
+
+/** What an app's surfer.routes.ts exports as ROUTES. */
+export interface AppRoutes {
+  /** Core's, UI's, then each plugin's, in the order their files are written. */
+  manifests: readonly RouteManifest[];
+  /**
+   * Directories or files under the app's public/ that signed-out visitors
+   * may load (e.g. "brand", for the logos on the sign-in page), as path
+   * prefixes like publicPaths. Each must exist in public/.
+   */
+  publicAssets: readonly string[];
 }

@@ -4,5 +4,5 @@
 export { default as proxy } from "@sdmx-surfer/core/proxy";
 
 export const config = {
-  matcher: ["/((?!api/auth|api/public|api/sdmx-proxy|api/training|api/cron|login|about(?:/|$)|gallery(?:/|$)|p(?:/|$)|training(?:/|$)|_next/static|_next/image|favicon.ico|models/|brand/|api/countrysnapshots).*)"],
+  matcher: ["/((?!_next/static(?:/|$)|_next/image(?:/|$)|favicon\\.ico(?:/|$)|brand(?:/|$)|api/auth(?:/|$)|api/public(?:/|$)|api/sdmx-proxy(?:/|$)|api/training(?:/|$)|api/cron(?:/|$)|login(?:/|$)|about(?:/|$)|gallery(?:/|$)|p(?:/|$)|training(?:/|$)|api/countrysnapshots(?:/|$)).*)"],
 };
