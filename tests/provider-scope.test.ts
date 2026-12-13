@@ -68,8 +68,9 @@ describe("a profile's provider list", () => {
     const open = deploymentProviders({ defaultEndpoint: "SPC" });
     expect(open.restricted).toBe(false);
     expect(open.endpoints.map((endpoint) => endpoint.key)).toEqual(ENDPOINTS.map((endpoint) => endpoint.key));
-    // The gateway knows FSO; the registry does not, so no dashboard could load its data.
-    expect(endpointArgumentRefusal({ endpoint: "FSO" }, open)).toMatch(/^endpoint='FSO' is not a provider/);
+    // A provider the registry does not list has no hosts here, so no dashboard could load its data.
+    expect(endpointArgumentRefusal({ endpoint: "INSEE" }, open)).toMatch(/^endpoint='INSEE' is not a provider/);
+    expect(open.forUrl("https://disseminate.stats.swiss/rest/data/DF_AHBB_BEITRAG/all")?.key).toBe("FSO");
     expect(open.forUrl(ECB_URL)?.key).toBe("ECB");
     expect(open.forUrl("https://evil.example/rest/data/X")).toBeNull();
   });

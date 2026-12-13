@@ -26,6 +26,9 @@ const GATEWAY_URLS = {
     "https://api.data.stats.govt.nz/rest/data/CEN13_HAD_004/A.NZL..._T?dimensionAtObservation=AllDimensions",
   BIS: "https://stats.bis.org/api/v1/data/WS_CBPOL/all?dimensionAtObservation=AllDimensions",
   OECD: "https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NAQLI@DF_QNA,1.0/A.AUT?dimensionAtObservation=AllDimensions",
+  FSO: "https://disseminate.stats.swiss/rest/data/DF_AHBB_BEITRAG/all?dimensionAtObservation=AllDimensions",
+  STATEC: "https://lustat.statec.lu/rest/data/DF_A1101/all?dimensionAtObservation=AllDimensions",
+  NBB: "https://nsidisseminate-stat.nbb.be/rest/data/DF_AGREED_WAGES/all?dimensionAtObservation=AllDimensions",
 } as const;
 
 describe("detectEndpoint", () => {
@@ -84,6 +87,40 @@ describe("apiUrlToExplorerUrl", () => {
     expect(p.searchParams.get("df[id]")).toBe("CEN13_HAD_004");
     expect(p.searchParams.get("to[TIME]")).toBe("false");
     expect(p.searchParams.get("to[TIME_PERIOD]")).toBeNull();
+  });
+
+  it("builds a LUSTAT link with agency LU1 from a bare-flow URL", () => {
+    const p = new URL(apiUrlToExplorerUrl(GATEWAY_URLS.STATEC)!);
+    expect(p.origin + p.pathname).toBe("https://lustat.statec.lu/vis");
+    expect(p.searchParams.get("df[ds]")).toBe("ds-release");
+    expect(p.searchParams.get("df[ag]")).toBe("LU1");
+    expect(p.searchParams.get("df[id]")).toBe("DF_A1101");
+  });
+
+  it("links FSO flows only when the URL names their sub-agency, since CH1 owns none", () => {
+    expect(apiUrlToExplorerUrl(GATEWAY_URLS.FSO)).toBeNull();
+    const p = new URL(
+      apiUrlToExplorerUrl(
+        "https://disseminate.stats.swiss/rest/data/CH1.AHBB,DF_AHBB_BEITRAG,1.0.0/all",
+      )!,
+    );
+    expect(p.origin + p.pathname).toBe("https://stats.swiss/vis");
+    expect(p.searchParams.get("df[ds]")).toBe("disseminate");
+    expect(p.searchParams.get("df[ag]")).toBe("CH1.AHBB");
+    expect(p.searchParams.get("df[vs]")).toBe("1.0.0");
+  });
+
+  it("links NBB's own flows under BE2 but not the IMF flows it hosts", () => {
+    const p = new URL(apiUrlToExplorerUrl(GATEWAY_URLS.NBB)!);
+    expect(p.origin + p.pathname).toBe("https://dataexplorer.nbb.be/vis");
+    expect(p.searchParams.get("df[ds]")).toBe("disseminate");
+    expect(p.searchParams.get("df[ag]")).toBe("BE2");
+    expect(apiUrlToExplorerUrl("https://nsidisseminate-stat.nbb.be/rest/data/CPI/all")).toBeNull();
+    expect(
+      new URL(apiUrlToExplorerUrl("https://nsidisseminate-stat.nbb.be/rest/data/IMF,CPI,1.0/all")!).searchParams.get(
+        "df[ag]",
+      ),
+    ).toBe("IMF");
   });
 
   it("builds an FBOS DE link with agency FBOS", () => {

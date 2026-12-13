@@ -13,6 +13,12 @@
 
 export interface ParsedApiUrl {
   agency: string;
+  /**
+   * Whether the URL named the agency (AGENCY,FLOW,VERSION) rather than
+   * `agency` being the provider's default. A provider whose flows belong to
+   * several agencies can link only when it is true.
+   */
+  agencyFromUrl: boolean;
   dataflowId: string;
   version: string;
   key: string;
@@ -281,6 +287,43 @@ export const ENDPOINTS: EndpointInfo[] = [
       const base = "https://data.bis.org/topics/" + topic + "/" + flowRef;
       return p.key ? base + "/" + p.key : base;
     },
+  },
+  {
+    key: "FSO",
+    name: "Swiss Federal Statistical Office (stats.swiss)",
+    shortName: "FSO",
+    apiHosts: ["disseminate.stats.swiss"],
+    // CH1 itself owns no dataflow: each belongs to a sub-agency (CH1.SSV,
+    // CH1.STATPOP, …), and the explorer finds a flow only under its own. A
+    // bare-flow URL does not say which, so only a URL naming the agency gets
+    // an explorer link; the others keep their API link.
+    agency: "CH1",
+    buildExplorerUrl: (p) =>
+      p.agencyFromUrl ? buildDotStatUrl("https://stats.swiss/vis", "disseminate", p) : null,
+  },
+  {
+    key: "STATEC",
+    name: "STATEC Luxembourg (LUSTAT)",
+    shortName: "STATEC",
+    apiHosts: ["lustat.statec.lu"],
+    agency: "LU1",
+    buildExplorerUrl: (p) =>
+      buildDotStatUrl("https://lustat.statec.lu/vis", "ds-release", p),
+  },
+  {
+    key: "NBB",
+    name: "National Bank of Belgium (NBB.Stat)",
+    shortName: "NBB",
+    apiHosts: ["nsidisseminate-stat.nbb.be"],
+    agency: "BE2",
+    // NBB.Stat also hosts IMF-owned flows (CPI, BOP_BPM6, …) beside its own,
+    // whose ids all start with DF_. A bare-flow URL for an IMF flow would
+    // get a link under BE2, which the explorer cannot find, so it keeps only
+    // its API link.
+    buildExplorerUrl: (p) =>
+      p.agencyFromUrl || p.dataflowId.startsWith("DF_")
+        ? buildDotStatUrl("https://dataexplorer.nbb.be/vis", "disseminate", p)
+        : null,
   },
 ];
 

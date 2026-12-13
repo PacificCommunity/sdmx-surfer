@@ -32,6 +32,7 @@ function parseApiUrl(
     // case the caller supplies the detected endpoint's agency, so explorer
     // links for ABS, ILO, STATSNZ, BIS and the rest carry their own agency.
     let agency = fallbackAgency;
+    let agencyFromUrl = false;
     let dataflowId = flowPart;
     let version = "1.0";
 
@@ -39,6 +40,7 @@ function parseApiUrl(
       const segments = flowPart.split(",");
       if (segments.length >= 2) {
         agency = segments[0];
+        agencyFromUrl = true;
         dataflowId = segments[1];
         if (segments.length >= 3) version = segments[2];
       }
@@ -46,6 +48,7 @@ function parseApiUrl(
 
     return {
       agency,
+      agencyFromUrl,
       dataflowId,
       version,
       key,
