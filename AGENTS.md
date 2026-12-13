@@ -42,8 +42,8 @@ flowchart LR
 - **Providers in scope:** `profile.data.endpoints` (optional) narrows the registry for a deployment; omitted, the deployment may use exactly the registered providers (a provider the gateway lists but the registry does not is out of scope everywhere, so a provider added to the gateway also needs its registry entry). `packages/core/src/deployment-providers.ts` applies it to gateway calls, dashboard data URLs, the SDMx proxy, the CSP and the prompt; a URL is in scope only over https, on the default port, without credentials, at a host the registry lists exactly. Every gateway call, the agent's (`mcp-tool-policy.ts`) and the app's own (`mcp-client.ts`), goes through one pure function, `prepareGatewayRequest` (`packages/core/src/gateway-request.ts`): it refuses URL arguments and endpoint arguments outside the scope, on every tool, and fills `endpoint` (from the call's data URL, else `profile.data.defaultEndpoint`), `endpoint_a` and `endpoint_b` when the tool takes them, because the gateway is shared and its own default is not this deployment's.
 - **Plugins:** a profile lists `SurferPlugin`s (`packages/core/src/plugins/types.ts`). Each declares the plugin API it was written for (checked at config time against `PLUGIN_API_VERSION`), a `peerDependencies` range on core, and navigation for the header, footer or Explore, which `profile.navigation` can reorder or hide by id.
 - **System prompts:** `packages/core/src/system-prompt.ts` (builder) and `packages/country-snapshots/src/system-prompt.ts`. Call out prompt changes in PRs.
-- **Indexes:** `models/dataflow-index.json` (catalogue with Gemini `gemini-embedding-001` embeddings, via `packages/core/src/embeddings.ts`) and `models/dataflow-coverage.json` (read through `packages/core/src/coverage/`). Both are committed and refreshed daily by CI. `next.config.ts` `outputFileTracingIncludes` bundles them into `/api/explore` and `/api/chat`.
-- **Country Snapshots** is a plugin (`packages/country-snapshots`), switched on by listing it in the profile and its route manifest in `surfer.routes.ts`. Its catalogue and copy come from the app: `@sdmx-surfer/country-snapshots-content` (catalogue, chart-type cache, dataflow dimensions; server only) and `@sdmx-surfer/country-snapshots-copy` (client-safe words), PDH's in `content/country-snapshots/`. Its API routes are `/api/countrysnapshots/{chat,warm,fork,log}`. Fork inserts a session built with `toNativeDashboardConfig` and redirects to `/builder?session=<id>`. Seeded messages must be UIMessages with `parts`, because a bare `{role, content}` crashes the builder.
+- **Indexes:** `models/dataflow-index.json` (catalogue with Gemini `gemini-embedding-001` embeddings from `packages/core/src/embedding-model.ts`, searched by `packages/core/src/embeddings.ts`) and `models/dataflow-coverage.json` (read through `packages/core/src/coverage/`). Both are committed and refreshed daily by CI. `next.config.ts` `outputFileTracingIncludes` bundles them into `/api/explore` and `/api/chat`.
+- **Country Snapshots** is a plugin (`packages/country-snapshots`), switched on by listing it in the profile and its route manifest in `surfer.routes.ts`. Its catalogue and copy come from the app: `@sdmx-surfer/country-snapshots-content` (catalogue, chart-type cache, dataflow dimensions; server only) and `@sdmx-surfer/country-snapshots-copy` (client-safe words), PDH's in `content/country-snapshots/`. Its API routes are `/api/countrysnapshots/{chat,warm,fork,log}`. Fork builds the dashboard (`toNativeDashboardConfig`) and an opening note, has core store them as the user's session (`createOwnedSession` in `packages/core/src/owned-session.ts`: the native schema with its data and link rules, UIMessage validation, markup stripped) and redirects to `/builder?session=<id>`. Seeded messages must be UIMessages with `parts`, because a bare `{role, content}` crashes the builder; `createOwnedSession` refuses them.
 
 ## Key Directories
 - `packages/core/src/`: server and shared logic. `routes/` holds the route handlers and their manifest, `db/` the Drizzle schema and client, `coverage/` the coverage queries, `profile/` and `plugins/` the contracts, `next/` `withSurfer()`, `cli/` the `surfer` command. Migrations are in `packages/core/drizzle/`.
@@ -64,6 +64,8 @@ npm run build-index    # rebuild models/dataflow-index.json (needs MCP gateway; 
 npm run build-coverage # incremental models/dataflow-coverage.json (--force, --only A,B)
 npm run report:provenance            # read-only diagnostic
 npm run surfer -- routes sync        # rewrite app/ from the route manifests; `routes check` reports drift
+npm run surfer -- check              # the app's configuration, as withSurfer() checks it, and its route files, outside Next
+scripts/packed-install.sh [reference] [pdh]   # install the packed packages into copies of the apps outside the workspace and check them (~4 GB: set PACKED_INSTALL_DIR to a disk path)
 (cd apps/reference && npm run build)  # the reference app; dev, build and surfer work the same there
 npx drizzle-kit generate             # new migration from packages/core/src/db/schema.ts (no npm script)
 ```
@@ -82,7 +84,7 @@ Ops scripts that hit the real DB or external services:
 Do not run any of these without being asked.
 
 ## Code Conventions & Common Patterns
-- TypeScript `strict`, 2-space indent, double quotes, semicolons. Inside a package, import its own modules relatively and other packages by name (`@sdmx-surfer/core/auth`); app code imports packages by name and its own files via `@/`. `next.config.ts` runs where no alias applies, so what it reaches (`withSurfer()` and the pure functions it calls) takes the profile as an argument.
+- TypeScript `strict`, 2-space indent, double quotes, semicolons. Inside a package, import its own modules relatively and other packages by name (`@sdmx-surfer/core/auth`); app code imports packages by name and its own files via `@/`. `next.config.ts` runs where no alias applies, so what it reaches (`withSurfer()` and the pure functions it calls) takes the profile as an argument. Scripts and the `surfer` CLI run outside Next too: they import the app's `surfer.config.ts` by path and pass what they need to core functions that take it (`mcp-connection.ts`, `training-access.ts`, `magic-link-email.ts`); `tests/explicit-configuration.test.ts` fails when one reaches an app alias. What the plugin, the apps and the scripts may import from core and UI is recorded, by class, in `tests/package-interface.test.ts`.
 - Files are kebab-case (`chat-panel.tsx`, `model-router.ts`), React exports are PascalCase, helpers camelCase. Hooks are `use-*.ts`/`useX`.
 - **Route handlers:** there is no auth wrapper. Every handler follows the same order:
   1. `checkCsrf(req)` (`packages/core/src/csrf.ts`). Use `{ strict: true }` for credential, admin and signup routes.
@@ -112,7 +114,7 @@ Do not run any of these without being asked.
 ## Important Files
 - `packages/core/src/routes/api/chat.ts`: the builder agent loop.
 - `packages/core/src/model-router.ts`: platform, BYOK and AI Gateway model choice.
-- `packages/core/src/mcp-client.ts`: the MCP client.
+- `packages/core/src/mcp-client.ts`: the app's shared MCP client; `packages/core/src/mcp-connection.ts`: gateway calls for scripts and commands, under providers passed in.
 - `packages/core/src/mcp-tool-policy.ts`: tool allowlist (`MCP_TOOL_ALLOWLIST`).
 - `packages/core/src/dashboard-authoring.ts`, `packages/core/src/dashboard-schema.ts`, `packages/core/src/dashboard-safety.ts`: config pipeline and safety checks.
 - `packages/core/src/auth.ts`, `packages/core/src/auth.config.ts`, `proxy.ts`, `packages/core/src/admission.ts`, `packages/core/src/csrf.ts`: authentication and access.
@@ -148,9 +150,8 @@ Do not run any of these without being asked.
   - Stub env with `vi.stubEnv`/`vi.unstubAllEnvs()`, and fetch with `vi.stubGlobal("fetch", ...)`/`vi.unstubAllGlobals()`.
   - No real network, DB or MCP calls.
 - Coverage is mostly core logic, `packages/core/src/coverage`, the snapshot plugin and import scripts, and the structural tests (boundaries, dependencies, route files). A few route handlers are tested by calling the exported handler with mocked `@sdmx-surfer/core/auth` and `@sdmx-surfer/core/db`: `sdmx-proxy`, `cron/retention`, `settings/keys` and `countrysnapshots/fork`. There are no component, DB-integration or e2e tests.
-  - `tests/auth-logic.test.ts` re-implements its logic inline and does not cover `packages/core/src/auth.ts`.
   - When generated-catalogue shapes change, update the inline mocks in `tests/country-snapshots/*`.
-- CI (`.github/workflows/refresh-index.yml`) only refreshes `models/*.json` daily and commits them. Nothing runs lint, tests or build automatically. Before calling work done, run `npm run lint`, `npm test` and `npm run build` yourself. For UI changes, also check the affected route in `npm run dev`: `/`, `/builder`, `/dashboard/[id]`, `/p/[id]`, `/gallery`, `/countrysnapshots`.
+- CI: `.github/workflows/ci.yml` runs lint, tests and the webpack build on pull requests and pushes to `main`, and `scripts/packed-install.sh` for both apps; `refresh-index.yml` refreshes `models/*.json` daily. Before calling work done, run `npm run lint`, `npm test` and `npm run build` yourself. For UI changes, also check the affected route in `npm run dev`: `/`, `/builder`, `/dashboard/[id]`, `/p/[id]`, `/gallery`, `/countrysnapshots`.
 - There is no coverage threshold. Add tests for consumer-visible logic in core, especially auth/admission, safety, caps and config compilation.
 
 <!-- VERCEL BEST PRACTICES START -->

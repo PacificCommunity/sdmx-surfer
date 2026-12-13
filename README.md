@@ -330,7 +330,7 @@ npx tsx scripts/add-pilot-user.ts admin@example.com --admin
 `apps/reference` deploys as its own Vercel project with Root Directory `apps/reference`; its `vercel.json` schedules the same retention cron. It needs the same services and environment variables as the PDH app (`.env.example`), including `CRON_SECRET` for the cron and `MCP_GATEWAY_URL`. Before deploying, from `apps/reference`:
 
 ```bash
-npm run surfer -- routes check   # the app's route files match the packages
+npm run surfer -- check          # the configuration and route files, as the build checks them
 npx tsc --noEmit                 # the app typechecks on its own
 ```
 

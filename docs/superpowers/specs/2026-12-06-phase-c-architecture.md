@@ -378,6 +378,50 @@ deployments) and the C1 review:
   CC BY-NC 4.0. A commercial organisation may deploy Surfer, for example for
   a national statistics office, with SPC's agreement.
 
+### C2 status (2026-12-13)
+
+Done on `c1-workspaces`, ahead of publishing, which needs the npm
+organisation:
+
+- **The interface, recorded.** `tests/package-interface.test.ts` lists every
+  entry point of core and UI that the plugin, the apps and the scripts
+  import, each classed as supported, framework (Next wiring), transitional
+  (an internal module a consumer still uses, with the capability that will
+  replace it) or operations (the deployment's scripts). A consumer may import
+  only its classes, and an entry nothing imports fails, so the record keeps
+  up with the code. The plugin's transitional imports are all one missing
+  capability: the assistant workflow its chat route assembles from core's
+  parts (model routing, MCP tools, prompt, usage, caps, persistence).
+- **A session boundary.** `createOwnedSession` (`owned-session.ts`) takes an
+  owner, a title, a native dashboard and opening UIMessages; it checks the
+  dashboard as new content (the native schema, with its data and link
+  rules), validates the messages, strips markup and stores the session. The
+  snapshot fork builds the dashboard and its note and no longer touches the
+  database. The contract test opens a fork through the builder's own reader
+  and forks every theme under the checks.
+- **Explicit configuration.** Scripts and the `surfer` CLI load the app's
+  `surfer.config.ts` by path and pass it on; core's modules for them take
+  the deployment as an argument (`mcp-connection.ts`, `embedding-model.ts`,
+  `training-access.ts`, `magic-link-email.ts`), and a test keeps every
+  script and the CLI free of app aliases. `surfer check` runs withSurfer's
+  configuration checks and the route check outside Next.
+- **Packed install.** `scripts/packed-install.sh` packs core, UI and the
+  plugin, installs them into copies of the reference app and of the PDH app
+  outside the workspace, and checks the typecheck, `surfer check`, a webpack
+  build, the package CSS, browser bundles free of server-only text (the
+  agent profile, the snapshot catalogue), and a Turbopack dev server behind
+  the sign-in proxy. Both pass; CI runs it per app. The C1 review's failure,
+  a profile-dependent script outside the workspace, is gone: such a script
+  now fails only where it reaches the database.
+- **Workspace root.** withSurfer finds the npm workspace root itself (the
+  nearest package.json with `workspaces`, else the app), so an app's
+  next.config.ts needs no path to the packages.
+
+Left for C3: the assistant workflow as a supported capability; the
+deployment's generic scripts (training accounts, passwords, test emails) as
+`surfer` commands; narrowing the packages' wildcard exports to the supported
+entries; an upgrade test for generated route files; publishing prereleases.
+
 ## Open questions
 
 - **For C3:** the minimum settings an adopter must give;
