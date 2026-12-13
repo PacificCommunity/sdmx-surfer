@@ -9,18 +9,19 @@ import { DataSourcesPanel, DashboardSourceFooter } from "../../../components/dat
 import { DashboardExportMenu } from "../../../components/dashboard-export-menu";
 import { AppHeader } from "../../../components/app-header";
 import { AppFooter } from "../../../components/app-footer";
-import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import { prepareStoredDashboard, type PreparedDashboard } from "@sdmx-surfer/core/dashboard-preparation";
 
 const DASHBOARD_CARD_SCROLL_CLASS =
   "max-w-full overflow-x-auto rounded-[var(--radius-xl)] bg-surface-card p-8 shadow-ambient";
 const DASHBOARD_CARD_CONTENT_CLASS = "block w-full min-w-[1024px]";
 
-async function extractConfigFromSession(sessionId: string): Promise<SDMXDashboardConfig | null> {
+async function loadDashboard(sessionId: string): Promise<PreparedDashboard | null> {
   const session = await loadSession(sessionId);
   if (!session) return null;
   const { configHistory, configPointer } = session;
   if (configHistory.length === 0 || configPointer < 0) return null;
-  return configHistory[Math.min(configPointer, configHistory.length - 1)];
+  // Shown and exported the way the builder and the public page show it.
+  return prepareStoredDashboard(configHistory[Math.min(configPointer, configHistory.length - 1)]);
 }
 
 export default function DashboardViewPage() {
@@ -28,15 +29,15 @@ export default function DashboardViewPage() {
   const router = useRouter();
   const sessionId = params.id as string;
 
-  const [config, setConfig] = useState<SDMXDashboardConfig | null>(null);
+  const [dashboard, setDashboard] = useState<PreparedDashboard | null>(null);
   const [notFound, setNotFound] = useState(false);
   const dashboardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     void (async () => {
-      const extracted = await extractConfigFromSession(sessionId);
-      if (extracted) {
-        setConfig(extracted);
+      const loaded = await loadDashboard(sessionId);
+      if (loaded) {
+        setDashboard(loaded);
       } else {
         setNotFound(true);
       }
@@ -65,7 +66,7 @@ export default function DashboardViewPage() {
     );
   }
 
-  if (!config) {
+  if (!dashboard) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="flex gap-1">
@@ -77,6 +78,7 @@ export default function DashboardViewPage() {
     );
   }
 
+  const { config } = dashboard;
   const title = getDashboardTitle(config);
   const subtitle = getDashboardSubtitle(config);
 
@@ -96,7 +98,7 @@ export default function DashboardViewPage() {
               </svg>
               Edit via Chat
             </button>
-            <DashboardExportMenu config={config} dashboardRef={dashboardRef} />
+            <DashboardExportMenu dashboard={dashboard} dashboardRef={dashboardRef} />
           </div>
         }
       />

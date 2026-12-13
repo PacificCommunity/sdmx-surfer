@@ -2,12 +2,15 @@ import { useCallback, useRef, useState } from "react";
 import { sanitizeDashboard } from "@sdmx-surfer/core/dashboard-safety";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
 
-// Every dashboard the builder shows passes through this history: a new
-// reply, a reopened session, a fork, a hand edit. Cleaning here, with the
-// sanitising the server applies on save and on public reads, means the
-// preview never draws markup or non-presentation chart options from any of
-// them, including a session saved before that sanitising existed or chat
-// messages, which are stored as the browser sent them.
+// Every dashboard the builder holds passes through this history: a new
+// reply, a reopened session, a fork, a hand edit. Entries are sanitised as
+// the server sanitises a save, so what the model is sent as the current
+// dashboard and what is saved carry no markup or non-presentation chart
+// options, including from a session saved before that sanitising existed or
+// from chat messages, which are stored as the browser sent them. Panels whose
+// data or links are no longer allowed stay as they are, for the model or the
+// user to replace; what the preview draws goes through
+// prepareStoredDashboard (dashboard-preparation.ts).
 const clean = (config: SDMXDashboardConfig): SDMXDashboardConfig =>
   sanitizeDashboard(config).config;
 

@@ -25,8 +25,9 @@ vi.mock("@sdmx-surfer/core/db", async () => {
 });
 
 import {
-  cleanKeywords,
   clientEventRows,
+  createTurnEvents,
+  dashboardRejectedRow,
   recordAgentEvents,
   sessionRef,
   toolEventRow,
@@ -69,7 +70,10 @@ describe("toolEventRow", () => {
       outcome: "data",
       ms: 812,
     });
-    expect(row.detail).toMatchObject({ observation_count: 144, data_url: PDH, query_fingerprint: "sha256:abc" });
+    expect(row.detail).toEqual({
+      args: { dataflow_id: "DF_POP_PROJ", filters: { GEO_PICT: "FJ" }, start_period: "2020" },
+      observation_count: 144,
+    });
   });
 
   it("tells an empty probe from a failed one", () => {
@@ -93,10 +97,53 @@ describe("toolEventRow", () => {
     expect(row.detail?.args).toEqual({ dataflow_id: "DF_POP_PROJ", filters: { GEO_PICT: "FJ+WS" } });
   });
 
-  it("cleans search keywords of anything that could identify someone", () => {
-    expect(cleanKeywords("Fish catch jane.doe@example.org Tonga 2021 https://x.y")).toEqual(["fish", "catch", "tonga"]);
-    expect(cleanKeywords(["Population", "population", "age"])).toEqual(["population", "age"]);
-    expect(cleanKeywords("12345")).toBeUndefined();
+  it("stores neither search words nor data URLs, only the provider and dataflow they name", async () => {
+    const url =
+      "https://stats-sdmx-disseminate.pacificdata.org/rest/data/DF_POP_PROJ/A.FJ..?startPeriod=2020&q=Jane+Doe#jane-doe";
+    await recordAgentEvents("s1", [
+      toolEventRow("list_dataflows", { keywords: ["population", "Jane", "Doe"], query: "fiji Jane Doe" }, mcpResult({})),
+      toolEventRow("probe_data_url", { data_url: url }, mcpResult({ status: "nonempty", observation_count: 12, data_url: url })),
+    ]);
+    const stored = JSON.stringify(mock.inserted).toLowerCase();
+    for (const leak of ["jane", "doe", "population", "fiji", "startperiod", "pacificdata.org", "#"]) {
+      expect(stored).not.toContain(leak);
+    }
+    expect(mock.inserted[1]).toMatchObject({
+      endpoint: "SPC",
+      dataflow: "DF_POP_PROJ",
+      outcome: "data",
+      detail: { args: {}, observation_count: 12 },
+    });
+  });
+});
+
+describe("createTurnEvents", () => {
+  it("writes a turn's events in the order its calls were made", async () => {
+    const turn = createTurnEvents("s1");
+    // update_dashboard records its row while it runs, before the steps are read.
+    turn.addRunning("call-dashboard", 1, dashboardRejectedRow());
+    turn.add(toolEventRow("list_dataflows", {}, mcpResult({})), { step: 0, call: 0 });
+    turn.place("call-dashboard", { step: 1, call: 0 });
+    turn.add(toolEventRow("probe_data_url", {}, mcpResult({ status: "empty" })), { step: 1, call: 1 });
+    turn.add({ kind: "turn", outcome: "finished" });
+    await turn.flush();
+    expect(mock.inserted).toMatchObject([
+      { tool: "list_dataflows", detail: { step: 0, call: 0 } },
+      { tool: "update_dashboard", outcome: "rejected", detail: { step: 1, call: 0 } },
+      { tool: "probe_data_url", outcome: "no_data", detail: { step: 1, call: 1 } },
+      { kind: "turn", outcome: "finished" },
+    ]);
+  });
+
+  it("keeps a dashboard update from a turn that failed before its steps were read", async () => {
+    const turn = createTurnEvents("s1");
+    turn.addRunning("call-dashboard", 2, dashboardRejectedRow());
+    turn.add({ kind: "turn", outcome: "error" });
+    await turn.flush();
+    expect(mock.inserted).toMatchObject([
+      { tool: "update_dashboard", detail: { step: 2 } },
+      { kind: "turn", outcome: "error" },
+    ]);
   });
 });
 

@@ -11,6 +11,7 @@ import { DashboardExportMenu } from "../../../components/dashboard-export-menu";
 import { AppHeader } from "../../../components/app-header";
 import { AppFooter } from "../../../components/app-footer";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import { prepareStoredDashboard, type PreparedDashboard } from "@sdmx-surfer/core/dashboard-preparation";
 import { PUBLISHED_DASHBOARD_NOTICE } from "@sdmx-surfer/core/published-notice";
 import { profile } from "@sdmx-surfer/core/profile";
 
@@ -23,7 +24,7 @@ export default function PublicDashboardPage() {
   const router = useRouter();
   const id = params.id as string;
 
-  const [config, setConfig] = useState<SDMXDashboardConfig | null>(null);
+  const [dashboard, setDashboard] = useState<PreparedDashboard | null>(null);
   const [title, setTitle] = useState<string | null>(null);
   const [description, setDescription] = useState<string | null>(null);
   const [author, setAuthor] = useState<string | null>(null);
@@ -57,7 +58,9 @@ export default function PublicDashboardPage() {
         }
         const data = await res.json();
         if (data.config) {
-          setConfig(data.config as SDMXDashboardConfig);
+          // The API prepares it already; the page holds to the same rules
+          // rather than trusting the response.
+          setDashboard(prepareStoredDashboard(data.config as SDMXDashboardConfig));
           setTitle(typeof data.title === "string" ? data.title : null);
           setDescription(typeof data.description === "string" ? data.description : null);
           setAuthor(data.author || null);
@@ -94,7 +97,7 @@ export default function PublicDashboardPage() {
     );
   }
 
-  if (!config) {
+  if (!dashboard) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="flex gap-1">
@@ -106,6 +109,7 @@ export default function PublicDashboardPage() {
     );
   }
 
+  const { config } = dashboard;
   const dashboardTitle = title || getDashboardTitle(config);
   const subtitle = getDashboardSubtitle(config);
 
@@ -125,7 +129,7 @@ export default function PublicDashboardPage() {
               </svg>
               Explore this data
             </button>
-            <DashboardExportMenu config={config} dashboardRef={dashboardRef} />
+            <DashboardExportMenu dashboard={dashboard} dashboardRef={dashboardRef} />
           </div>
         }
       />

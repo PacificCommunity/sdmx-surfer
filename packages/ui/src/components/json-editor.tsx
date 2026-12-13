@@ -50,7 +50,8 @@ function problemWith(text: string): string | null {
  *
  * While a draft is open the dashboard can still change underneath it (a new
  * reply, undo); the draft is kept and the user is told, rather than having
- * their typing replaced.
+ * their typing replaced. A draft belongs to one session: the builder keys the
+ * preview by session, so opening another session drops it (after asking).
  */
 export function JsonEditor({
   config,

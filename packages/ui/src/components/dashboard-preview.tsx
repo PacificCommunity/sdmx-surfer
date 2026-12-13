@@ -27,6 +27,7 @@ import {
   findStackedTreemaps,
 } from "@sdmx-surfer/core/render-error-hints";
 import { profile } from "@sdmx-surfer/core/profile";
+import { prepareStoredDashboard } from "@sdmx-surfer/core/dashboard-preparation";
 
 const SDMXDashboard = SDMXDashboardDynamic;
 
@@ -48,6 +49,8 @@ interface DashboardPreviewProps {
   publicUrl?: string;
   /** Outcomes for the de-identified event log: render, export, edit, feedback. */
   onOutcome?: (event: ClientAgentEvent) => void;
+  /** Whether the JSON view holds edits not yet applied. */
+  onDraftChange?: (dirty: boolean) => void;
 }
 
 const LOAD_COMPLETE_SELECTOR = [
@@ -82,12 +85,20 @@ export const DashboardPreview = memo(function DashboardPreview({
   onUnpublish,
   publicUrl,
   onOutcome,
+  onDraftChange,
 }: DashboardPreviewProps) {
   const [tab, setTab] = useState<"preview" | "json">("preview");
   // The JSON view stays mounted once opened, so edits that have not been
   // applied survive a look back at the dashboard.
   const [jsonOpened, setJsonOpened] = useState(false);
   const [jsonDirty, setJsonDirty] = useState(false);
+  const handleDraftChange = useCallback(
+    (dirty: boolean) => {
+      setJsonDirty(dirty);
+      onDraftChange?.(dirty);
+    },
+    [onDraftChange],
+  );
   const showTab = useCallback((next: "preview" | "json") => {
     if (next === "json") setJsonOpened(true);
     setTab(next);
@@ -103,20 +114,18 @@ export const DashboardPreview = memo(function DashboardPreview({
   const dashboardRootRef = useRef<HTMLDivElement>(null);
   // One render report per dashboard, however often the library settles.
   const reportedRenderRef = useRef<SDMXDashboardConfig | null>(null);
-  const { exporting, actions: untrackedExportActions } = useDashboardExport(
-    config ?? { id: "empty", rows: [] },
-    dashboardRootRef,
+  // What is drawn and exported; `config` stays the stored dashboard, which
+  // the JSON view edits and the repair messages describe.
+  const prepared = useMemo(() => (config ? prepareStoredDashboard(config) : null), [config]);
+  const shown = prepared?.config ?? null;
+  const recordExport = useCallback(
+    (format: ExportAction["key"]) => onOutcome?.({ kind: "export", format }),
+    [onOutcome],
   );
-  const exportActions = useMemo(
-    () =>
-      untrackedExportActions.map((action) => ({
-        ...action,
-        run: () => {
-          onOutcome?.({ kind: "export", format: action.key });
-          return action.run();
-        },
-      })),
-    [untrackedExportActions, onOutcome],
+  const { exporting, actions: exportActions } = useDashboardExport(
+    prepared,
+    dashboardRootRef,
+    recordExport,
   );
 
   const reportError = useCallback(
@@ -175,13 +184,13 @@ export const DashboardPreview = memo(function DashboardPreview({
           );
         }
       }
-      if (config) {
-        for (const stacked of findStackedTreemaps(statuses, config)) {
+      if (shown) {
+        for (const stacked of findStackedTreemaps(statuses, shown)) {
           reportError(describeRenderError(stacked));
         }
-        if (onOutcome && reportedRenderRef.current !== config) {
-          reportedRenderRef.current = config;
-          const sources = visualsById(config);
+        if (onOutcome && reportedRenderRef.current !== shown) {
+          reportedRenderRef.current = shown;
+          const sources = visualsById(shown);
           const visuals = statuses.flatMap((s) => {
             const source = sources.get(s.visualId);
             if (!source || s.status === "loading") return [];
@@ -196,7 +205,7 @@ export const DashboardPreview = memo(function DashboardPreview({
         }
       }
     },
-    [reportError, config, onOutcome],
+    [reportError, shown, onOutcome],
   );
 
   useEffect(() => {
@@ -337,7 +346,7 @@ export const DashboardPreview = memo(function DashboardPreview({
     };
   }, [config, needsGraphicSignal, showSkeleton, tab, hasValidRows]);
 
-  if (!config) {
+  if (!config || !prepared) {
     return (
       <BrandField variant="panel" className="flex h-full items-center justify-center p-12">
         <div className="max-w-sm text-center">
@@ -476,7 +485,7 @@ export const DashboardPreview = memo(function DashboardPreview({
             open={exportMenu}
             setOpen={setExportMenu}
             exporting={exporting}
-            actions={config ? exportActions : []}
+            actions={exportActions}
           />
         </div>
       </div>
@@ -495,7 +504,7 @@ export const DashboardPreview = memo(function DashboardPreview({
               onOutcome?.({ kind: "edit", via, change: classifyDashboardChange(config, edited) });
               onConfigEdit?.(edited);
             }}
-            onDirtyChange={setJsonDirty}
+            onDirtyChange={handleDraftChange}
           />
         </div>
       )}
@@ -529,6 +538,13 @@ export const DashboardPreview = memo(function DashboardPreview({
           aria-labelledby="dashboard-tab-preview"
           className="relative flex-1 min-w-0 overflow-auto p-6"
         >
+          {prepared.unavailable.length > 0 && (
+            <p role="status" className="mb-4 rounded-[var(--radius-md)] bg-surface-low px-4 py-2 text-sm text-on-surface-variant">
+              {prepared.unavailable.length === 1 ? "One panel is" : prepared.unavailable.length + " panels are"}{" "}
+              not shown: {prepared.unavailable.map((panel) => panel.problems.join("; ")).join("; ")}. Ask the
+              assistant to rebuild {prepared.unavailable.length === 1 ? "it" : "them"} from a registered provider.
+            </p>
+          )}
           {/* Dashboard renders on top */}
           <div className={PREVIEW_DASHBOARD_SCROLL_CLASS}>
             <div
@@ -543,7 +559,7 @@ export const DashboardPreview = memo(function DashboardPreview({
               >
                 <SDMXDashboard
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                  config={config as any}
+                  config={prepared.config as any}
                   lang="en"
                   onRenderComplete={handleRenderComplete}
                 />
@@ -552,7 +568,7 @@ export const DashboardPreview = memo(function DashboardPreview({
           </div>
           {showSkeleton && (
             <div className="pointer-events-none absolute inset-6 z-20 transition-opacity duration-300">
-              <DashboardSkeleton config={config} />
+              <DashboardSkeleton config={prepared.config} />
             </div>
           )}
 
@@ -567,7 +583,7 @@ export const DashboardPreview = memo(function DashboardPreview({
           )}
 
           {/* Data sources table */}
-          <DataSourcesPanel config={config} variant="builder" />
+          <DataSourcesPanel config={prepared.config} variant="builder" />
         </div>
       )}
     </div>

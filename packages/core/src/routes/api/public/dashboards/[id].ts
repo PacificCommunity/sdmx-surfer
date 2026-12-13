@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db, dashboardSessions } from "../../../../db";
-import { sanitizeDashboard, visualReferenceProblems } from "../../../../dashboard-safety";
+import { prepareStoredDashboard } from "../../../../dashboard-preparation";
 import type { SDMXDashboardConfig } from "../../../../types";
 
 const NO_STORE_HEADERS = {
@@ -62,27 +62,9 @@ export async function GET(
     const stored = history[Math.min(pointer, history.length - 1)] as SDMXDashboardConfig;
 
     // Dashboards published before the URL, markup and extraOptions rules
-    // existed are held to them here: a panel fetching from an unregistered
-    // host becomes a note, markup is stripped from all text, and extraOptions
-    // (Highcharts names included) are cut to presentation options.
-    const { config: safeConfig, droppedOptions } = sanitizeDashboard({
-      ...stored,
-      rows: stored.rows.map((row) => ({
-        ...row,
-        columns: row.columns.map((visual) =>
-          visualReferenceProblems(visual).length === 0
-            ? visual
-            : {
-                id: visual.id,
-                type: "note" as const,
-                colSize: visual.colSize,
-                note: {
-                  text: "This panel was removed: it loads data from outside the registered SDMX providers.",
-                },
-              },
-        ),
-      })),
-    });
+    // existed, or before the deployment narrowed its providers, are held to
+    // them here on every read (dashboard-preparation.ts).
+    const { config: safeConfig, droppedOptions } = prepareStoredDashboard(stored);
     if (droppedOptions.length > 0) {
       console.warn("[public-dashboard] " + row.id + ": dropped extraOptions keys:", droppedOptions);
     }

@@ -137,6 +137,35 @@ export default function BuilderPage() {
 
   const configHistory = useConfigHistory();
 
+  // The events route takes reports only on a session the server holds. A new
+  // dashboard can finish drawing before its first save, so its reports wait
+  // here for that save instead of being refused.
+  const storedSessionsRef = useRef(new Set<string>());
+  const pendingOutcomesRef = useRef(new Map<string, ClientAgentEvent[]>());
+  const markStored = useCallback((id: string) => {
+    storedSessionsRef.current.add(id);
+    const pending = pendingOutcomesRef.current.get(id);
+    if (!pending) return;
+    pendingOutcomesRef.current.delete(id);
+    // The route takes at most 20 events per request.
+    for (let start = 0; start < pending.length; start += 20) {
+      recordSessionEvents(id, pending.slice(start, start + 20));
+    }
+  }, []);
+
+  // A hand edit not yet applied belongs to the session it was made in. The
+  // preview is keyed by session, so leaving one discards its draft: ask first.
+  const draftDirtyRef = useRef(false);
+  const handleDraftChange = useCallback((dirty: boolean) => {
+    draftDirtyRef.current = dirty;
+  }, []);
+  const confirmLeavingDraft = useCallback(
+    () =>
+      !draftDirtyRef.current ||
+      window.confirm("This dashboard has edits you have not applied. Leave and discard them?"),
+    [],
+  );
+
   // Dataflow context — injected into system prompt on first message, then cleared
   const dataflowContextRef = useRef<string | null>(null);
 
@@ -372,6 +401,7 @@ export default function BuilderPage() {
         const saved = await loadSession(targetSession);
         if (saved) {
           setSessionId(saved.sessionId);
+          markStored(saved.sessionId);
           setMessages(saved.messages);
           if (saved.configHistory.length > 0) {
             configHistoryRef.current.restore(saved.configHistory, saved.configPointer);
@@ -393,6 +423,7 @@ export default function BuilderPage() {
       const saved = await loadSession();
       if (saved) {
         setSessionId(saved.sessionId);
+        markStored(saved.sessionId);
         setMessages(saved.messages);
         if (saved.configHistory.length > 0) {
           configHistoryRef.current.restore(saved.configHistory, saved.configPointer);
@@ -437,6 +468,7 @@ export default function BuilderPage() {
       authorDisplayName,
     };
     const ok = await saveSession(data);
+    if (ok) markStored(savingId);
     // Saving the session being left (New session, switching) must not mark
     // the one now open as saved.
     if (sessionIdRef.current !== savingId) return ok;
@@ -447,7 +479,7 @@ export default function BuilderPage() {
       window.history.replaceState({}, "", sessionUrl);
     }
     return ok;
-  }, [authorDisplayName, publicDescription, publicTitle, publishedAt]);
+  }, [authorDisplayName, markStored, publicDescription, publicTitle, publishedAt]);
 
   const debouncedSave = useCallback(() => {
     clearScheduledSave();
@@ -488,21 +520,35 @@ export default function BuilderPage() {
     }
   }, [messages, configHistory]);
 
+  // Bound to the session it was rendered for. The preview is keyed by
+  // session, so a draft is dropped when another session opens; should an
+  // apply still arrive from the one being left, it must not land in the new
+  // session.
   const handleConfigEdit = useCallback(
     (edited: SDMXDashboardConfig) => {
+      if (sessionId !== sessionIdRef.current) return;
       configJsonRef.current = JSON.stringify(edited);
       configHistoryRef.current.push(edited);
       setMessagesRef.current((currentMessages) =>
         syncDashboardConfigIntoMessages(currentMessages, edited),
       );
     },
-    [],
+    [sessionId],
   );
 
-  // Outcomes for the de-identified event log (lib/agent-events.ts). Stable,
-  // so the memoised preview does not re-render for it.
+  // Outcomes for the de-identified event log (agent-events.ts). Stable, so
+  // the memoised preview does not re-render for it.
   const recordOutcome = useCallback((event: ClientAgentEvent) => {
-    if (sessionIdRef.current) recordSessionEvents(sessionIdRef.current, [event]);
+    const id = sessionIdRef.current;
+    if (!id) return;
+    if (storedSessionsRef.current.has(id)) {
+      recordSessionEvents(id, [event]);
+      return;
+    }
+    const pending = pendingOutcomesRef.current.get(id) ?? [];
+    // A session that is never saved keeps only its first reports.
+    if (pending.length < 40) pending.push(event);
+    pendingOutcomesRef.current.set(id, pending);
   }, []);
 
   const handleUndo = useCallback(() => {
@@ -554,6 +600,7 @@ export default function BuilderPage() {
 
   // ── New session ──
   const handleNewSession = useCallback(() => {
+    if (!confirmLeavingDraft()) return;
     // Save current session first
     clearScheduledSave();
     void doSave();
@@ -570,7 +617,7 @@ export default function BuilderPage() {
     setSaveState("idle");
     // Until the new session's first save, a refresh starts a fresh one.
     window.history.replaceState({}, "", "/builder?new=1");
-  }, [clearScheduledSave, doSave]);
+  }, [clearScheduledSave, confirmLeavingDraft, doSave]);
 
   // ── Publish / Unpublish ──
   const openPublishDialog = useCallback(() => {
@@ -609,12 +656,14 @@ export default function BuilderPage() {
 
   // ── Switch to an existing session ──
   const handleLoadSession = useCallback((targetId: string) => {
+    if (!confirmLeavingDraft()) return;
     clearScheduledSave();
     void doSave(); // save current first
     void (async () => {
       const saved = await loadSession(targetId);
       if (!saved) return;
       setSessionId(saved.sessionId);
+      markStored(saved.sessionId);
       setMessagesRef.current(saved.messages);
       if (saved.configHistory.length > 0) {
         configHistoryRef.current.restore(saved.configHistory, saved.configPointer);
@@ -632,7 +681,7 @@ export default function BuilderPage() {
       setSaveState("idle");
       window.history.replaceState({}, "", "/builder?session=" + saved.sessionId);
     })();
-  }, [clearScheduledSave, doSave]);
+  }, [clearScheduledSave, confirmLeavingDraft, doSave, markStored]);
 
   // ── Delete a session ──
   const handleDeleteSession = useCallback((targetId: string, title: string) => {
@@ -683,7 +732,7 @@ export default function BuilderPage() {
 
       try {
         // Typed library errors already carry a targeted "FIX:" instruction
-        // (lib/render-error-hints.ts); only untyped failures need the blanket
+        // (@sdmx-surfer/core/render-error-hints); only untyped failures need the blanket
         // reminder, which would otherwise be noise on a structural error.
         const hasTargetedFix = error.includes("FIX:");
         await sendMessageRef.current({
@@ -759,6 +808,10 @@ export default function BuilderPage() {
                   (m: { role: string }) => m.role === "user",
                 );
                 if (hasUserMessages) {
+                  if (!confirmLeavingDraft()) {
+                    e.target.value = selectedModel.provider + ":" + selectedModel.model;
+                    return;
+                  }
                   const ok = window.confirm(
                     "Switching models will start a new session.\n\n" +
                     "Your current session will be saved. Continue?",
@@ -974,6 +1027,7 @@ export default function BuilderPage() {
 
         <main className="min-w-0 flex-1 bg-surface">
           <DashboardPreview
+            key={sessionId}
             config={configHistory.current}
             onConfigEdit={handleConfigEdit}
             onError={handlePreviewError}
@@ -988,6 +1042,7 @@ export default function BuilderPage() {
             onUnpublish={handleUnpublish}
             publicUrl={isPublished && sessionId ? "/p/" + sessionId : undefined}
             onOutcome={recordOutcome}
+            onDraftChange={handleDraftChange}
           />
         </main>
       </div>

@@ -9,7 +9,7 @@ import type { SDMXDashboardConfig } from "./types";
 import { dataflowIdOfUrl } from "./sdmx-data-url";
 import { detectEndpoint } from "./endpoints-registry";
 
-const VISUAL_TYPES = [
+export const VISUAL_TYPES = [
   "line", "bar", "column", "pie", "lollipop", "treemap",
   "value", "drilldown", "note", "map", "table",
 ] as const;

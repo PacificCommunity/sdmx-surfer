@@ -4,17 +4,20 @@
 //
 // Nothing here may carry a user id or anything a user wrote. Rows hold fixed
 // outcomes, identifiers of public statistics (endpoint, dataflow, dimension
-// codes, periods) and counts. Tool arguments pass an allowlist; search
-// keywords are cleaned. session_ref is an HMAC of the session id, used only to
-// group a session's events, and retention clears it after 30 days.
+// codes, periods) and counts. Tool arguments pass an allowlist of identifier
+// fields. Search terms and data URLs are never stored: both can carry what a
+// user typed (a name among the keywords, free text in a query string or a
+// fragment), and no cleaning can tell a person's name from a topic. A URL is
+// read only for the registered provider and dataflow it names. session_ref is
+// an HMAC of the session id, used only to group a session's events, and
+// retention clears it after 30 days.
 
 import { createHmac, randomUUID } from "node:crypto";
 import { db, agentEvents } from "./db";
-import { detectEndpoint } from "./endpoints-registry";
-import { dataflowIdOfUrl } from "./sdmx-data-url";
 import { toolResultPayload } from "./tier2-knowledge";
 import { classifyDashboardChange } from "./dashboard-change";
 import {
+  VISUAL_TYPES,
   dataflowIdSchema,
   endpointKeySchema,
   visualSource,
@@ -30,6 +33,12 @@ export interface AgentEventRow {
   outcome?: string;
   detail?: Record<string, unknown>;
   ms?: number;
+}
+
+/** Where a tool call sat in its turn: the step, and its index among that step's calls. */
+export interface CallPosition {
+  step: number;
+  call: number;
 }
 
 type JsonObject = Record<string, unknown>;
@@ -54,25 +63,11 @@ export function sessionRef(sessionId: string | null | undefined): string | null 
 
 const SHORT_ID = /^[A-Za-z0-9_@.+*-]{1,200}$/;
 const PERIOD = /^[0-9A-Za-z-]{1,20}$/;
+// suggest_nonempty_queries' fixed choices.
+const INTENT_HINTS: Record<string, true> = { generic: true, kpi: true, timeseries: true, ranking: true, map: true };
 
 function shortId(value: unknown): string | undefined {
   return typeof value === "string" && SHORT_ID.test(value) ? value : undefined;
-}
-
-/**
- * Search keywords map words to dataflows, which is worth keeping, but they
- * are the one argument derived from what the user typed: lower case, letters
- * only, no addresses, at most 5 terms of 40 characters.
- */
-export function cleanKeywords(value: unknown): string[] | undefined {
-  const raw = Array.isArray(value) ? value.join(" ") : typeof value === "string" ? value : "";
-  const terms = raw
-    .toLowerCase()
-    .split(/[\s,;]+/)
-    .filter((term) => term && !/[@/:]|\d/.test(term))
-    .map((term) => term.replace(/[^\p{L}-]/gu, ""))
-    .filter((term) => term.length >= 2 && term.length <= 40);
-  return terms.length > 0 ? [...new Set(terms)].slice(0, 5) : undefined;
 }
 
 function cleanFilters(value: unknown): Record<string, string> | undefined {
@@ -87,12 +82,6 @@ function cleanFilters(value: unknown): Record<string, string> | undefined {
   return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
-/** A data URL is public, but only kept when it points at a registered provider. */
-function registeredUrl(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length > 1000) return undefined;
-  return detectEndpoint(value).key !== "UNKNOWN" ? value : undefined;
-}
-
 function allowedArgs(input: unknown): JsonObject {
   if (!isObject(input)) return {};
   const args: JsonObject = {
@@ -104,10 +93,8 @@ function allowedArgs(input: unknown): JsonObject {
     filters: cleanFilters(input.filters),
     start_period: typeof input.start_period === "string" && PERIOD.test(input.start_period) ? input.start_period : undefined,
     end_period: typeof input.end_period === "string" && PERIOD.test(input.end_period) ? input.end_period : undefined,
-    intent_hint: shortId(input.intent_hint),
+    intent_hint: typeof input.intent_hint === "string" && INTENT_HINTS[input.intent_hint] ? input.intent_hint : undefined,
     include_availability: typeof input.include_availability === "boolean" ? input.include_availability : undefined,
-    data_url: registeredUrl(input.data_url),
-    keywords: cleanKeywords(input.keywords ?? input.query),
   };
   return Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));
 }
@@ -149,20 +136,20 @@ function outcomeOf(tool: string, answer: JsonObject | "error" | null): string {
 export function toolEventRow(tool: string, input: unknown, output: unknown, ms?: number): AgentEventRow {
   const args = allowedArgs(input);
   const answer = toolAnswer(output);
-  const url = (typeof args.data_url === "string" ? args.data_url : undefined) ??
-    (isObject(answer) ? registeredUrl(answer.data_url) : undefined);
-  const endpointFromUrl = url ? detectEndpoint(url).key : undefined;
+  // A data URL is read for the registered provider and dataflow it names;
+  // the URL itself, with its query string and fragment, is never kept.
+  const fromUrl = isObject(input) && typeof input.data_url === "string" ? visualSource({ data: input.data_url }) : {};
+  const fromAnswer = isObject(answer) && typeof answer.data_url === "string" ? visualSource({ data: answer.data_url }) : {};
   const endpoint = endpointKeySchema.safeParse(args.endpoint).success
     ? (args.endpoint as string)
-    : endpointFromUrl !== "UNKNOWN" ? endpointFromUrl : undefined;
-  const dataflowCandidate = args.dataflow_id ?? (url ? dataflowIdOfUrl(url) : undefined);
-  const dataflow = dataflowIdSchema.safeParse(dataflowCandidate).success ? (dataflowCandidate as string) : undefined;
+    : (fromUrl.endpoint ?? fromAnswer.endpoint);
+  const dataflow = dataflowIdSchema.safeParse(args.dataflow_id).success
+    ? (args.dataflow_id as string)
+    : (fromUrl.dataflow ?? fromAnswer.dataflow);
 
   const detail: JsonObject = { args };
   if (isObject(answer)) {
     if (typeof answer.observation_count === "number") detail.observation_count = answer.observation_count;
-    if (typeof answer.query_fingerprint === "string") detail.query_fingerprint = answer.query_fingerprint.slice(0, 80);
-    if (url && !args.data_url) detail.data_url = url;
     if (Array.isArray(answer.suggestions)) detail.suggestion_count = answer.suggestions.length;
   }
 
@@ -189,7 +176,10 @@ function dashboardSummary(config: SDMXDashboardConfig): JsonObject {
   const types: Record<string, number> = {};
   const sources = new Set<string>();
   for (const panel of panels) {
-    types[panel.type] = (types[panel.type] ?? 0) + 1;
+    // A stored config's type is whatever was saved; only the library's
+    // names are kept as keys.
+    const type = (VISUAL_TYPES as readonly string[]).includes(panel.type) ? panel.type : "other";
+    types[type] = (types[type] ?? 0) + 1;
     const { endpoint, dataflow } = visualSource(panel);
     if (dataflow) sources.add((endpoint ?? "?") + ":" + dataflow);
   }
@@ -274,16 +264,45 @@ export async function recordAgentEvents(
   }
 }
 
-/** Collects one chat turn's events and writes them together at the end. */
+function positioned(row: AgentEventRow, position: Partial<CallPosition>): AgentEventRow {
+  return { ...row, detail: { ...row.detail, ...position } };
+}
+
+/**
+ * Collects one chat turn's events and writes them together at the end, in
+ * the order the calls were made. The log exists to learn which actions led to
+ * which outcomes, so each call's row carries its step and call index.
+ *
+ * App tools (update_dashboard) record their row while they run, before the
+ * turn's steps are known; `place` then puts it at its call's position among
+ * the MCP calls read from those steps. A turn that ends in an error or abort
+ * never gets that far, and its app-tool rows are written in the order they
+ * ran, each with the step it ran in.
+ */
 export function createTurnEvents(sessionId: string) {
   const turnRef = randomUUID();
   const rows: AgentEventRow[] = [];
+  const running = new Map<string, AgentEventRow>();
   return {
-    add(row: AgentEventRow) {
-      rows.push(row);
+    /** A row in turn order; `position` when it describes a tool call. */
+    add(row: AgentEventRow, position?: CallPosition) {
+      rows.push(position ? positioned(row, position) : row);
+    },
+    /** A row an app tool records as it runs, for `place` to position. */
+    addRunning(toolCallId: string, step: number, row: AgentEventRow) {
+      running.set(toolCallId, positioned(row, { step }));
+    },
+    /** Moves the row recorded for this call to its position in the turn. */
+    place(toolCallId: string, position: CallPosition) {
+      const row = running.get(toolCallId);
+      if (!row) return;
+      running.delete(toolCallId);
+      rows.push(positioned(row, position));
     },
     async flush() {
-      const pending = rows.splice(0, rows.length);
+      const pending = [...running.values(), ...rows];
+      running.clear();
+      rows.length = 0;
       await recordAgentEvents(sessionId, pending, turnRef);
     },
   };

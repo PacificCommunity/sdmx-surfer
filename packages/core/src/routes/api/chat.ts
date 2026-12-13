@@ -119,7 +119,7 @@ export async function POST(req: Request) {
   const sessionId = req.headers.get("x-session-id") || "anonymous";
   const logger = createRequestLogger(userId, sessionId);
   const timer = createTurnTimer();
-  // De-identified tool and outcome records for agent memory (lib/agent-events.ts).
+  // De-identified tool and outcome records for agent memory (../../agent-events.ts).
   const events = createTurnEvents(sessionId);
   const toolMs = new Map<string, number>();
   let modelId: string | null = null;
@@ -242,15 +242,18 @@ export async function POST(req: Request) {
             "You may also use native passthrough when needed. " +
             "Always send the complete config, not just changed parts.",
           inputSchema: z.object({ config: dashboardToolConfigSchema }),
-          execute: async ({
-            config,
-          }: {
-            config: z.infer<typeof dashboardToolConfigSchema>;
-          }) => {
+          execute: async (
+            {
+              config,
+            }: {
+              config: z.infer<typeof dashboardToolConfigSchema>;
+            },
+            { toolCallId },
+          ) => {
             const compiledConfig = compileDashboardToolConfig(config);
             const problems = dashboardReferenceProblems(compiledConfig);
             if (problems.length > 0) {
-              events.add(dashboardRejectedRow());
+              events.addRunning(toolCallId, currentStep, dashboardRejectedRow());
               return {
                 success: false,
                 error:
@@ -261,7 +264,7 @@ export async function POST(req: Request) {
             const { config: dashboard, droppedOptions } = sanitizeDashboard(compiledConfig);
             dashboard.dataflows = resolveDataflowNamesFromConfig(dashboard);
             dashboardEmitted = true;
-            events.add(dashboardAppliedRow(dashboard, previousDashboard));
+            events.addRunning(toolCallId, currentStep, dashboardAppliedRow(dashboard, previousDashboard));
             previousDashboard = dashboard;
             const result = {
               success: true,
@@ -328,18 +331,24 @@ export async function POST(req: Request) {
         // to the entire SDMx layer. `steps[]` is the same array the cost sum
         // above relies on, so it is known to be populated. update_dashboard
         // logs itself in execute(); skip it here to avoid double counting.
+        // Its outcome row was recorded as it ran and is placed here, so the
+        // stored events follow the order the calls were made.
         // Analytics must never stop the usage row from being written: from
         // August to November 2026 an exception here (outputs read from
         // `toolCalls`, where they do not exist) silently dropped every turn
         // that used an SDMX tool, and with it the budget and turn caps.
         try {
           steps.forEach((step, stepIndex) => {
-            for (const call of step.toolCalls) {
-              if (call.toolName === "update_dashboard") continue;
+            step.toolCalls.forEach((call, callIndex) => {
+              const position = { step: stepIndex, call: callIndex };
+              if (call.toolName === "update_dashboard") {
+                events.place(call.toolCallId, position);
+                return;
+              }
               const result = step.toolResults.find((r) => r.toolCallId === call.toolCallId);
               logger.recordToolCall(call.toolName, call.input, result?.output, stepIndex);
-              events.add(toolEventRow(call.toolName, call.input, result?.output, toolMs.get(call.toolCallId)));
-            }
+              events.add(toolEventRow(call.toolName, call.input, result?.output, toolMs.get(call.toolCallId)), position);
+            });
           });
           events.add(turnRow(steps.length >= STEP_LIMIT ? "step_limit" : "finished", steps.length));
           // Cache observability: read ≫ write on warm turns means the

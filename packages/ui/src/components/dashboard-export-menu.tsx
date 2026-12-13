@@ -7,91 +7,102 @@ import {
   exportToHtmlLive,
   exportToJson,
 } from "../lib/export-dashboard";
-import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import type { PreparedDashboard } from "@sdmx-surfer/core/dashboard-preparation";
 
 export type ExportAction = {
   key: "pdf" | "html-static" | "html-live" | "json";
   label: string;
   sub: string;
-  run: () => void | Promise<void>;
+  run: () => Promise<void>;
 };
 
+// Snapshot exports read the dashboard as drawn; the builder unmounts it while
+// its JSON view is open.
+const NOT_DRAWN =
+  "Open the dashboard view first: this export takes a picture of the dashboard as it is drawn.";
+
+/**
+ * Export actions for a dashboard prepared for display, so an export carries
+ * exactly what the page shows. `onExported` hears of an export only once its
+ * file has been produced.
+ */
 export function useDashboardExport(
-  config: SDMXDashboardConfig,
+  dashboard: PreparedDashboard | null,
   dashboardRef: RefObject<HTMLDivElement | null>,
+  onExported?: (format: ExportAction["key"]) => void,
 ) {
   const [exporting, setExporting] = useState(false);
 
-  const actions = useMemo<ExportAction[]>(
-    () => [
+  const actions = useMemo<ExportAction[]>(() => {
+    if (!dashboard) return [];
+    const { config } = dashboard;
+    const snapshot = async (
+      key: "pdf" | "html-static",
+      what: string,
+      exportSnapshot: (element: HTMLElement) => Promise<void>,
+    ) => {
+      const element = dashboardRef.current;
+      if (!element) {
+        alert(NOT_DRAWN);
+        return;
+      }
+      setExporting(true);
+      try {
+        await exportSnapshot(element);
+        onExported?.(key);
+      } catch (err) {
+        console.error(what + " export failed:", err);
+        alert(what + " export failed: " + (err instanceof Error ? err.message : String(err)));
+      } finally {
+        setExporting(false);
+      }
+    };
+    return [
       {
         key: "pdf",
         label: "PDF",
         sub: "Snapshot image",
-        run: async () => {
-          if (!dashboardRef.current) return;
-          setExporting(true);
-          try {
-            await exportToPdf(dashboardRef.current, config);
-          } catch (err) {
-            console.error("PDF export failed:", err);
-            alert(
-              "PDF export failed: " +
-                (err instanceof Error ? err.message : String(err)),
-            );
-          } finally {
-            setExporting(false);
-          }
-        },
+        run: () => snapshot("pdf", "PDF", (element) => exportToPdf(element, config)),
       },
       {
         key: "html-static",
         label: "HTML (static)",
         sub: "Works offline",
-        run: async () => {
-          if (!dashboardRef.current) return;
-          setExporting(true);
-          try {
-            await exportToHtml(dashboardRef.current, config);
-          } catch (err) {
-            console.error("HTML export failed:", err);
-            alert(
-              "HTML export failed: " +
-                (err instanceof Error ? err.message : String(err)),
-            );
-          } finally {
-            setExporting(false);
-          }
-        },
+        run: () => snapshot("html-static", "HTML", (element) => exportToHtml(element, config)),
       },
       {
         key: "html-live",
         label: "HTML (live)",
         sub: "Interactive, needs HTTP",
-        run: () => exportToHtmlLive(config),
+        run: async () => {
+          exportToHtmlLive(config);
+          onExported?.("html-live");
+        },
       },
       {
         key: "json",
         label: "JSON Config",
         sub: "Raw config file",
-        run: () => exportToJson(config),
+        run: async () => {
+          exportToJson(config);
+          onExported?.("json");
+        },
       },
-    ],
-    [config, dashboardRef],
-  );
+    ];
+  }, [dashboard, dashboardRef, onExported]);
 
   return { exporting, actions };
 }
 
 export function DashboardExportMenu({
-  config,
+  dashboard,
   dashboardRef,
 }: {
-  config: SDMXDashboardConfig;
+  dashboard: PreparedDashboard;
   dashboardRef: RefObject<HTMLDivElement | null>;
 }) {
   const [open, setOpen] = useState(false);
-  const { exporting, actions } = useDashboardExport(config, dashboardRef);
+  const { exporting, actions } = useDashboardExport(dashboard, dashboardRef);
 
   return (
     <div className="relative">

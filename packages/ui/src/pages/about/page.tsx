@@ -90,12 +90,16 @@ export default async function AboutPage({
             </li>
             <li>
               Records of how the assistant worked, without your words or your
-              account: which public datasets and queries it used, whether they
-              returned data, whether each chart drew, and what happened next
-              (published, exported, rated, changed or undone). For their first
-              30 days they can be matched to the dashboard they came from;
-              after that, to nothing. They are kept so the assistant can learn
-              what works.
+              account: for each step, the public data provider and dataset it
+              used, the statistical codes and periods it asked for, whether it
+              found data and how much, how long it took and which AI model
+              ran; for each dashboard, how many charts of which kinds, whether
+              each one drew, and what happened next (published, exported,
+              rated, changed or undone). They do not hold your messages, the
+              words the assistant searched for, or the web addresses of its
+              queries. For their first 30 days they can be matched to the
+              dashboard they came from; after that, to nothing. They are kept
+              so the assistant can learn what works.
             </li>
             <li>
               Sign-in and security events, such as a failed sign-in and the IP
