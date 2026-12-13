@@ -1,8 +1,9 @@
-// The reference profile's part of the agent's system prompt: a neutral
-// identity, the conventions of its default provider (BIS), and one example.
-// lib/system-prompt.ts supplies the generic rest.
+// The reference profile's part of the agent's system prompt: the conventions
+// of its default provider (BIS) and one example. The identity and the rest
+// are core's neutral defaults (@sdmx-surfer/core/profile/define-agent), and
+// core's system prompt supplies the generic rest.
 
-import type { SurferAgentProfile } from "@sdmx-surfer/core/profile/types";
+import { defineAgentProfile } from "@sdmx-surfer/core/profile/define-agent";
 import type { DashboardAuthoringConfig } from "@sdmx-surfer/core/dashboard-authoring";
 
 const BIS_CONVENTIONS = `## SDMx Conventions for the default provider (BIS)
@@ -40,11 +41,7 @@ const EXAMPLE_POLICY_RATES: DashboardAuthoringConfig = {
   ],
 };
 
-export const referenceAgentProfile: SurferAgentProfile = {
-  identity: "You are the SDMx Surfer assistant — an expert that helps users build dashboards from official SDMx statistics.",
-  allAreas: "every reporting country and aggregate in the dataflow",
-  principles: [],
+export const referenceAgentProfile = defineAgentProfile({
   conventions: [BIS_CONVENTIONS],
-  closingRules: [],
   examples: [{ label: "Line chart of policy rates", config: EXAMPLE_POLICY_RATES }],
-};
+});

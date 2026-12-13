@@ -248,6 +248,33 @@ export interface SurferProfile {
 }
 
 /**
+ * What an adopter writes: defineProfile (define.ts) resolves it to a
+ * SurferProfile, taking every part it leaves out from defaults.ts. Required
+ * are the parts no neutral value exists for: who the organisation is, what it
+ * calls the product, its provider, and what names that provider's data (the
+ * home page's quick starts and the publish dialog's example title).
+ */
+export interface SurferProfileInput {
+  org: Pick<SurferProfile["org"], "name" | "emailSignature"> & Partial<SurferProfile["org"]>;
+  product: Pick<SurferProfile["product"], "name"> & Partial<SurferProfile["product"]>;
+  hub?: SurferProfile["hub"];
+  brand?: Partial<Pick<SurferProfile["brand"], "cssVars" | "pattern">> & {
+    surfaces?: Partial<SurferProfile["brand"]["surfaces"]>;
+    theme?: { colors?: Partial<BrandThemeColors["colors"]>; chartPalette?: readonly string[] };
+  };
+  data: Pick<SurferProfile["data"], "defaultEndpoint" | "portal"> & Partial<SurferProfile["data"]>;
+  copy: Pick<SurferProfile["copy"], "publicTitleExample"> & Partial<SurferProfile["copy"]>;
+  catalogue?: Partial<SurferProfile["catalogue"]>;
+  home: Pick<SurferProfile["home"], "starters"> & Partial<SurferProfile["home"]>;
+  about?: Partial<SurferProfile["about"]>;
+  footer?: Partial<SurferProfile["footer"]>;
+  embed?: Partial<SurferProfile["embed"]>;
+  site?: Partial<SurferProfile["site"]>;
+  plugins?: SurferProfile["plugins"];
+  navigation?: SurferProfile["navigation"];
+}
+
+/**
  * The organisation's part of the agent's system prompt (system-prompt.ts
  * supplies the rest). Kept apart from SurferProfile because only the server
  * builds prompts: client components read SurferProfile and should not carry
@@ -267,3 +294,10 @@ export interface SurferAgentProfile {
   /** Example dashboards in the authoring schema, with a one-line label each. */
   examples: ReadonlyArray<{ label: string; config: object }>;
 }
+
+/**
+ * What an adopter writes for the agent: defineAgentProfile (define-agent.ts)
+ * resolves it. Only the examples are required: they are dashboards on the
+ * organisation's provider, and the prompt has no neutral one to offer.
+ */
+export type SurferAgentProfileInput = Pick<SurferAgentProfile, "examples"> & Partial<SurferAgentProfile>;
