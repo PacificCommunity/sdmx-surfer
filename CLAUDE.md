@@ -43,7 +43,7 @@ An npm-workspaces monorepo: the packages every SDMx Surfer deployment shares, th
 - Root: the PDH app.
   - `app/`: mostly one-line files that `npm run surfer -- routes sync` writes from the packages' route manifests. The app's own files are `layout.tsx`, `globals.css` (PDH tokens over UI's) and `pdh-preview/`.
   - `surfer.config.ts` and `surfer.agent.ts`: the profile modules core imports as `@sdmx-surfer/profile` and `@sdmx-surfer/agent-profile`; the PDH values are in `profiles/pdh/`.
-  - `surfer.routes.ts`: the route manifests the app's files come from.
+  - `surfer.routes.ts`: the routes the app's files come from, and its extensions (Country Snapshots); the module aliases, the tsconfig alias paths and `app/surfer.css` are derived from it.
   - `content/country-snapshots/`: PDH's snapshot catalogue and copy.
   - `proxy.ts` and `instrumentation-client.ts`: generated as well.
 - `apps/reference/`: the unbranded reference app on BIS, with its own profile, and the template for adopters.

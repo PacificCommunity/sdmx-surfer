@@ -417,10 +417,44 @@ organisation:
   nearest package.json with `workspaces`, else the app), so an app's
   next.config.ts needs no path to the packages.
 
-Left for C3: the assistant workflow as a supported capability; the
-deployment's generic scripts (training accounts, passwords, test emails) as
-`surfer` commands; narrowing the packages' wildcard exports to the supported
-entries; an upgrade test for generated route files; publishing prereleases.
+Left for C3: the deployment's generic scripts (training accounts,
+passwords, test emails) as `surfer` commands; an upgrade test for generated
+route files; publishing prereleases.
+
+### Decoupling (2026-12-13)
+
+- **Binding rule.** Only the bindings (`profile/index.ts`, `profile/agent.ts`,
+  `deployment.ts`), adapters (route handlers, pages, layouts, the root
+  layout) and the bound services holding the deployment's process state
+  (auth, the shared gateway client, the catalogue index and coverage caches)
+  read the configuration. Everything else takes it as an argument: the
+  resolved `Deployment` (`{ profile, providers, plugins, navigation }`) or the
+  slice it uses. Dashboard validation separates structure
+  (`dashboardConfigSchema`) from policy (`validateDashboard(input,
+  deployment)`). UI client components read a serializable `ClientProfile`
+  from a context; shared components take props. `tests/binding-rule.test.ts`
+  enforces it.
+- **Profiles with defaults.** `defineProfile` and `defineAgentProfile` fill
+  every section an adopter leaves out with neutral values; the reference
+  profile shrank from 180 lines to 64 and resolves to the same values.
+- **One registration per extension.** A plugin package exports an extension
+  (its plugin descriptor, routes, the modules the app supplies, its
+  stylesheet). The app lists it in `ROUTES.extensions` and puts its plugin in
+  `profile.plugins`; aliases for Next, vitest and tsc, the compiled packages
+  and the generated `app/surfer.css` derive from `ROUTES`.
+- **Assistant workflow.** `assistantChatHandler` and `assistantWarmHandler`
+  run an extension's assistant; the plugin supplies its request schema,
+  prompt, tools, limits and title. Session rows have one writing path:
+  the builder's autosave, `createOwnedSession`, `saveConversationTurn`.
+- **Exports are the contract.** Each package exports its supported and
+  framework entries by name, the generated files' modules by wildcard, and
+  the rest under `./internal/*`. The interface record must equal the
+  exports; apps and extensions may not import `internal`, which UI (released
+  with core), tests and the deployment's scripts may.
+
+Not done, and why: adopter-provided endpoints need the shared gateway to
+reach a provider it does not know, which it cannot today; until it can, a
+provider is added to core's registry and to the gateway together.
 
 ## Open questions
 
