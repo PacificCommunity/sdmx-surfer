@@ -15,6 +15,7 @@
 // imports takes the profile as an argument. See "next.config" in
 // docs/superpowers/specs/2026-12-06-phase-c-architecture.md.
 
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
 import {
@@ -34,8 +35,9 @@ export interface SurferAppOptions {
   appDir: string;
   /**
    * The directory holding the app and every package it compiles from
-   * source; Turbopack only reads files under it. The app's directory unless
-   * the app sits inside a workspace with the packages beside it.
+   * source; Turbopack only reads files under it. By default the nearest
+   * npm workspace root above the app (a package.json with "workspaces"),
+   * else the app's own directory, where installed packages sit.
    */
   workspaceRoot?: string;
   /** The app's profile, as its profile module exports it. */
@@ -54,10 +56,19 @@ export interface SurferAppOptions {
   moduleAliases?: Readonly<Record<string, string>>;
 }
 
+/** The nearest directory at or above appDir whose package.json declares workspaces, else appDir. */
+function npmWorkspaceRoot(appDir: string): string {
+  for (let dir = appDir; ; dir = path.dirname(dir)) {
+    const manifest = path.join(dir, "package.json");
+    if (existsSync(manifest) && "workspaces" in JSON.parse(readFileSync(manifest, "utf8"))) return dir;
+    if (path.dirname(dir) === dir) return appDir;
+  }
+}
+
 export function withSurfer(options: SurferAppOptions, config: NextConfig = {}): NextConfig {
   const {
     appDir,
-    workspaceRoot = appDir,
+    workspaceRoot = npmWorkspaceRoot(appDir),
     profile,
     profileModule = "surfer.config.ts",
     agentProfileModule = "surfer.agent.ts",
