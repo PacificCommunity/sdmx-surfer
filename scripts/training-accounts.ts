@@ -28,11 +28,7 @@
 import { config } from "dotenv";
 config({ path: ".env.local" });
 
-if (!process.env.POSTGRES_URL && process.env.DATABASE_URL) {
-  process.env.POSTGRES_URL = process.env.DATABASE_URL;
-}
-
-import { sql } from "@vercel/postgres";
+import { count, inArray, like } from "drizzle-orm";
 import { traineeEmailDomain } from "@sdmx-surfer/core/internal/training-access";
 // The app's configuration, loaded by path rather than through the profile
 // alias, which only Next, vitest and tsc resolve.
@@ -43,15 +39,18 @@ const park = process.argv.includes("--park");
 const remove = process.argv.includes("--delete");
 
 async function main() {
-  const { rows } = await sql`
-    SELECT id, email FROM auth_users WHERE email LIKE ${PATTERN}
-  `;
-  const dashboards = await sql`
-    SELECT count(*)::int AS n FROM dashboard_sessions
-    WHERE user_id IN (SELECT id FROM auth_users WHERE email LIKE ${PATTERN})
-  `;
+  // Imported after dotenv has run, so not statically: @sdmx-surfer/core/internal/db
+  // picks its driver and database URL from the environment when it loads.
+  const { db, allowedEmails, authUsers, dashboardSessions } = await import("@sdmx-surfer/core/internal/db");
+  const trainees = like(authUsers.email, PATTERN);
+
+  const rows = await db.select({ id: authUsers.id, email: authUsers.email }).from(authUsers).where(trainees);
+  const [dashboards] = await db
+    .select({ n: count() })
+    .from(dashboardSessions)
+    .where(inArray(dashboardSessions.user_id, db.select({ id: authUsers.id }).from(authUsers).where(trainees)));
   console.log("Trainee accounts: " + rows.length);
-  console.log("Their dashboards: " + dashboards.rows[0].n);
+  console.log("Their dashboards: " + dashboards.n);
   if (rows.length === 0) return;
 
   if (!park && !remove) {
@@ -62,15 +61,14 @@ async function main() {
   }
 
   if (park) {
-    await sql`DELETE FROM allowed_emails WHERE email LIKE ${PATTERN}`;
-    const cleared = await sql`
-      UPDATE auth_users
-      SET password_hash = NULL, failed_attempts = 0, locked_until = NULL
-      WHERE email LIKE ${PATTERN}
-    `;
+    await db.delete(allowedEmails).where(like(allowedEmails.email, PATTERN));
+    const cleared = await db
+      .update(authUsers)
+      .set({ password_hash: null, failed_attempts: 0, locked_until: null })
+      .where(trainees);
     console.log(
       "Parked " + cleared.rowCount + " accounts: allowlist row dropped and " +
-        "password cleared. Their " + dashboards.rows[0].n + " dashboards are untouched.",
+        "password cleared. Their " + dashboards.n + " dashboards are untouched.",
     );
     console.log("Sessions already open are signed out within 5 minutes, at their next re-check.");
     return;
@@ -78,12 +76,11 @@ async function main() {
 
   // Same path as self-service deletion, one account at a time. The rows stay
   // as anonymous owners of their usage_logs, so the spend they caused is never
-  // lost from the budget. @sdmx-surfer/core/db reads the database URL at import time, hence
-  // the dynamic import after dotenv.
+  // lost from the budget.
   const { deleteAccount } = await import("@sdmx-surfer/core/internal/account-deletion");
   let deleted = 0;
   for (const row of rows) {
-    if (await deleteAccount(row.id as string, null)) deleted += 1;
+    if (await deleteAccount(row.id, null)) deleted += 1;
   }
   console.log(
     "Deleted " + deleted + " trainee accounts. Their dashboards are unpublished and " +
