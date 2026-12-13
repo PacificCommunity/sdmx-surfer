@@ -11,7 +11,7 @@
  * proved ties it to the mailbox. Nothing is ever sent into the user's inbox.
  *
  * Everything here is pure (no database, no network) so it can be tested
- * directly. The routes under app/api/auth/email-proof, the inbound webhook and
+ * directly. The routes under routes/api/auth/email-proof, the inbound webhook and
  * the `email-proof` credentials provider in auth.ts do the I/O.
  */
 

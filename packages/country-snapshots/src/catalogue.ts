@@ -52,7 +52,7 @@ import { snapshotContent } from "./content";
 // shown, so they never reach a page, the TOC or the assistant.
 const catalogue: Catalogue = {
   ...snapshotContent.catalogue,
-  indicators: snapshotContent.catalogue.indicators.filter((i) => /[A-Za-z0-9]/.test(i.title)),
+  indicators: snapshotContent.catalogue.indicators.filter((i) => /[\p{L}\p{N}]/u.test(i.title)),
 };
 
 export function getSnapshotCatalogue(): Catalogue {

@@ -24,7 +24,7 @@ config({ path: ".env.local" });
 
 import { domainRuleProblem, normaliseDomain } from "@sdmx-surfer/core/signup-policy";
 
-// Imported dynamically, after dotenv has run. `lib/db` reads DATABASE_URL at
+// Imported dynamically, after dotenv has run. `@sdmx-surfer/core/db` reads DATABASE_URL at
 // module load, and ESM evaluates every static import before any statement in
 // this file, so a static import here would initialise the client against the
 // placeholder URL and fail with a bare "fetch failed". The dry-run path never

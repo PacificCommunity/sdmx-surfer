@@ -10,31 +10,30 @@
     "./components/*": "./src/components/*.tsx",
     "./lib/*": "./src/lib/*.ts",
     "./pages/manifest": "./src/pages/manifest.ts",
-    "./pages/admin/useSortableTable": "./src/pages/admin/useSortableTable.ts",
     "./pages/*": "./src/pages/*.tsx"
   },
   "files": [
     "src"
   ],
   "dependencies": {
-    "@ai-sdk/react": "^3.0.136",
     "@codemirror/lang-json": "^6.0.2",
     "@codemirror/view": "^6.40.0",
     "@sdmx-surfer/core": "0.1.0",
     "@uiw/react-codemirror": "^4.25.9",
-    "ai": "^6.0.134",
-    "echarts": "^6.1.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "mermaid": "^12.3.0",
-    "next-auth": "^5.0.0-beta.31",
-    "react-markdown": "^10.1.0",
-    "sdmx-dashboard-components": "1.0.0-rc.2",
-    "zod": "^4.6.7"
+    "react-markdown": "^10.1.0"
   },
   "peerDependencies": {
+    "@ai-sdk/react": "^3.0.136",
+    "ai": "^6.0.134",
+    "echarts": "^6.1.0",
     "next": "^16.2.7",
+    "next-auth": "^5.0.0-beta.31",
     "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "react-dom": "^19.2.4",
+    "sdmx-dashboard-components": "1.0.0-rc.2",
+    "zod": "^4.6.7"
   }
 }

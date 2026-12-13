@@ -1,6 +1,6 @@
 "use client";
 
-import type { SortProps } from "./useSortableTable";
+import type { SortProps } from "../../../lib/sortable-table";
 
 interface Props extends SortProps {
   label: string;

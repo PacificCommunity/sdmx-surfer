@@ -67,7 +67,7 @@ export function toGatewaySlug(providerId: string, modelId: string): string {
 // @ai-sdk/anthropic only reads cacheControl from MESSAGE-level (or
 // tool-level) providerOptions, never from the streamText call options.
 // Cache breakpoints are now set where they work: on the system message in
-// the chat routes (see app/api/countrysnapshots/chat/route.ts). Do not
+// the chat routes (see the Country Snapshots plugin's routes/api/chat.ts). Do not
 // re-add cacheControl here expecting it to do something.
 function providerOptionsFor(
   providerId: string,

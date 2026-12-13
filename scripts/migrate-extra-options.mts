@@ -3,7 +3,7 @@
  *
  * sdmx-dashboard-components 1.0 draws with ECharts; dashboards saved under
  * 0.4.x carry Highcharts option keys that 1.0 ignores or misreads. This runs
- * lib/extra-options.ts over every `dashboard_sessions` row, deleted and
+ * @sdmx-surfer/core/extra-options over every `dashboard_sessions` row, deleted and
  * published ones included:
  *   - every `config_history` entry, so undo and redo keep working;
  *   - the config in every `update_dashboard` tool output in `messages`, which
@@ -36,7 +36,7 @@ import {
   translateStoredSession,
 } from "@sdmx-surfer/core/extra-options";
 
-// Imported dynamically, after dotenv has run: `lib/db` reads DATABASE_URL at
+// Imported dynamically, after dotenv has run: `@sdmx-surfer/core/db` reads DATABASE_URL at
 // module load, and ESM evaluates static imports before any statement here.
 const { db, dashboardSessions } = await import("@sdmx-surfer/core/db");
 

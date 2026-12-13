@@ -7,10 +7,10 @@
  *   npm run build-coverage -- --force              rebuild every flow
  *   npm run build-coverage -- --only DF_SDG,DF_NMDI   rebuild just these
  *
- * Writes models/dataflow-coverage.json (types: lib/coverage/types.ts): for
+ * Writes models/dataflow-coverage.json (types: @sdmx-surfer/core/coverage/types): for
  * each flow, per indicator, the observation count and per-area, per-year
  * counts. Roles (which dimension is the area, which the indicator) follow
- * lib/coverage/roles.ts.
+ * @sdmx-surfer/core/coverage/roles.
  *
  * Two modes, picked by the index's availability obsCount:
  *   - counts: stream the full SDMX-CSV (`/data/SPC,DF_X,/all`) and count key

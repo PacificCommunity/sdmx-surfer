@@ -29,7 +29,7 @@ const HOUR_MS = 60 * 60 * 1000;
  * POST /api/auth/signup
  *
  * Creates a password account for an address at a `UNVERIFIED_SIGNUP_DOMAINS`
- * domain WITHOUT proving the address (see lib/unverified-signup.ts). Only ever
+ * domain WITHOUT proving the address (see ../../../unverified-signup.ts). Only ever
  * inserts: an existing account answers 409 and is left untouched, because
  * setting its password here would hand it to whoever typed the address.
  */

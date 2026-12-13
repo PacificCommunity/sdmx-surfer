@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SortableHeader } from "../SortableHeader";
+import { SortableHeader } from "../_components/sortable-header";
 import {
   dateValue,
   useSortableTable,
   type SortableColumn,
-} from "../useSortableTable";
+} from "../../../lib/sortable-table";
 import { formatShortDate, formatRequestedAgo } from "../_components/format";
 
 interface InviteRecord {

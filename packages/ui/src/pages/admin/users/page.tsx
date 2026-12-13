@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SortableHeader } from "../SortableHeader";
+import { SortableHeader } from "../_components/sortable-header";
 import {
   dateValue,
   useSortableTable,
   type SortableColumn,
-} from "../useSortableTable";
-import { StatsTile } from "../_components/StatsTile";
+} from "../../../lib/sortable-table";
+import { StatsTile } from "../_components/stats-tile";
 import { formatUsd, formatShortDate } from "../_components/format";
 
 interface CostBreakdownRow {

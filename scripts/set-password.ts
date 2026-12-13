@@ -59,7 +59,7 @@ async function readPasswordFromStdin(): Promise<string> {
 }
 
 async function main() {
-  // Imported here, after dotenv: both modules load lib/db, which reads the
+  // Imported here, after dotenv: both modules load @sdmx-surfer/core/db, which reads the
   // connection string when it loads, and static imports run before config().
   const { isEmailAdmitted } = await import("@sdmx-surfer/core/admission");
   const { hashPassword, validatePasswordShape } = await import("@sdmx-surfer/core/password");

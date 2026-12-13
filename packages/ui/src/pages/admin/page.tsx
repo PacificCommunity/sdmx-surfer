@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { StatsTile } from "./_components/StatsTile";
+import { StatsTile } from "./_components/stats-tile";
 import { formatUsd } from "./_components/format";
 
 interface SpendByModelRow {

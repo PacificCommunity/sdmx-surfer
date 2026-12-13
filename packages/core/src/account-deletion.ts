@@ -164,7 +164,7 @@ export async function deleteAccount(
   // The point of no return. Conditional on deleted_at, so a repeat never
   // overwrites deleted_email with the tombstone or restarts the review window.
   // The role goes back to "user" so a deleted administrator no longer counts
-  // as one (the last-admin guard in app/api/admin/users/[id]).
+  // as one (the last-admin guard in routes/api/admin/users/[id].ts).
   await db
     .update(authUsers)
     .set({

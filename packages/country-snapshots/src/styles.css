@@ -1,6 +1,20 @@
-/* Country Snapshots' styles. It uses UI's tokens and classes and has no rules
-   of its own; @source lets Tailwind find the classes its components use
+/* Country Snapshots' styles. It uses UI's tokens and classes, plus the one
+   rule below; @source lets Tailwind find the classes its components use
    wherever the package is installed. An app using the plugin imports this
    after @sdmx-surfer/ui/styles.css. */
 
 @source "./";
+
+/* Value tile: the year (the library's subtitle h4) as a small caption under
+   the figure. Scoped so builder KPI tiles are unchanged. */
+.snapshot-value .value-node {
+  align-items: center;
+}
+
+.snapshot-value .value-node h4 {
+  order: 2;
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+}

@@ -7,14 +7,14 @@
  *
  *   --park    revoke sign-in, keep every dashboard. The accounts stay as the
  *             owners of what they built, so nothing in the gallery breaks.
- *   --delete  delete the accounts the way Settings does (lib/account-deletion):
+ *   --delete  delete the accounts the way Settings does (@sdmx-surfer/core/account-deletion):
  *             dashboards unpublished and erased by the retention job after
  *             30 days, sign-in removed. Their usage_logs rows are kept, because
  *             their cost counts toward the global AI budget.
  *
  * Parking drops the allowlist row and clears the password, so no trainee can
  * sign in again. Sessions already open are re-checked against the allowlist
- * every 5 minutes (lib/session-revalidation.ts) and end within that window.
+ * every 5 minutes (@sdmx-surfer/core/session-revalidation) and end within that window.
  *
  * Run it after switching TRAINING_MODE off. It only ever matches addresses on
  * the trainee subdomain, so no real account can be caught by it.
@@ -75,7 +75,7 @@ async function main() {
 
   // Same path as self-service deletion, one account at a time. The rows stay
   // as anonymous owners of their usage_logs, so the spend they caused is never
-  // lost from the budget. lib/db reads the database URL at import time, hence
+  // lost from the budget. @sdmx-surfer/core/db reads the database URL at import time, hence
   // the dynamic import after dotenv.
   const { deleteAccount } = await import("@sdmx-surfer/core/account-deletion");
   let deleted = 0;

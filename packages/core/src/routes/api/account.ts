@@ -12,7 +12,7 @@ const deleteSchema = z.object({
 /**
  * DELETE /api/account
  * The signed-in user deletes their own account (Settings, danger zone). See
- * lib/account-deletion.ts for what goes and what is kept.
+ * ../../account-deletion.ts for what goes and what is kept.
  *
  * Confirmed by typing the account's address. Safe to repeat: a second call on
  * an account already deleted finishes any step an earlier one did not reach.
@@ -62,7 +62,7 @@ export async function DELETE(req: Request) {
 
   // Clear this browser's session cookie in this response, so the deletion
   // takes effect here at once rather than at the next revalidation. Other
-  // browsers signed in to the account are cut off by lib/session-revalidation
+  // browsers signed in to the account are cut off by ../../session-revalidation.ts
   // within SESSION_REVALIDATE_MS. The client signs out too, so a failure here
   // only loses the belt, not the braces.
   try {

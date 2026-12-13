@@ -8,7 +8,7 @@ import { getSession, signOut } from "next-auth/react";
  * Self-service account deletion, kept apart from the rest of Settings.
  *
  * The user confirms by typing their address; the server checks it again
- * (app/api/account/route.ts). On success the server has already cleared this
+ * (@sdmx-surfer/core/routes/api/account). On success the server has already cleared this
  * browser's session cookie, and the client signs out as well before landing
  * on the confirmation on /about.
  */

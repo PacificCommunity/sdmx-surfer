@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { auth } from "@sdmx-surfer/core/auth";
-import { AdminTabs } from "./_components/AdminTabs";
+import { AdminTabs } from "./_components/admin-tabs";
 
 export default async function AdminLayout({
   children,

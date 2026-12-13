@@ -184,7 +184,7 @@ async function runMultiStepToolChain() {
     "Reply with only the final integer. Do not compute it yourself.";
 
   // Mirror the per-provider providerOptions the server-side router sets in
-  // lib/model-router.ts:platformViaGateway(). Without these, the smoke is
+  // @sdmx-surfer/core/model-router platformViaGateway(). Without these, the smoke is
   // testing raw gateway defaults — not what production code actually sends.
   const providerOptionsFor = (providerId: string): ProviderOptions | undefined => {
     if (providerId === "anthropic") {

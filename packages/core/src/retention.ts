@@ -1,5 +1,5 @@
 /**
- * Data retention, run daily by Vercel Cron (app/api/cron/retention).
+ * Data retention, run daily by Vercel Cron (routes/api/cron/retention.ts).
  *
  * Policy (decided by the service owners, stated on /about#what-we-record):
  *   - usage_logs content (prompt/reply excerpts, tool calls, errors): 3 months,
@@ -55,7 +55,7 @@ export interface RetentionCutoffs {
   deletedSessions: Date;
   // Proofs older than a day are past every window that reads them (TTL,
   // completion and the hourly start throttles in
-  // app/api/auth/email-proof/start), which already prunes them on each start.
+  // routes/api/auth/email-proof/start.ts), which already prunes them on each start.
   emailProofs: Date;
   // Magic-link refs and verification tokens are worthless once expired.
   expiredTokens: Date;

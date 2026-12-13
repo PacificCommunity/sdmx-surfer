@@ -35,7 +35,7 @@ const PRIMARY_BUTTON_CLASS =
 const LINK_BUTTON_CLASS =
   "mt-4 w-full text-center text-xs text-on-surface-variant transition-colors hover:text-primary hover:underline";
 
-/** What to tell the user about a refused proof. Reasons come from lib/email-proof. */
+/** What to tell the user about a refused proof. Reasons come from @sdmx-surfer/core/email-proof. */
 function rejectionMessage(reason: string | undefined, email: string): string {
   switch (reason) {
     case "dmarc_not_pass":
@@ -56,9 +56,9 @@ function rejectionMessage(reason: string | undefined, email: string): string {
 
 /**
  * Self-service signup or password reset: choose a password, then prove the
- * address by sending one email from it (see lib/email-proof.ts). A signup at a
+ * address by sending one email from it (see @sdmx-surfer/core/email-proof). A signup at a
  * `UNVERIFIED_SIGNUP_DOMAINS` domain skips the proof and is created directly
- * (see lib/unverified-signup.ts); reset is always by email proof.
+ * (see @sdmx-surfer/core/unverified-signup); reset is always by email proof.
  */
 export function EmailProofPanel({
   purpose,

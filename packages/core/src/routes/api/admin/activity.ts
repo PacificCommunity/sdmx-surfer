@@ -184,7 +184,7 @@ export async function GET(req: Request): Promise<NextResponse> {
     SELECT
       l.session_id AS session_id,
       -- Deleted accounts read as their kept address, marked; same rule as
-      -- adminAccountEmail in lib/account-deletion.ts.
+      -- adminAccountEmail in core's account-deletion.ts.
       MAX(COALESCE(u.deleted_email || ' (deleted)', u.email)) AS user_email,
       MIN(l.created_at) AS started_at,
       MAX(l.created_at) AS last_at,

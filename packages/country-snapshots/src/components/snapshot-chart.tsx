@@ -8,7 +8,7 @@ import { applyTimeAxisDefaults } from "@sdmx-surfer/ui/lib/time-axis";
 /**
  * Dynamic wrappers for the library components so ECharts and OpenLayers
  * (browser-only) don't run during SSR. Mirrors the pattern used by
- * components/sdmx-dashboard-dynamic.tsx, including the `.sdmx-scope` wrapper
+ * @sdmx-surfer/ui/components/sdmx-dashboard-dynamic.tsx, including the `.sdmx-scope` wrapper
  * for the Bootstrap utility shim, the brand chart palette and the time axis
  * preprocessor.
  */

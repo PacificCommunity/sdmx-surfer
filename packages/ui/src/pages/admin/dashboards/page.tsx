@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { SortableHeader } from "../SortableHeader";
+import { SortableHeader } from "../_components/sortable-header";
 import {
   dateValue,
   useSortableTable,
   type SortableColumn,
-} from "../useSortableTable";
+} from "../../../lib/sortable-table";
 import { formatShortDate } from "../_components/format";
 
 interface PublishedDashboardRecord {

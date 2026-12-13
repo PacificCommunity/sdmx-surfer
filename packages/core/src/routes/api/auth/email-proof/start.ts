@@ -38,7 +38,7 @@ const HOUR_MS = 60 * 60 * 1000;
  * Begins a self-service signup or password reset. Stores the chosen password's
  * hash against a fresh code and answers with the address the user must mail
  * from their work account. The browser gets a secret cookie that the status
- * poll and the final sign-in both require. See lib/email-proof.ts.
+ * poll and the final sign-in both require. See ../../../../email-proof.ts.
  *
  * Signup and reset are the same operation (completion upserts the account), so
  * nothing here depends on, or reveals, whether an account already exists.

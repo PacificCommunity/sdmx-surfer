@@ -2,7 +2,7 @@
  * Send the real sign-in email to a test inbox, to see how a mail filter
  * treats it (Outlook.com, mail-tester.com, an SPC or MFAT mailbox).
  *
- * The body is byte-for-byte what users receive (lib/magic-link-email.ts). The
+ * The body is byte-for-byte what users receive (@sdmx-surfer/core/magic-link-email). The
  * link carries a random ref that matches no stored sign-in, so it opens the
  * "link expired" page and grants nothing.
  *

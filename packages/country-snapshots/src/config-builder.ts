@@ -263,7 +263,7 @@ export function buildSnapshotConfig(args: {
 /**
  * Translate a SnapshotConfig into the NATIVE dashboard config shape that
  * the main Surfer builder loads, previews, and lets the agent iterate on
- * (lib/types.ts SDMXDashboardConfig). Used by the fork-to-Surfer handshake:
+ * (SDMXDashboardConfig in @sdmx-surfer/core/types). Used by the fork-to-Surfer handshake:
  * seeding the session with our internal SnapshotConfig shape crashes the
  * builder preview, which only understands the library schema.
  *

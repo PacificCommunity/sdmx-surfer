@@ -40,7 +40,7 @@ function utcIso(timestamp: SQL): SQL<string> {
 // ---------------------------------------------------------------------------
 //
 // Usage analytics (tokens, spend, activity) are scoped to USAGE_EPOCH — see
-// lib/admin-epoch.ts. Structural counts (users, invites, published) are
+// ../../../admin-epoch.ts. Structural counts (users, invites, published) are
 // all-time since they don't have the pre-cost-tracking skew.
 
 interface SpendByModelRow {

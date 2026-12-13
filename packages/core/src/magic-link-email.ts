@@ -1,5 +1,5 @@
 // The sign-in and invitation emails, shared by auth.ts,
-// app/api/admin/invites and scripts/send-test-magic-link.mts so deliverability
+// routes/api/admin/invites.ts and scripts/send-test-magic-link.mts so deliverability
 // tests send exactly what users receive. Relative imports, for the script.
 
 import { profile } from "./profile";

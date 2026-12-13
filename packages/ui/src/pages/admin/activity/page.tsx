@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { StatsTile } from "../_components/StatsTile";
-import { SortableHeader } from "../SortableHeader";
+import { StatsTile } from "../_components/stats-tile";
+import { SortableHeader } from "../_components/sortable-header";
 import {
   dateValue,
   useSortableTable,
   type SortableColumn,
-} from "../useSortableTable";
+} from "../../../lib/sortable-table";
 import { formatShortDate } from "../_components/format";
 
 interface RankedRow {
