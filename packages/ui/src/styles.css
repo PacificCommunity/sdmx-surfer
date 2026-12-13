@@ -1,53 +1,71 @@
 /* SDMx Surfer's styles: design tokens with neutral defaults, base styles and
    the utility classes core, UI and plugins use. An app imports this after
-   Tailwind and overrides the tokens with its own (app/globals.css), and a
-   profile may override them again at runtime (profile.brand.cssVars).
+   Tailwind and may set the tokens marked CSS below in its own stylesheet
+   (app/globals.css).
+
+   The colour tokens come in three kinds:
+   - Owned by the profile: profile.brand.theme sets them (the root layout
+     writes them onto the page, over this file), and charts, export and email
+     read the same values. The values here are the neutral theme's
+     (packages/core/src/profile/defaults.ts, which a test holds them to), the
+     fallback if the profile's are missing. An app's stylesheet must not set
+     these; `surfer check` reports one that does.
+   - Derived: computed from the owned ones at runtime with var() and
+     color-mix(), so a profile's palette carries through to hover states,
+     tints, links and accents. An app may pin exact values in its stylesheet.
+     Browsers report a mixed colour as oklab() or color(), which html2canvas
+     (PDF export) cannot parse: keep derived tokens out of the exported
+     dashboard's own markup.
+   - CSS only: no equivalent in the theme (on-primary, the outlines, radii,
+     shadows); an app sets them in its stylesheet.
 
    @source lets Tailwind find the classes UI's components use wherever the
    package is installed, node_modules included. */
 
 @source "./";
 
+/* A plain @theme, not `@theme inline`: Tailwind's utilities then read every
+   token through var() at runtime, which is what lets the profile's values
+   and the derivations below take effect. */
 @theme {
   /* Design tokens. The brand colours default to a neutral slate, teal and
      amber, checked for contrast: white on primary 11.6:1, dark text on
-     tertiary 7.7:1 (the active nav item), link on white 6.2:1. An app sets
-     its own after importing this file. */
+     tertiary 7.7:1 (the active nav item), link on white 6.2:1. */
 
   /* ── Primary ── */
-  --color-primary: #1f3a4d;
+  --color-primary: #1f3a4d; /* owned */
   /* Pressed and hover state on primary surfaces. The container is lighter
      than primary, so it cannot serve as a darkening hover. */
-  --color-primary-dark: #172c3b;
-  --color-primary-container: #2f566f;
-  --color-primary-fixed-dim: #a9c1d1;
+  --color-primary-dark: color-mix(in oklab, var(--color-primary) 85%, black);
+  --color-primary-container: #2f566f; /* owned */
+  --color-primary-fixed-dim: color-mix(in oklab, var(--color-primary-container) 35%, white);
   --color-on-primary: #ffffff;
 
   /* ── Secondary ── */
-  --color-secondary: #0f8b8d;
-  --color-secondary-container: #c9ecec;
-  --color-secondary-fixed-dim: #6cc6c7;
+  --color-secondary: #0f8b8d; /* owned */
+  --color-secondary-container: #c9ecec; /* owned */
+  --color-secondary-fixed-dim: color-mix(in oklab, var(--color-secondary) 45%, var(--color-secondary-container));
   --color-on-secondary: #ffffff;
-  --color-on-secondary-container: #0a5455;
+  --color-on-secondary-container: #0a5455; /* owned */
 
   /* ── Tertiary (the accent; the active nav item) ── */
-  --color-tertiary: #e0a526;
-  --color-tertiary-container: #f8e7c0;
-  --color-tertiary-fixed: #fbefd3;
-  --color-tertiary-fixed-dim: #f2c14e;
-  --color-on-tertiary-fixed-variant: #6b4a00;
+  --color-tertiary: #e0a526; /* owned */
+  --color-tertiary-container: #f8e7c0; /* owned */
+  --color-tertiary-fixed: color-mix(in oklab, var(--color-tertiary-container) 70%, white);
+  --color-tertiary-fixed-dim: color-mix(in oklab, var(--color-tertiary) 60%, var(--color-tertiary-container));
+  --color-on-tertiary-fixed-variant: color-mix(in oklab, var(--color-tertiary) 55%, black);
 
   /* ── Surface hierarchy ── */
-  --color-surface: #f9fafb;
-  --color-surface-low: #f2f3f5;
+  --color-surface: #f9fafb; /* owned */
+  --color-surface-low: #f2f3f5; /* owned */
   --color-surface-card: #ffffff;
-  --color-surface-high: #e8eaed;
-  --color-surface-tint: #1f3a4d;
+  --color-surface-high: #e8eaed; /* owned */
+  --color-surface-tint: var(--color-primary);
 
   /* ── Text / on-surface ── */
-  --color-on-surface: #1a1d2e;
-  --color-on-surface-variant: #4c4c4c;
-  --color-text-muted: #5f5f5f;  /* 5.3:1 on surface-high, 6.4:1 on white; #6f6f6f was 4.2:1 on surface-high */
+  --color-on-surface: #1a1d2e; /* owned */
+  --color-on-surface-variant: #4c4c4c; /* owned */
+  --color-text-muted: #5f5f5f; /* owned; 5.3:1 on surface-high, 6.4:1 on white; #6f6f6f was 4.2:1 on surface-high */
 
   /* ── Outline ── */
   --color-outline: #c4c4c4;
@@ -57,24 +75,24 @@
   --color-outline-control: #ced4da;
 
   /* ── Links ── */
-  --color-link: #0b6e70;
-  --color-link-hover: #08575a;
+  --color-link: color-mix(in oklab, var(--color-secondary) 85%, black);
+  --color-link-hover: color-mix(in oklab, var(--color-secondary) 70%, black);
 
   /* ── Semantic aliases (role-based, not color-named) ── */
-  --color-accent: #0f8b8d;
-  --color-accent-light: #6cc6c7;
-  --color-accent-warm: #c8553d;
-  --color-accent-gold: #e0a526;
-  --color-accent-muted: #7d93a3;
+  --color-accent: var(--color-secondary);
+  --color-accent-light: var(--color-secondary-fixed-dim);
+  --color-accent-warm: var(--color-chart-4);
+  --color-accent-gold: var(--color-tertiary);
+  --color-accent-muted: color-mix(in oklab, var(--color-primary) 55%, white);
 
   /* ── Brand assets ──
      The colours of the organisation's pictograms and pattern artwork, and the
      accent as it reads on the dark header and hero fields. */
-  --color-brand-icon: #e0a526;
-  --color-accent-on-dark: #f2c14e;
-  --color-brand-pattern: #6cc6c7;
+  --color-brand-icon: var(--color-tertiary);
+  --color-accent-on-dark: var(--color-tertiary-fixed-dim);
+  --color-brand-pattern: var(--color-secondary-fixed-dim);
 
-  /* ── Chart palette ── */
+  /* ── Chart palette (owned: profile.brand.theme.chartPalette) ── */
   --color-chart-1: #1f3a4d;
   --color-chart-2: #0f8b8d;
   --color-chart-3: #e0a526;

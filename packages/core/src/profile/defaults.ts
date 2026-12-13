@@ -11,10 +11,11 @@ import type { BrandThemeColors, SurferProfile, SurferProfileInput } from "./type
 export const SOURCE_REPOSITORY = "https://github.com/PacificCommunity/sdmx-surfer";
 
 /**
- * The neutral tokens of @sdmx-surfer/ui/styles.css as values, for what cannot
- * read CSS (the chart theme and export): slate and teal, with an amber
- * accent. Checked pairs: white on primary 11.6:1, dark text (on-surface) on
- * tertiary 7.7:1 (the active nav item), link on white 6.2:1.
+ * The neutral palette: what a profile without its own brand.theme gets, and
+ * the fallback values of @sdmx-surfer/ui/styles.css (tests/brand-tokens.test.ts
+ * keeps the two equal). Slate and teal, with an amber accent. Checked pairs:
+ * white on primary 11.6:1, dark text (on-surface) on tertiary 7.7:1 (the
+ * active nav item), link on white 6.2:1.
  */
 export const NEUTRAL_THEME: BrandThemeColors = {
   colors: {

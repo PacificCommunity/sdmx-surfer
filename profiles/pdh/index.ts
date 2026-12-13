@@ -33,8 +33,10 @@ export const pdhProfile: SurferProfile = {
     logo: { src: "/brand/logos/logo_horizontal_white_orange.svg", alt: "Pacific Data Hub" },
   },
 
-  // The PDH tokens are set by the app's stylesheet (app/globals.css), so
-  // nothing is overridden here. The theme mirrors them for charts and export.
+  // The PDH palette is the theme below: the root layout writes it onto every
+  // page as the --color-* tokens it owns (packages/core/src/brand-tokens.ts),
+  // and charts and export read it. app/globals.css keeps the tokens the theme
+  // does not own, so cssVars overrides nothing.
   brand: {
     cssVars: {},
     surfaces: {
@@ -52,10 +54,13 @@ export const pdhProfile: SurferProfile = {
     pattern: "/brand/patterns/pattern.svg",
     theme: {
       colors: {
+        // Pantone Dark Blue C.
         primary: "#223b83",
+        // Turquoise, Pantone 312 C.
         secondary: "#00a6c8",
         secondaryContainer: "#bcecfc",
         onSecondaryContainer: "#005e78",
+        // Deep orange, Pantone 138 C, accent only.
         tertiary: "#e37b0a",
         tertiaryContainer: "#fbdab2",
         primaryContainer: "#355a92",

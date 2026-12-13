@@ -1,3 +1,4 @@
+import { brandThemeCss } from "@sdmx-surfer/core/internal/brand-tokens";
 import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import { BRAND_GOOGLE_FONTS_HREF } from "../lib/brand-theme";
@@ -7,13 +8,21 @@ import { SdmxProxyBoot } from "./sdmx-proxy-boot";
 import { SurferProfileProvider } from "./surfer-profile";
 
 /**
- * The document every page renders in: the organisation's token overrides on
- * <html>, the brand fonts, the SDMx fetch proxy, the development banner, and
- * the client profile client components read (surfer-profile.tsx).
+ * The document every page renders in: the organisation's colours
+ * (profile.brand.theme) and token overrides on <html>, the brand fonts, the
+ * SDMx fetch proxy, the development banner, and the client profile client
+ * components read (surfer-profile.tsx).
+ *
+ * The theme's colours are a :root rule in <head>, written at server render
+ * so the first paint has them. Unlayered, the rule wins over the
+ * stylesheet's tokens, which Tailwind emits in @layer theme; its utilities
+ * read the tokens through var(), so they take the profile's values, and so
+ * do the tokens the stylesheet derives from them.
  *
  * The app's root layout (app/layout.tsx) wraps its pages in this. It stays
  * the app's own file because it imports the app's stylesheet, which carries
- * the default tokens, and names the product in the page metadata.
+ * the tokens the theme does not own, and names the product in the page
+ * metadata.
  */
 export function SurferRootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -21,6 +30,7 @@ export function SurferRootLayout({ children }: { children: React.ReactNode }) {
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <style dangerouslySetInnerHTML={{ __html: brandThemeCss(profile.brand.theme) }} />
         <link href={BRAND_GOOGLE_FONTS_HREF} rel="stylesheet" />
       </head>
       <body className="min-h-screen bg-surface">

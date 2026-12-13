@@ -4,9 +4,10 @@ Run:  python3 scripts/audit-contrast.py [app-dir]      (default: the PDH app, ".
 
 Resolves Tailwind colour classes against the real token values an app sees
 (UI's defaults in packages/ui/src/styles.css, overridden by the app's own
-app/globals.css)
-and checks every text/background pair that co-occurs on an element, at the AA
-threshold for the text size it is used at.
+app/globals.css, under the profile's brand.theme, which the root layout writes
+over both; derived tokens are computed from var() and color-mix() as the
+browser does) and checks every text/background pair that co-occurs on an
+element, at the AA threshold for the text size it is used at.
 
 KNOWN BLIND SPOT: a translucent background composites over a parent this cannot
 see, so `bg-primary/10` has no knowable colour here. Those are counted and
@@ -18,20 +19,81 @@ It found four real failures on first run, all of which had shipped: a badge at
 white at 2.9:1, and a muted grey that passed on white and failed on the surface
 it was actually used on.
 """
-import os, re, subprocess, sys
+import json, os, re, subprocess, sys
 
 APP = sys.argv[1] if len(sys.argv) > 1 else "."
 
-# 1. Token table: UI's defaults, then the app's overrides
-TOKEN = re.compile(r'--color-([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})')
-TOK = {}
+# 1. Token table: UI's defaults, then the app's own, then the profile's theme
+DECL = re.compile(r'--color-([a-z0-9-]+)\s*:\s*([^;{}]+);')
+RAW = {}
 for sheet in ("packages/ui/src/styles.css", os.path.join(APP, "app/globals.css")):
-    TOK.update(TOKEN.findall(open(sheet).read()))
+    css = re.sub(r'/\*.*?\*/', '', open(sheet).read(), flags=re.S)
+    RAW.update((name, value.strip()) for name, value in DECL.findall(css))
+
+# The profile is TypeScript: ask it, through the module the layout renders it with.
+THEME_DUMP = (
+    "const { profile } = await import(%s);"
+    "const { brandThemeTokens } = await import('@sdmx-surfer/core/internal/brand-tokens');"
+    "console.log(JSON.stringify(brandThemeTokens(profile.brand.theme)));"
+) % json.dumps(os.path.abspath(os.path.join(APP, "surfer.config.ts")))
+theme = subprocess.run([os.path.join("node_modules", ".bin", "tsx"), "--input-type=module", "--eval", THEME_DUMP],
+                       capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1]
+RAW.update((token[len("--color-"):], value) for token, value in json.loads(theme))
 NAMED = {"white": "#ffffff", "black": "#000000", "transparent": None}
 
-def resolve(name):
+def srgb_to_oklab(h):
+    c = [int(h.lstrip("#")[i:i+2],16)/255 for i in (0,2,4)]
+    r, g, b = [x/12.92 if x <= .04045 else ((x+.055)/1.055)**2.4 for x in c]
+    l = (.4122214708*r + .5363325363*g + .0514459929*b) ** (1/3)
+    m = (.2119034982*r + .6806995451*g + .1073969566*b) ** (1/3)
+    s = (.0883024619*r + .2817188376*g + .6299787005*b) ** (1/3)
+    return (.2104542553*l + .7936177850*m - .0040720468*s,
+            1.9779984951*l - 2.4285922050*m + .4505937099*s,
+            .0259040371*l + .7827717662*m - .8086757660*s)
+def oklab_to_srgb(L, a, b):
+    l = (L + .3963377774*a + .2158037573*b) ** 3
+    m = (L - .1055613458*a - .0638541728*b) ** 3
+    s = (L - .0894841775*a - 1.2914855480*b) ** 3
+    rgb = (4.0767416621*l - 3.3077115913*m + .2309699292*s,
+           -1.2684380046*l + 2.6097574011*m - .3413193965*s,
+           -.0041960863*l - .7034186147*m + 1.7076147010*s)
+    enc = [12.92*x if x <= .0031308 else 1.055*x**(1/2.4) - .055 for x in (max(0., min(1., x)) for x in rgb)]
+    return "#%02x%02x%02x" % tuple(round(x*255) for x in enc)
+
+def split_args(body):
+    """Top-level comma-separated arguments of a CSS function body."""
+    args, depth, start = [], 0, 0
+    for i, ch in enumerate(body):
+        depth += (ch == "(") - (ch == ")")
+        if ch == "," and depth == 0:
+            args.append(body[start:i].strip()); start = i + 1
+    return args + [body[start:].strip()]
+
+def evaluate(value, seen=()):
+    """A token value as #rrggbb: a hex, a named colour, var() or color-mix(in oklab, ...)."""
+    value = value.strip().lower()
+    if re.fullmatch(r'#[0-9a-f]{6}', value): return value
+    if re.fullmatch(r'#[0-9a-f]{3}', value): return "#" + "".join(ch*2 for ch in value[1:])
+    if value in NAMED: return NAMED[value]
+    m = re.fullmatch(r'var\(--color-([a-z0-9-]+)\)', value)
+    if m: return resolve(m.group(1), seen)
+    m = re.fullmatch(r'color-mix\(in oklab,(.*)\)', value, flags=re.S)
+    if m:
+        parts = []
+        for arg in split_args(m.group(1)):
+            pm = re.fullmatch(r'(.*?)\s+(\d+(?:\.\d+)?)%', arg, flags=re.S)
+            parts.append((evaluate(pm.group(1) if pm else arg, seen), float(pm.group(2))/100 if pm else None))
+        (a, pa), (b, pb) = parts
+        if not a or not b: return None
+        pa = pa if pa is not None else (1 - pb if pb is not None else .5)
+        A, B = srgb_to_oklab(a), srgb_to_oklab(b)
+        return oklab_to_srgb(*[A[i]*pa + B[i]*(1-pa) for i in range(3)])
+    return None
+
+def resolve(name, seen=()):
     if name in NAMED: return NAMED[name]
-    return TOK.get(name)
+    if name not in RAW or name in seen: return None
+    return evaluate(RAW[name], seen + (name,))
 
 def lum(h):
     h = h.lstrip("#"); c = [int(h[i:i+2],16)/255 for i in (0,2,4)]

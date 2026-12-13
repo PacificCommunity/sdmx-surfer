@@ -135,7 +135,7 @@ export interface SurferProfile {
     surfaces: { header: string; hero: string; footer: string };
     /** Artwork masked onto branded fields, or null for plain fields. */
     pattern: string | null;
-    /** Colour values for what cannot read CSS (chart theme, export); keep in step with the tokens. */
+    /** The palette: injected as CSS custom properties by the root layout, and read as values where CSS cannot be (chart theme, export, email). An app's CSS must not set these tokens. */
     theme: BrandThemeColors;
   };
 

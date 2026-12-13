@@ -4,8 +4,9 @@ import type { BrandThemeColors } from "@sdmx-surfer/core/profile/types";
 /**
  * The brand as values, for contexts that cannot read the CSS tokens: the
  * dashboard component theme and PDF/image export. The colours come from the
- * organisation profile (profile.brand.theme), which keeps them in step with
- * its tokens; callers pass them in (client components from useSurferProfile).
+ * organisation profile (profile.brand.theme), the same values the root layout
+ * writes onto the page as its tokens; callers pass them in (client components
+ * from useSurferProfile).
  *
  * Inter for display as well as body, because that is what the PDH website uses
  * (guidelines p26, p27) and it reads well for any organisation. Trade Gothic is

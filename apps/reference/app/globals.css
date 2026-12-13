@@ -1,8 +1,22 @@
-/* This app's styles: SDMx Surfer's, unchanged. An adopter sets its own
-   palette here, after the imports, in an @theme block (see the tokens in
-   @sdmx-surfer/ui/styles.css). ./surfer.css imports the packages' styles,
-   UI's then each extension's; it is written by
-   `npm run surfer -- routes sync` from surfer.routes.ts. */
+/* This app's styles: SDMx Surfer's, unchanged. ./surfer.css imports the
+   packages' styles, UI's then each extension's; it is written by
+   `npm run surfer -- routes sync` from surfer.routes.ts.
+
+   Where an adopter's colours go:
+   - The palette goes in the profile, profile.brand.theme (profile/index.ts):
+     primary, secondary, tertiary and their containers, on-secondary-container,
+     the surfaces, the text colours and the chart palette. The root layout
+     writes them onto every page, and charts, export and email read the same
+     values. Do not set those tokens here: `surfer check` reports one that is.
+   - The tokens derived from the palette (primary-dark, the *-fixed and
+     *-fixed-dim tints, on-tertiary-fixed-variant, surface-tint, link,
+     link-hover, accent-*, brand-icon, accent-on-dark, brand-pattern) follow
+     the profile's palette by themselves. To pin one to an exact value, set it
+     here, after the imports, in an @theme block.
+   - What the theme has no equivalent for stays here too: on-primary,
+     on-secondary, surface-card, the outlines, radii, shadows, fonts, and the
+     page pattern (--page-pattern, in a :root rule).
+   @sdmx-surfer/ui/styles.css lists every token with its default. */
 
 @import "tailwindcss";
 @import "./surfer.css";

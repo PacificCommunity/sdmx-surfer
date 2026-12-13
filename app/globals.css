@@ -1,8 +1,14 @@
-/* The Pacific Data Hub's styles: SDMx Surfer's, with the PDH palette and
-   pattern (guidelines V1.0, 2025; docs/pdh-visual-alignment.md). The neutral
-   defaults and every shared rule are in @sdmx-surfer/ui/styles.css; this file
-   sets only what is PDH's. profile.brand.theme in profiles/pdh mirrors these
-   values for what cannot read CSS (charts, export): keep them in step.
+/* The Pacific Data Hub's styles: SDMx Surfer's, with the PDH tokens the
+   profile does not own and the pattern (guidelines V1.0, 2025;
+   docs/pdh-visual-alignment.md). The neutral defaults and every shared rule
+   are in @sdmx-surfer/ui/styles.css; this file sets only what is PDH's.
+
+   The brand palette (primary, secondary, tertiary and their containers,
+   surfaces, text, the chart palette) is profile.brand.theme in profiles/pdh,
+   which the root layout writes onto every page and charts and export read:
+   set none of those tokens here (tests/brand-tokens.test.ts, `surfer
+   check`). Here are the colours UI's stylesheet would otherwise derive from
+   that palette, pinned to PDH's exact values, and the brand asset colours.
 
    ./surfer.css imports the packages' styles, UI's then each extension's; it
    is written by `npm run surfer -- routes sync` from surfer.routes.ts. */
@@ -11,23 +17,16 @@
 @import "./surfer.css";
 
 @theme {
-  /* Primary: Pantone Dark Blue C. primary-dark is the pressed and hover
-     state on primary surfaces; the container is lighter than primary, so it
-     cannot serve as a darkening hover. */
-  --color-primary: #223b83;
+  /* Primary (profile: Pantone Dark Blue C). primary-dark is the pressed and
+     hover state on primary surfaces; the container is lighter than primary,
+     so it cannot serve as a darkening hover. */
   --color-primary-dark: #1c316d;
-  --color-primary-container: #355a92;
   --color-primary-fixed-dim: #a8bcdd;
 
-  /* Secondary: turquoise, Pantone 312 C. */
-  --color-secondary: #00a6c8;
-  --color-secondary-container: #bcecfc;
+  /* Secondary (profile: turquoise, Pantone 312 C). */
   --color-secondary-fixed-dim: #5ccbe0;
-  --color-on-secondary-container: #005e78;
 
-  /* Tertiary: deep orange, Pantone 138 C, accent only. */
-  --color-tertiary: #e37b0a;
-  --color-tertiary-container: #fbdab2;
+  /* Tertiary (profile: deep orange, Pantone 138 C, accent only). */
   --color-tertiary-fixed: #ffe9c5;
   --color-tertiary-fixed-dim: #ffd71f;
   --color-on-tertiary-fixed-variant: #7b4900;
@@ -55,15 +54,6 @@
   --color-brand-icon: #f47216;
   --color-accent-on-dark: #f6942a;
   --color-brand-pattern: #1ab4cf;
-
-  /* Chart palette, for maximum contrast. */
-  --color-chart-1: #031f79;
-  --color-chart-2: #11a2dc;
-  --color-chart-3: #e37019;
-  --color-chart-4: #52c9d6;
-  --color-chart-5: #ffc72e;
-  --color-chart-6: #03689a;
-  --color-chart-7: #668aad;
 }
 
 /* The Pacific pattern, in the page's side gutters (see the page pattern rule

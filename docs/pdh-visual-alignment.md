@@ -81,6 +81,19 @@ deliberate: the pictograms and pattern sit on dark blue fields where the brand
 values would go muddy. Treat them as the intended values for those assets rather
 than as drift to be normalised.
 
+**Where these values live.** The brand palette is the PDH profile's
+`brand.theme` (`profiles/pdh/index.ts`): primary, secondary and tertiary with
+their containers, the surfaces, the text colours and the chart palette. The
+root layout writes it onto every page as the `--color-*` tokens it owns
+(`packages/core/src/brand-tokens.ts`), and the chart theme, PDF and image
+export read the same values, so there is nothing to keep in step.
+`app/globals.css` holds what the theme does not own: the tokens UI's
+stylesheet would otherwise derive from the palette (`primary-dark`, the
+`*-fixed` tints, `link`, the `accent-*` aliases), pinned here to PDH's exact
+values, and the two asset colours above with `--color-accent-on-dark`. It
+must not set a token the theme owns; `tests/brand-tokens.test.ts` and
+`surfer check` fail if it does.
+
 ## Chrome
 
 **Header** (p28). A solid dark blue bar, full width. Horizontal logo lockup in
