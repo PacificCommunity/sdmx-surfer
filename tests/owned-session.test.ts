@@ -40,6 +40,7 @@ vi.mock("@sdmx-surfer/core/db", async () => {
   return { ...schema, db };
 });
 
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { createOwnedSession } from "@sdmx-surfer/core/owned-session";
 import { loadSession } from "@sdmx-surfer/core/session";
 import { GET as readSession } from "@sdmx-surfer/core/routes/api/sessions/[id]";
@@ -115,7 +116,7 @@ describe("a forked snapshot, opened in the builder", () => {
 describe("createOwnedSession", () => {
   it("stores a valid session for its owner, with the dashboard cleaned of markup", async () => {
     const dashboard = { ...noteDashboard, header: { title: { text: "Pop<b>ulation</b>" } } };
-    const result = await createOwnedSession({ ownerId: "owner-1", title: "  A session  ", dashboard, messages: opening });
+    const result = await createOwnedSession({ ownerId: "owner-1", title: "  A session  ", dashboard, messages: opening }, DEPLOYMENT);
     expect(result).toEqual({ ok: true, id: "session-1" });
     expect(store.rows[0]).toMatchObject({ user_id: "owner-1", title: "A session", config_pointer: 0 });
     expect(store.rows[0].config_history).toEqual([{ ...noteDashboard, header: { title: { text: "Population" } } }]);
@@ -135,7 +136,7 @@ describe("createOwnedSession", () => {
       { input: { ownerId: "owner-1", title: "t", dashboard: noteDashboard, messages: [{ role: "assistant", content: "bare" }] }, problem: /^messages: / },
     ];
     for (const { input, problem } of cases) {
-      const result = await createOwnedSession(input);
+      const result = await createOwnedSession(input, DEPLOYMENT);
       expect(result.ok).toBe(false);
       expect(result.ok === false && result.reason).toBe("invalid");
       expect(result.ok === false && result.problems.join(" | ")).toMatch(problem);
@@ -145,7 +146,7 @@ describe("createOwnedSession", () => {
 
   it("reports a failed write, and the fork answers with an error instead of a redirect", async () => {
     store.failWrites = true;
-    const result = await createOwnedSession({ ownerId: "owner-1", title: "t", dashboard: noteDashboard, messages: opening });
+    const result = await createOwnedSession({ ownerId: "owner-1", title: "t", dashboard: noteDashboard, messages: opening }, DEPLOYMENT);
     expect(result).toEqual({ ok: false, reason: "write_failed", problems: ["connection reset"] });
 
     const { themes, countries } = getSnapshotCatalogue();

@@ -17,7 +17,10 @@ import {
 import { checkTurnCap } from "../../turn-cap";
 import { checkGlobalBudget } from "@sdmx-surfer/core/usage-caps";
 import { chatDisabled, chatDisabledResponse } from "@sdmx-surfer/core/chat-availability";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
+import { agentProfile } from "@sdmx-surfer/core/profile/agent";
+import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
 
 // Per-page snapshot chats are read-only and tightly capped. The index
 // (entry-page) mode is a full builder agent and needs more room.
@@ -101,8 +104,8 @@ export async function POST(req: Request) {
     // stops working.
     const ctx = snapshotContext as SnapshotContext;
     const mode = modeFor(ctx);
-    const systemMessages = buildSystemMessages(ctx);
-    const tools = buildSnapshotTools(mcpTools, mode);
+    const systemMessages = buildSystemMessages(ctx, getSystemPrompt(DEPLOYMENT, agentProfile));
+    const tools = buildSnapshotTools(mcpTools, mode, DEPLOYMENT);
 
     const modelConfig = await getModelForUser(userId);
     logger.setModelInfo(

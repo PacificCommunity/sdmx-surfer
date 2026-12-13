@@ -5,6 +5,9 @@ import { getModelForUser } from "@sdmx-surfer/core/model-router";
 import { auth } from "@sdmx-surfer/core/auth";
 import { checkCsrf } from "@sdmx-surfer/core/csrf";
 import { chatDisabled, chatDisabledResponse } from "@sdmx-surfer/core/chat-availability";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
+import { agentProfile } from "@sdmx-surfer/core/profile/agent";
+import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
 import {
   buildStableSystemMessage,
   buildSnapshotTools,
@@ -69,7 +72,7 @@ export async function POST(req: Request) {
 
   try {
     const mcpTools = await sharedMcpTools();
-    const tools = buildSnapshotTools(mcpTools, mode);
+    const tools = buildSnapshotTools(mcpTools, mode, DEPLOYMENT);
 
     // The warm context only matters for the STABLE system block, which is
     // identical for every snapshot context — the dynamic block sits after
@@ -78,7 +81,7 @@ export async function POST(req: Request) {
       countryCodes: [],
       themeSlug: "index",
       indicatorIds: [],
-    });
+    }, getSystemPrompt(DEPLOYMENT, agentProfile));
 
     const modelConfig = await getModelForUser(session.user.userId);
 

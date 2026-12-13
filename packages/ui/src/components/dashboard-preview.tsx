@@ -28,6 +28,7 @@ import {
 } from "@sdmx-surfer/core/render-error-hints";
 import { profile } from "@sdmx-surfer/core/profile";
 import { prepareStoredDashboard } from "@sdmx-surfer/core/dashboard-preparation";
+import type { Deployment } from "@sdmx-surfer/core/deployment-config";
 
 const SDMXDashboard = SDMXDashboardDynamic;
 
@@ -35,6 +36,8 @@ const SDMXDashboard = SDMXDashboardDynamic;
 
 interface DashboardPreviewProps {
   config: SDMXDashboardConfig | null;
+  /** Whose data and link rules the preview and the JSON view apply. */
+  deployment: Deployment;
   onConfigEdit?: (config: SDMXDashboardConfig) => void;
   onError?: (error: string) => void;
   onUndo?: () => void;
@@ -72,6 +75,7 @@ function dashboardNeedsGraphicSignal(config: SDMXDashboardConfig): boolean {
 
 export const DashboardPreview = memo(function DashboardPreview({
   config,
+  deployment,
   onConfigEdit,
   onError,
   onUndo,
@@ -116,7 +120,10 @@ export const DashboardPreview = memo(function DashboardPreview({
   const reportedRenderRef = useRef<SDMXDashboardConfig | null>(null);
   // What is drawn and exported; `config` stays the stored dashboard, which
   // the JSON view edits and the repair messages describe.
-  const prepared = useMemo(() => (config ? prepareStoredDashboard(config) : null), [config]);
+  const prepared = useMemo(
+    () => (config ? prepareStoredDashboard(config, deployment) : null),
+    [config, deployment],
+  );
   const shown = prepared?.config ?? null;
   const recordExport = useCallback(
     (format: ExportAction["key"]) => onOutcome?.({ kind: "export", format }),
@@ -500,6 +507,7 @@ export const DashboardPreview = memo(function DashboardPreview({
         >
           <JsonEditor
             config={config}
+            deployment={deployment}
             onApply={(edited, via) => {
               onOutcome?.({ kind: "edit", via, change: classifyDashboardChange(config, edited) });
               onConfigEdit?.(edited);

@@ -9,6 +9,7 @@
 // is told which ones. Newly authored configs (update_dashboard, hand edits,
 // publishing) are held to the strict checks instead and refused.
 
+import type { Deployment } from "./deployment-config";
 import { sanitizeDashboard, visualReferenceProblems } from "./dashboard-safety";
 import type { SDMXDashboardConfig, SDMXVisualConfig } from "./types";
 
@@ -35,11 +36,11 @@ export const UNAVAILABLE_PANEL_NOTE =
  * options are removed. Tolerates malformed stored configs, leaving parts it
  * cannot read for the renderer to report.
  */
-export function prepareStoredDashboard(stored: SDMXDashboardConfig): PreparedDashboard {
+export function prepareStoredDashboard(stored: SDMXDashboardConfig, deployment: Deployment): PreparedDashboard {
   const unavailable: UnavailablePanel[] = [];
   const replace = (visual: SDMXVisualConfig): SDMXVisualConfig => {
     if (typeof visual !== "object" || visual === null) return visual;
-    const problems = visualReferenceProblems(visual);
+    const problems = visualReferenceProblems(visual, deployment);
     if (problems.length === 0) return visual;
     unavailable.push({ id: visual.id, problems });
     return {

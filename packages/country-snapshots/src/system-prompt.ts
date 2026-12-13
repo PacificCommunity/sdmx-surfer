@@ -1,4 +1,3 @@
-import { getSystemPrompt as getBaseSystemPrompt } from "@sdmx-surfer/core/system-prompt";
 import { getMode, renderCatalogueForPrompt } from "./catalogue-access";
 import { FORK_LABEL } from "./fork-label";
 
@@ -12,7 +11,9 @@ export type SnapshotContext = {
  * System prompt for the snapshot-area chat, split into two blocks so the
  * stable prefix can carry an Anthropic cache breakpoint:
  *
- *   stable  — base Surfer prompt + (in prompt mode) the full catalogue dump.
+ *   stable  — base Surfer prompt (core's getSystemPrompt, which the routes
+ *             build for their deployment) + (in prompt mode) the full
+ *             catalogue dump.
  *             Identical across every turn and step; cached at the provider.
  *   dynamic — the per-page snapshot context (country/theme/indicators) and
  *             scope rules. Changes between pages; never cached.
@@ -24,10 +25,10 @@ export type SnapshotContext = {
  */
 export function buildSnapshotSystemPromptParts(args: {
   ctx: SnapshotContext;
-  baseSystemPrompt?: string;
+  baseSystemPrompt: string;
 }): { stable: string; dynamic: string } {
   const stableParts: string[] = [];
-  stableParts.push(args.baseSystemPrompt ?? getBaseSystemPrompt());
+  stableParts.push(args.baseSystemPrompt);
   if (getMode() === "prompt") {
     stableParts.push("");
     stableParts.push(renderCatalogueForPrompt());
@@ -44,7 +45,7 @@ export function buildSnapshotSystemPromptParts(args: {
 /** Single-string form, kept for tests and non-caching callers. */
 export function buildSnapshotSystemPrompt(args: {
   ctx: SnapshotContext;
-  baseSystemPrompt?: string;
+  baseSystemPrompt: string;
 }): string {
   const { stable, dynamic } = buildSnapshotSystemPromptParts(args);
   return stable + "\n" + dynamic;

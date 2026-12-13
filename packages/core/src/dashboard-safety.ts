@@ -6,8 +6,8 @@
 //
 //   1. Data references (`data`) may only fetch from the deployment's SDMX
 //      providers (deployment-providers.ts, forUrl: https, default port, exact
-//      host) and, over https, the map layer hosts below: what the CSP lets
-//      the browser fetch. Links (`dataLink`, `metadataLink`) must be plain
+//      host) and, over https, its map layer hosts (profile.data.mapLayerHosts):
+//      what the CSP lets the browser fetch. Links (`dataLink`, `metadataLink`) must be plain
 //      http(s).
 //   2. Text carries no HTML. The library writes map titles and tooltips with
 //      innerHTML and ECharts renders tooltip formatter strings as HTML, so
@@ -16,9 +16,14 @@
 //      deep-merged into each chart, so it is held to presentation options
 //      (extra-options.ts) and cannot draw figures of its own.
 
+//
+// The dashboard schema (dashboard-schema.ts) checks shape only; these rules
+// depend on the deployment, so they take it. New content goes through
+// validateDashboard, which applies both.
+
 import { z } from "zod";
-import { DEPLOYMENT_PROVIDERS } from "./deployment";
-import { profile } from "./profile";
+import type { Deployment } from "./deployment-config";
+import { dashboardConfigSchema, formatDashboardIssue } from "./dashboard-schema";
 import { translateDashboardExtraOptions } from "./extra-options";
 import type { SDMXDashboardConfig } from "./types";
 
@@ -36,7 +41,7 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 const DATA_TOKEN_SEPARATORS = /[\s,|()[\]]+/;
 
 /** Hosts in a `data` expression that the viewer's browser must not fetch. */
-export function disallowedDataHosts(expression: string): string[] {
+export function disallowedDataHosts(expression: string, deployment: Deployment): string[] {
   if (CONTROL_CHARS.test(expression)) return ["(control characters)"];
   const hosts: string[] = [];
   for (const token of expression.split(DATA_TOKEN_SEPARATORS)) {
@@ -50,8 +55,8 @@ export function disallowedDataHosts(expression: string): string[] {
     // EPSG:3857, {iso_ter1}, dataflow ids: not network references.
     if (url.protocol !== "https:" && url.protocol !== "http:") continue;
     if (url.host === "relative.invalid") continue;
-    if (DEPLOYMENT_PROVIDERS.forUrl(url.href)) continue;
-    if (url.protocol === "https:" && profile.data.mapLayerHosts.includes(url.host)) continue;
+    if (deployment.providers.forUrl(url.href)) continue;
+    if (url.protocol === "https:" && deployment.profile.data.mapLayerHosts.includes(url.host)) continue;
     // Plain http is named with its scheme, or the report would read as if
     // an allowed host were refused.
     hosts.push(url.protocol === "https:" ? url.host : url.origin);
@@ -75,12 +80,12 @@ const dashboardReferencesSchema = z.object({
 });
 
 /** Why a visual's data or links are not allowed; empty when they are. */
-export function visualReferenceProblems(visual: VisualReferences): string[] {
+export function visualReferenceProblems(visual: VisualReferences, deployment: Deployment): string[] {
   const label = visual.id ? "visual " + visual.id : "a visual";
   const problems: string[] = [];
   const expressions = typeof visual.data === "string" ? [visual.data] : (visual.data ?? []);
   for (const expression of expressions) {
-    for (const host of disallowedDataHosts(expression)) {
+    for (const host of disallowedDataHosts(expression, deployment)) {
       problems.push(label + " loads data from " + host + ", which is not a registered SDMX provider");
     }
   }
@@ -100,10 +105,39 @@ export function visualReferenceProblems(visual: VisualReferences): string[] {
 }
 
 /** Why a dashboard's data or links are not allowed; empty when they are. */
-export function dashboardReferenceProblems(config: unknown): string[] {
+export function dashboardReferenceProblems(config: unknown, deployment: Deployment): string[] {
   const parsed = dashboardReferencesSchema.safeParse(config);
   if (!parsed.success) return ["the dashboard config is malformed"];
-  return parsed.data.rows.flatMap((row) => row.columns.flatMap(visualReferenceProblems));
+  return parsed.data.rows.flatMap((row) =>
+    row.columns.flatMap((visual) => visualReferenceProblems(visual, deployment)),
+  );
+}
+
+export type DashboardValidation =
+  | { ok: true; config: SDMXDashboardConfig }
+  /** Each problem names where it is, e.g. "rows[0].columns[1].data: …". */
+  | { ok: false; problems: string[] };
+
+/**
+ * Whether new content (an update_dashboard call, a hand edit, a dashboard
+ * being published or stored for a user) may become a dashboard: the schema's
+ * shape, then the data and link rules above. Stored dashboards are prepared
+ * instead (dashboard-preparation.ts), so one bad panel does not hide the rest.
+ */
+export function validateDashboard(input: unknown, deployment: Deployment): DashboardValidation {
+  const parsed = dashboardConfigSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, problems: parsed.error.issues.map(formatDashboardIssue) };
+  const problems = parsed.data.rows.flatMap((row, rowIndex) =>
+    row.columns.flatMap((visual, columnIndex) =>
+      visualReferenceProblems(visual, deployment).map(
+        (problem) => "rows[" + rowIndex + "].columns[" + columnIndex + "].data: " + problem,
+      ),
+    ),
+  );
+  if (problems.length > 0) return { ok: false, problems };
+  // The schema passes unknown keys through, so the parsed config is the
+  // input in the library's shape.
+  return { ok: true, config: parsed.data as SDMXDashboardConfig };
 }
 
 // "<" followed by a letter, "/", "!" or "?" opens markup in HTML; any other

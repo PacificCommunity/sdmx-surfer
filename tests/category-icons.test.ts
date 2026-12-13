@@ -4,19 +4,22 @@ import {
   categoryIconPath,
   primaryCategoryIcon,
 } from "@sdmx-surfer/core/category-icons";
+import { profile } from "@sdmx-surfer/core/profile";
+
+const { catalogue } = profile;
 
 describe("category pictograms", () => {
   it("maps the subject categories that have a pictogram", () => {
-    expect(categoryIconPath({ scheme: "CAS_COM_TOPIC", id: "HEA" }))
+    expect(categoryIconPath({ scheme: "CAS_COM_TOPIC", id: "HEA" }, catalogue))
       .toBe("/brand/icons/icon_health.svg");
-    expect(categoryIconPath({ scheme: "CAS_COM_TOPIC", id: "ECO" }))
+    expect(categoryIconPath({ scheme: "CAS_COM_TOPIC", id: "ECO" }, catalogue))
       .toBe("/brand/icons/icon_economy.svg");
   });
 
   it("every mapped icon file actually exists", () => {
     // A path typo would fail as a broken image at runtime and nowhere else.
     for (const id of ["ECO", "ENV", "HEA", "POP", "SOC"]) {
-      const p = categoryIconPath({ scheme: "CAS_COM_TOPIC", id })!;
+      const p = categoryIconPath({ scheme: "CAS_COM_TOPIC", id }, catalogue)!;
       expect(existsSync("public" + p), p).toBe(true);
     }
   });
@@ -26,7 +29,7 @@ describe("category pictograms", () => {
     // A wrong domain label is worse than no label.
     for (const key of ["CAS_COM_TOPIC:XDO", "CAS_COM_TOPIC:IND"]) {
       const [scheme, id] = key.split(":");
-      expect(categoryIconPath({ scheme, id }), key).toBeNull();
+      expect(categoryIconPath({ scheme, id }, catalogue), key).toBeNull();
     }
   });
 
@@ -34,7 +37,7 @@ describe("category pictograms", () => {
     // SDG, BP50 and NMDI describe how something is reported, not what it is
     // about, so an icon would assert a subject the dataflow does not have.
     for (const id of ["SDG", "BP50", "NMDI"]) {
-      expect(categoryIconPath({ scheme: "CAS_COM_DEV", id })).toBeNull();
+      expect(categoryIconPath({ scheme: "CAS_COM_DEV", id }, catalogue)).toBeNull();
     }
   });
 
@@ -42,14 +45,14 @@ describe("category pictograms", () => {
     const hit = primaryCategoryIcon([
       { scheme: "CAS_COM_DEV", id: "SDG" },
       { scheme: "CAS_COM_TOPIC", id: "POP" },
-    ]);
+    ], catalogue);
     expect(hit?.src).toBe("/brand/icons/icon_population.svg");
     expect(hit?.tag.id).toBe("POP");
   });
 
   it("returns null for a dataflow with no usable tag", () => {
-    expect(primaryCategoryIcon([])).toBeNull();
-    expect(primaryCategoryIcon(undefined)).toBeNull();
-    expect(primaryCategoryIcon([{ scheme: "CAS_COM_DEV", id: "SDG" }])).toBeNull();
+    expect(primaryCategoryIcon([], catalogue)).toBeNull();
+    expect(primaryCategoryIcon(undefined, catalogue)).toBeNull();
+    expect(primaryCategoryIcon([{ scheme: "CAS_COM_DEV", id: "SDG" }], catalogue)).toBeNull();
   });
 });

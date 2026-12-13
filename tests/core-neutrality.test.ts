@@ -1,23 +1,24 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { z } from "zod";
 
-// Core as the reference app builds it: the modules core imports as its
-// profile are the reference app's, as its own aliases map them.
-vi.mock("@sdmx-surfer/profile", () => import("../apps/reference/surfer.config"));
-vi.mock("@sdmx-surfer/agent-profile", () => import("../apps/reference/surfer.agent"));
-
-import { profile } from "@sdmx-surfer/core/profile";
+// Core as the reference app runs it: its deployment, built from its profile.
+import { profile } from "../apps/reference/surfer.config";
+import { agentProfile } from "../apps/reference/surfer.agent";
+import { createDeployment } from "@sdmx-surfer/core/deployment-config";
 import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
 import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@sdmx-surfer/core/dashboard-authoring";
 import { prepareGatewayRequest } from "@sdmx-surfer/core/gateway-request";
-import { DEPLOYMENT_PROVIDERS, isPluginEnabled, NAVIGATION } from "@sdmx-surfer/core/deployment";
+
+const deployment = createDeployment(profile);
+const { mapPresets } = profile.data;
+const toolConfigSchema = dashboardToolConfigSchema(mapPresets);
 
 const PDH_SPECIFICS = /Pacific|GEO_PICT|pacificdata|EEZ|EPSG:3832|pacific-eez|Samoa|PICT|Data Surfer/;
 
 const mapDashboard = (map: Record<string, unknown>) =>
-  dashboardToolConfigSchema.parse({
+  toolConfigSchema.parse({
     id: "d",
     rows: [
       {
@@ -36,7 +37,7 @@ const mapDashboard = (map: Record<string, unknown>) =>
 
 describe("the core with the reference profile", () => {
   it("builds a prompt without Pacific or PDH specifics", () => {
-    const prompt = getSystemPrompt();
+    const prompt = getSystemPrompt(deployment, agentProfile);
     expect(prompt.startsWith("You are the SDMx Surfer assistant")).toBe(true);
     expect(prompt).not.toMatch(PDH_SPECIFICS);
     expect(prompt).toContain("every reporting country and aggregate");
@@ -51,17 +52,17 @@ describe("the core with the reference profile", () => {
   });
 
   it("has no Country Snapshots, in its pages or its navigation", () => {
-    expect(isPluginEnabled("countrysnapshots")).toBe(false);
-    expect(NAVIGATION.footer.map((item) => item.id)).toEqual(["surfer"]);
-    expect(NAVIGATION.explore).toEqual([]);
+    expect(deployment.plugins.map((plugin) => plugin.id)).not.toContain("countrysnapshots");
+    expect(deployment.navigation.footer.map((item) => item.id)).toEqual(["surfer"]);
+    expect(deployment.navigation.explore).toEqual([]);
   });
 
   it("asks maps for their own layer when the profile has no presets", () => {
-    expect(() => compileDashboardToolConfig(mapDashboard({}))).toThrow(/geoJsonUrl/);
+    expect(() => compileDashboardToolConfig(mapDashboard({}), mapPresets)).toThrow(/geoJsonUrl/);
     // Without presets the tool's schema offers no geoPreset at all, and a map
     // that names one anyway still has to bring its own layer.
-    expect(JSON.stringify(z.toJSONSchema(dashboardToolConfigSchema))).not.toContain("geoPreset");
-    expect(() => compileDashboardToolConfig(mapDashboard({ geoPreset: "pacific-eez" }))).toThrow(/geoJsonUrl/);
+    expect(JSON.stringify(z.toJSONSchema(toolConfigSchema))).not.toContain("geoPreset");
+    expect(() => compileDashboardToolConfig(mapDashboard({ geoPreset: "pacific-eez" }), mapPresets)).toThrow(/geoJsonUrl/);
 
     const compiled = compileDashboardToolConfig(
       mapDashboard({
@@ -69,6 +70,7 @@ describe("the core with the reference profile", () => {
         projection: "EPSG:3857",
         joinProperty: "iso_a2",
       }),
+      mapPresets,
     );
     expect(compiled.rows[0].columns[0].data).toContain("| https://example.org/countries.json, EPSG:3857, {iso_a2}");
   });
@@ -78,7 +80,7 @@ describe("gateway calls without endpoint=", () => {
   const tool = (properties: Record<string, unknown>) => ({ inputSchema: { jsonSchema: { properties } } });
   const scoped = tool({ dataflow_id: {}, endpoint: {} });
   const prepare = (target: unknown, args: Record<string, unknown>) =>
-    prepareGatewayRequest(DEPLOYMENT_PROVIDERS, target, args);
+    prepareGatewayRequest(deployment.providers, target, args);
 
   it("go to the profile's default provider, not the gateway's", () => {
     expect(prepare(scoped, { dataflow_id: "WS_CBPOL" })).toEqual({

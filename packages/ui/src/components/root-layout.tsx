@@ -1,3 +1,4 @@
+import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import { BRAND_GOOGLE_FONTS_HREF } from "../lib/brand-theme";
 import { DevHostBanner } from "./dev-host-banner";
@@ -20,7 +21,7 @@ export function SurferRootLayout({ children }: { children: React.ReactNode }) {
         <link href={BRAND_GOOGLE_FONTS_HREF} rel="stylesheet" />
       </head>
       <body className="min-h-screen bg-surface">
-        <SdmxProxyBoot />
+        <SdmxProxyBoot proxiedHostNames={[...DEPLOYMENT_PROXIED_HOST_NAMES]} />
         <DevHostBanner />
         {children}
       </body>

@@ -1,15 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
 
-// A deployment that uses SPC and BIS only, as a profile would declare it.
-vi.mock("@sdmx-surfer/core/profile", async (importOriginal) => {
-  const actual = await importOriginal<{ profile: SurferProfile }>();
-  return {
-    profile: {
-      ...actual.profile,
-      data: { ...actual.profile.data, defaultEndpoint: "SPC", endpoints: ["SPC", "BIS"] },
-    },
-  };
+// The deployment under test uses SPC and BIS only, as a profile would declare
+// it. The app's own gateway client (mcp-client.ts) is a bound service that
+// reads the app's providers, so they are narrowed the same way for it.
+const NARROWED = vi.hoisted(() => ({ defaultEndpoint: "SPC", endpoints: ["SPC", "BIS"] }));
+vi.mock("@sdmx-surfer/core/deployment", async () => {
+  const { deploymentProviders } = await import("@sdmx-surfer/core/deployment-providers");
+  return { DEPLOYMENT_PROVIDERS: deploymentProviders(NARROWED) };
 });
 
 // The gateway's tools as @ai-sdk/mcp lists them, with the input schema
@@ -38,15 +35,20 @@ vi.mock("@ai-sdk/mcp", () => ({
 
 import { deploymentProviders, endpointArgumentRefusal } from "@sdmx-surfer/core/deployment-providers";
 import { contentSecurityPolicy } from "@sdmx-surfer/core/content-security-policy";
-import { DEPLOYMENT_PROVIDERS } from "@sdmx-surfer/core/deployment";
+import { createDeployment } from "@sdmx-surfer/core/deployment-config";
 import { ENDPOINTS } from "@sdmx-surfer/core/endpoints-registry";
-import { profile } from "@sdmx-surfer/core/profile";
+import { profile as appProfile } from "@sdmx-surfer/core/profile";
+import { agentProfile } from "@sdmx-surfer/core/profile/agent";
 import { disallowedDataHosts } from "@sdmx-surfer/core/dashboard-safety";
 import { dataUrlRefusal } from "@sdmx-surfer/core/gateway-request";
 import { callSharedMcpTool } from "@sdmx-surfer/core/mcp-client";
 import { filterMcpTools } from "@sdmx-surfer/core/mcp-tool-policy";
-import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@sdmx-surfer/core/proxied-hosts";
+import { proxiedHosts } from "@sdmx-surfer/core/proxied-hosts";
 import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
+
+const profile = { ...appProfile, data: { ...appProfile.data, ...NARROWED } };
+const deployment = createDeployment(profile);
+const DEPLOYMENT_PROVIDERS = deployment.providers;
 
 const SPC_URL = "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ.MIDYEARPOPEST._T._T";
 const BIS_URL = "https://stats.bis.org/api/v1/data/WS_CBPOL/M.US";
@@ -97,7 +99,7 @@ describe("a deployment narrowed to SPC and BIS", () => {
   it("refuses the agent's out-of-scope calls and fills every endpoint it leaves out", async () => {
     // Every gateway tool, so a tool outside the default allowlist is guarded too.
     vi.stubEnv("MCP_TOOL_ALLOWLIST", "off");
-    const tools = filterMcpTools(GATEWAY_TOOLS);
+    const tools = filterMcpTools(GATEWAY_TOOLS, DEPLOYMENT_PROVIDERS);
     const refusedWith = (pattern: RegExp) => ({
       isError: true,
       content: [{ type: "text", text: expect.stringMatching(pattern) }],
@@ -162,9 +164,9 @@ describe("a deployment narrowed to SPC and BIS", () => {
   });
 
   it("keeps other providers out of dashboards, the proxy and the CSP", () => {
-    expect(disallowedDataHosts(SPC_URL + " / " + BIS_URL)).toEqual([]);
-    expect(disallowedDataHosts(ECB_URL)).toEqual(["data-api.ecb.europa.eu"]);
-    expect(DEPLOYMENT_PROXIED_HOST_NAMES.size).toBe(0);
+    expect(disallowedDataHosts(SPC_URL + " / " + BIS_URL, deployment)).toEqual([]);
+    expect(disallowedDataHosts(ECB_URL, deployment)).toEqual(["data-api.ecb.europa.eu"]);
+    expect(proxiedHosts(deployment).size).toBe(0);
     const connectSrc = contentSecurityPolicy(profile, false, ["'self'"])
       .split("; ")
       .find((directive) => directive.startsWith("connect-src"));
@@ -174,7 +176,7 @@ describe("a deployment narrowed to SPC and BIS", () => {
   });
 
   it("names only its providers in the prompt, and drops the OECD agency rules", () => {
-    const prompt = getSystemPrompt();
+    const prompt = getSystemPrompt(deployment, agentProfile);
     expect(prompt).toContain("This deployment uses these providers: `SPC`, `BIS`.");
     expect(prompt).toContain("Other providers are not available here");
     expect(prompt).toContain("list_dataflows(endpoint='BIS')");

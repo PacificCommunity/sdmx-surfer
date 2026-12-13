@@ -129,7 +129,7 @@ describe("usage-caps", () => {
     it("blocks everyone (incl. admin) when the global budget is reached", async () => {
       process.env.AI_BUDGET_CAP_USD = "100";
       whereMock.mockResolvedValueOnce([{ total: "100" }]); // budget query
-      const r = await checkChatAllowed("u1", "admin");
+      const r = await checkChatAllowed("u1", "admin", "Test Surfer");
       expect(r.allowed).toBe(false);
       if (!r.allowed) expect(r.status).toBe(503);
     });
@@ -138,7 +138,7 @@ describe("usage-caps", () => {
       whereMock
         .mockResolvedValueOnce([{ total: "10" }]) // budget OK
         .mockResolvedValueOnce(rows(20)); // turns at cap
-      const r = await checkChatAllowed("u1", "user");
+      const r = await checkChatAllowed("u1", "user", "Test Surfer");
       expect(r.allowed).toBe(false);
       if (!r.allowed) {
         expect(r.status).toBe(429);
@@ -148,7 +148,7 @@ describe("usage-caps", () => {
 
     it("exempts admins from the per-user daily cap when budget is OK", async () => {
       whereMock.mockResolvedValueOnce([{ total: "10" }]); // budget OK; turns not queried
-      const r = await checkChatAllowed("admin-1", "admin");
+      const r = await checkChatAllowed("admin-1", "admin", "Test Surfer");
       expect(r.allowed).toBe(true);
       expect(whereMock).toHaveBeenCalledTimes(1); // daily-turn query skipped
     });
@@ -157,7 +157,7 @@ describe("usage-caps", () => {
       whereMock
         .mockResolvedValueOnce([{ total: "10" }]) // budget OK
         .mockResolvedValueOnce(rows(3)); // turns under cap
-      const r = await checkChatAllowed("u1", "user");
+      const r = await checkChatAllowed("u1", "user", "Test Surfer");
       expect(r.allowed).toBe(true);
     });
   });

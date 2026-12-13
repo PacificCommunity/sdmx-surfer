@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@sdmx-surfer/core/auth";
 import { checkCsrf } from "@sdmx-surfer/core/csrf";
 import { loginPathWithCallback } from "@sdmx-surfer/core/login-redirect";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { createOwnedSession } from "@sdmx-surfer/core/owned-session";
 import {
   getSnapshotCatalogue,
@@ -138,7 +139,7 @@ export async function POST(req: Request) {
     title,
     dashboard: nativeConfig,
     messages: [forkNote],
-  });
+  }, DEPLOYMENT);
   if (!created.ok) {
     console.error("[country-snapshots/fork] could not create the session (" + created.reason + ")", created.problems);
     return NextResponse.json({ error: "Could not open this snapshot in the builder" }, { status: 500 });

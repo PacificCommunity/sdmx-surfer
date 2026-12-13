@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { PUBLISHED_DASHBOARD_NOTICE } from "@sdmx-surfer/core/published-notice";
+import { publishedDashboardNotice } from "@sdmx-surfer/core/published-notice";
 import { profile } from "@sdmx-surfer/core/profile";
 
 interface PublishDialogProps {
@@ -285,7 +285,7 @@ export function PublishDialog({
 
             <div className="mt-5 rounded-[var(--radius-md)] border border-outline-variant/60 bg-surface-low px-4 py-3 text-sm text-on-surface-variant">
               <p className="font-semibold text-on-surface">The public page will carry this notice</p>
-              <p className="mt-1">{PUBLISHED_DASHBOARD_NOTICE}</p>
+              <p className="mt-1">{publishedDashboardNotice(profile.product.name, profile.org.shortName)}</p>
               <p className="mt-2">Check each panel&apos;s data source before you publish.</p>
             </div>
 

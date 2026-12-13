@@ -17,7 +17,6 @@
 import { db, usageLogs, dashboardSessions } from "./db";
 import { and, eq, gte, isNull, isNotNull, ne, sql } from "drizzle-orm";
 import { COST_TRUSTED_FROM } from "./admin-epoch";
-import { profile } from "./profile";
 
 const DEFAULT_DAILY_TURNS = 20;
 const DEFAULT_MAX_DASHBOARDS = 5;
@@ -146,11 +145,13 @@ export type CapDecision =
 /**
  * Gate for the chat agent: global budget first (applies to all), then the
  * per-user daily turn cap (open tier only; admins exempt). Returns a typed
- * decision the route can turn into an HTTP response.
+ * decision the route can turn into an HTTP response; `productName` names the
+ * app in the budget refusal.
  */
 export async function checkChatAllowed(
   userId: string,
   role: string | undefined,
+  productName: string,
 ): Promise<CapDecision> {
   const budget = await checkGlobalBudget();
   if (!budget.allowed) {
@@ -159,7 +160,7 @@ export async function checkChatAllowed(
       status: 503,
       reason: "global_budget",
       message:
-        profile.product.name + " has reached its AI usage budget for now, so new requests are paused while it is topped up. Your saved dashboards are still available.",
+        productName + " has reached its AI usage budget for now, so new requests are paused while it is topped up. Your saved dashboards are still available.",
     };
   }
 

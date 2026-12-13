@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { json as jsonLang } from "@codemirror/lang-json";
 import { EditorView } from "@codemirror/view";
-import { dashboardConfigSchema } from "@sdmx-surfer/core/dashboard-schema";
 import { prepareDashboardEdit } from "@sdmx-surfer/core/dashboard-edit";
+import { validateDashboard } from "@sdmx-surfer/core/dashboard-safety";
+import type { Deployment } from "@sdmx-surfer/core/deployment-config";
 import { DashboardFormEditor } from "./dashboard-form-editor";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
 
@@ -31,10 +32,10 @@ function parseJson(text: string): { ok: true; value: unknown } | { ok: false; me
 }
 
 /** Why `text` can't be applied; null when it can. */
-function problemWith(text: string): string | null {
+function problemWith(text: string, deployment: Deployment): string | null {
   const parsed = parseJson(text);
   if (!parsed.ok) return parsed.message;
-  const prepared = prepareDashboardEdit(parsed.value);
+  const prepared = prepareDashboardEdit(parsed.value, deployment);
   return prepared.ok ? null : prepared.problem;
 }
 
@@ -55,10 +56,13 @@ function problemWith(text: string): string | null {
  */
 export function JsonEditor({
   config,
+  deployment,
   onApply,
   onDirtyChange,
 }: {
   config: SDMXDashboardConfig;
+  /** Whose data and link rules a draft is held to; the caller supplies it. */
+  deployment: Deployment;
   /** `via` says which editor the change was made in, for the outcome log. */
   onApply: (config: SDMXDashboardConfig, via: JsonView) => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -81,10 +85,10 @@ export function JsonEditor({
   const draft = useMemo(() => {
     const parsed = parseJson(text);
     if (!parsed.ok) return null;
-    return dashboardConfigSchema.safeParse(parsed.value).success
+    return validateDashboard(parsed.value, deployment).ok
       ? (parsed.value as SDMXDashboardConfig)
       : null;
-  }, [text]);
+  }, [text, deployment]);
 
   // With no draft open, follow the dashboard as it changes.
   useEffect(() => {
@@ -109,7 +113,7 @@ export function JsonEditor({
   const updateDraft = (value: string) => {
     setText(value);
     setNotice(null);
-    setError(value === baseText ? null : problemWith(value));
+    setError(value === baseText ? null : problemWith(value, deployment));
   };
 
   const handleApply = () => {
@@ -119,7 +123,7 @@ export function JsonEditor({
       setError(parsed.message);
       return;
     }
-    const prepared = prepareDashboardEdit(parsed.value);
+    const prepared = prepareDashboardEdit(parsed.value, deployment);
     if (!prepared.ok) {
       setError(prepared.problem);
       return;

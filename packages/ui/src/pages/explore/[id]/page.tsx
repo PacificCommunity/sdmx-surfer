@@ -57,14 +57,14 @@ interface DimensionCode {
 }
 
 function CategoryBadge({ category }: { category: Category }) {
-  if (isFramework(category)) {
+  if (isFramework(category, profile.catalogue)) {
     return (
       <span className="inline-flex items-center rounded-[var(--radius-sm)] bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary ring-1 ring-inset ring-primary/20">
-        {frameworkEntry(category.id)?.short || category.name}
+        {frameworkEntry(category.id, profile.catalogue)?.short || category.name}
       </span>
     );
   }
-  const colors = topicBadgeColors(category.id);
+  const colors = topicBadgeColors(category.id, profile.catalogue);
   return (
     <span className={"inline-flex items-center rounded-[var(--radius-sm)] px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset " + colors.bg + " " + colors.text + " " + colors.ring}>
       {category.name}
@@ -193,9 +193,9 @@ export default function DataflowDetailPage() {
               {/* The PDH pictogram for this domain, where one means it. Larger
                   here than on the catalogue cards because this page has one
                   dataflow rather than a grid of them. */}
-              {primaryCategoryIcon(categories) && (
+              {primaryCategoryIcon(categories, profile.catalogue) && (
                 <img
-                  src={primaryCategoryIcon(categories)!.src}
+                  src={primaryCategoryIcon(categories, profile.catalogue)!.src}
                   alt=""
                   aria-hidden
                   className="mr-1 h-9 w-9 shrink-0"
@@ -229,10 +229,10 @@ export default function DataflowDetailPage() {
 
                 // Structured context injected into system prompt (user doesn't see this)
                 const topicCats = categories
-                  .filter(isTopic)
+                  .filter((c) => isTopic(c, profile.catalogue))
                   .map((c) => c.name);
                 const devCats = categories
-                  .filter(isFramework)
+                  .filter((c) => isFramework(c, profile.catalogue))
                   .map((c) => c.name);
 
                 const codelistHints = dims

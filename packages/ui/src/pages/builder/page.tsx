@@ -29,6 +29,7 @@ import { extractDashboardConfig } from "@sdmx-surfer/core/dashboard-messages";
 import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "@sdmx-surfer/core/chat-ui";
 import { PLATFORM_MODELS } from "@sdmx-surfer/core/platform-models";
 import type { ClientAgentEvent } from "@sdmx-surfer/core/agent-event-schema";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 
 function syncDashboardConfigIntoMessages(
@@ -634,7 +635,7 @@ export default function BuilderPage() {
       setPublishBusy(false);
       return "Couldn't save the dashboard before publishing. Check your connection and try again.";
     }
-    const outcome = await publishSession(sessionIdRef.current, input);
+    const outcome = await publishSession(sessionIdRef.current, input, profile.product.name);
     setPublishBusy(false);
     if (!outcome.ok) return outcome.message;
     setIsPublished(true);
@@ -1029,6 +1030,7 @@ export default function BuilderPage() {
           <DashboardPreview
             key={sessionId}
             config={configHistory.current}
+            deployment={DEPLOYMENT}
             onConfigEdit={handleConfigEdit}
             onError={handlePreviewError}
             onUndo={handleUndo}

@@ -12,7 +12,8 @@ import { AppHeader } from "../../../components/app-header";
 import { AppFooter } from "../../../components/app-footer";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
 import { prepareStoredDashboard, type PreparedDashboard } from "@sdmx-surfer/core/dashboard-preparation";
-import { PUBLISHED_DASHBOARD_NOTICE } from "@sdmx-surfer/core/published-notice";
+import { publishedDashboardNotice } from "@sdmx-surfer/core/published-notice";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 
 const DASHBOARD_CARD_SCROLL_CLASS =
@@ -60,7 +61,7 @@ export default function PublicDashboardPage() {
         if (data.config) {
           // The API prepares it already; the page holds to the same rules
           // rather than trusting the response.
-          setDashboard(prepareStoredDashboard(data.config as SDMXDashboardConfig));
+          setDashboard(prepareStoredDashboard(data.config as SDMXDashboardConfig, DEPLOYMENT));
           setTitle(typeof data.title === "string" ? data.title : null);
           setDescription(typeof data.description === "string" ? data.description : null);
           setAuthor(data.author || null);
@@ -156,7 +157,7 @@ export default function PublicDashboardPage() {
             </p>
           )}
           <p className="mt-3 max-w-3xl text-xs text-on-surface-variant">
-            {PUBLISHED_DASHBOARD_NOTICE}
+            {publishedDashboardNotice(profile.product.name, profile.org.shortName)}
           </p>
         </div>
 

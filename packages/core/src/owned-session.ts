@@ -5,15 +5,15 @@
 // be stored, prepares them, and owns the row.
 //
 // The dashboard is new content, so it gets the checks a hand-edited dashboard
-// gets: the native schema, which includes the data and link rules
-// (dashboard-safety.ts). It is refused rather than repaired when they fail.
+// gets: the native schema and the deployment's data and link rules
+// (validateDashboard, dashboard-safety.ts). It is refused rather than repaired when they fail.
 // Markup and non-presentation chart options are then removed, as for every
 // stored dashboard.
 
 import { safeValidateUIMessages, type UIMessage } from "ai";
-import { sanitizeDashboard } from "./dashboard-safety";
-import { dashboardConfigSchema, formatDashboardConfigError } from "./dashboard-schema";
+import { sanitizeDashboard, validateDashboard } from "./dashboard-safety";
 import { db, dashboardSessions } from "./db";
+import type { Deployment } from "./deployment-config";
 import type { SDMXDashboardConfig } from "./types";
 
 /** Longest title stored; the builder's session list shows far less. */
@@ -59,10 +59,12 @@ const databaseWriter: OwnedSessionWriter = async (row) => {
 /**
  * Validates and stores a new session owned by `input.ownerId`, with the
  * dashboard as its only version and the messages as its conversation, so the
- * builder opens it ready to edit and to continue.
+ * builder opens it ready to edit and to continue. The dashboard is held to
+ * the rules of `deployment`.
  */
 export async function createOwnedSession(
   input: NewOwnedSession,
+  deployment: Deployment,
   write: OwnedSessionWriter = databaseWriter,
 ): Promise<OwnedSessionResult> {
   const problems: string[] = [];
@@ -72,15 +74,17 @@ export async function createOwnedSession(
   if (title === "") problems.push("the title is empty");
   if (title.length > SESSION_TITLE_MAX) problems.push("the title is longer than " + SESSION_TITLE_MAX + " characters");
 
-  const schema = dashboardConfigSchema.safeParse(input.dashboard);
-  if (!schema.success) problems.push("dashboard: " + formatDashboardConfigError(schema.error));
+  const dashboard = validateDashboard(input.dashboard, deployment);
+  if (!dashboard.ok) problems.push(...dashboard.problems.map((problem) => "dashboard: " + problem));
 
   const messages = await safeValidateUIMessages<UIMessage>({ messages: [...input.messages] });
   if (!messages.success) problems.push("messages: " + messages.error.message);
 
-  if (problems.length > 0 || !messages.success) return { ok: false, reason: "invalid", problems };
+  if (problems.length > 0 || !dashboard.ok || !messages.success) {
+    return { ok: false, reason: "invalid", problems };
+  }
 
-  const { config } = sanitizeDashboard(input.dashboard as SDMXDashboardConfig);
+  const { config } = sanitizeDashboard(dashboard.config);
   try {
     const id = await write({
       user_id: input.ownerId,

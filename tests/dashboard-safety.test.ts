@@ -5,61 +5,83 @@ import {
   droppedOptionsNotice,
   sanitizeDashboard,
   stripMarkup,
+  validateDashboard,
   visualReferenceProblems,
 } from "@sdmx-surfer/core/dashboard-safety";
-import { DEPLOYMENT_PROVIDERS } from "@sdmx-surfer/core/deployment";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { dataUrlRefusal } from "@sdmx-surfer/core/gateway-request";
 import { filterMcpTools } from "@sdmx-surfer/core/mcp-tool-policy";
 
 const SPC = "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ.MIDYEARPOPEST._T._T";
 const EEZ = "https://geonode.pacificdata.org/geoserver/gwc/service/tms/1.0.0/geonode%3Aglobal_eez_200nm_split@EPSG%3A3857@pbf/{z}/{x}/{-y}.pbf";
 
+const hosts = (expression: string) => disallowedDataHosts(expression, DEPLOYMENT);
+
 describe("disallowedDataHosts", () => {
   it("passes registered providers, map layers and non-network tokens", () => {
-    expect(disallowedDataHosts(SPC)).toEqual([]);
-    expect(disallowedDataHosts(SPC + ", {GEO_PICT} | " + EEZ + ", EPSG:3857, {iso_ter1}")).toEqual([]);
-    expect(disallowedDataHosts("hist(" + SPC + ")[0]")).toEqual([]);
-    expect(disallowedDataHosts(SPC + " / https://sdmx.oecd.org/public/rest/data/X")).toEqual([]);
+    expect(hosts(SPC)).toEqual([]);
+    expect(hosts(SPC + ", {GEO_PICT} | " + EEZ + ", EPSG:3857, {iso_ter1}")).toEqual([]);
+    expect(hosts("hist(" + SPC + ")[0]")).toEqual([]);
+    expect(hosts(SPC + " / https://sdmx.oecd.org/public/rest/data/X")).toEqual([]);
   });
 
   it("flags any other host, however the URL is spelled", () => {
-    expect(disallowedDataHosts("https://evil.example/x")).toEqual(["evil.example"]);
-    expect(disallowedDataHosts("//evil.example/x")).toEqual(["evil.example"]);
+    expect(hosts("https://evil.example/x")).toEqual(["evil.example"]);
+    expect(hosts("//evil.example/x")).toEqual(["evil.example"]);
     // Same scheme as the page and no "//": the browser reads a same-site path.
-    expect(disallowedDataHosts("https:/evil.example/x")).toEqual([]);
-    expect(disallowedDataHosts("http:/evil.example/x")).toEqual(["http://evil.example"]);
-    expect(disallowedDataHosts("https:\\\\evil.example\\x")).toEqual(["evil.example"]);
-    expect(disallowedDataHosts("https://stats.bis.org@evil.example/x")).toEqual(["evil.example"]);
-    expect(disallowedDataHosts("https://stats.bis.org.evil.example/x")).toEqual(["stats.bis.org.evil.example"]);
-    expect(disallowedDataHosts(SPC + " | https://evil.example/layer.json, EPSG:3857, {id}")).toEqual(["evil.example"]);
+    expect(hosts("https:/evil.example/x")).toEqual([]);
+    expect(hosts("http:/evil.example/x")).toEqual(["http://evil.example"]);
+    expect(hosts("https:\\\\evil.example\\x")).toEqual(["evil.example"]);
+    expect(hosts("https://stats.bis.org@evil.example/x")).toEqual(["evil.example"]);
+    expect(hosts("https://stats.bis.org.evil.example/x")).toEqual(["stats.bis.org.evil.example"]);
+    expect(hosts(SPC + " | https://evil.example/layer.json, EPSG:3857, {id}")).toEqual(["evil.example"]);
   });
 
   it("refuses a port, subdomain or plain-http variant of an allowed host", () => {
-    expect(disallowedDataHosts("https://sdmx.oecd.org:8443/public/rest/data/X")).toEqual(["sdmx.oecd.org:8443"]);
-    expect(disallowedDataHosts("https://evil.ec.europa.eu/eurostat/api/x")).toEqual(["evil.ec.europa.eu"]);
-    expect(disallowedDataHosts("http://sdmx.oecd.org/public/rest/data/X")).toEqual(["http://sdmx.oecd.org"]);
-    expect(disallowedDataHosts("http://geonode.pacificdata.org/layer.json")).toEqual(["http://geonode.pacificdata.org"]);
+    expect(hosts("https://sdmx.oecd.org:8443/public/rest/data/X")).toEqual(["sdmx.oecd.org:8443"]);
+    expect(hosts("https://evil.ec.europa.eu/eurostat/api/x")).toEqual(["evil.ec.europa.eu"]);
+    expect(hosts("http://sdmx.oecd.org/public/rest/data/X")).toEqual(["http://sdmx.oecd.org"]);
+    expect(hosts("http://geonode.pacificdata.org/layer.json")).toEqual(["http://geonode.pacificdata.org"]);
   });
 
   it("refuses control characters the URL parser would silently drop", () => {
-    expect(disallowedDataHosts("https://ev\nil.example/x")).toEqual(["(control characters)"]);
+    expect(hosts("https://ev\nil.example/x")).toEqual(["(control characters)"]);
   });
 });
 
 describe("visualReferenceProblems", () => {
   it("rejects links that are not http(s)", () => {
-    expect(visualReferenceProblems({ id: "a", dataLink: "javascript:alert(1)" })).toHaveLength(1);
-    expect(visualReferenceProblems({ id: "a", metadataLink: "https://pacificdata.org/x" })).toEqual([]);
+    expect(visualReferenceProblems({ id: "a", dataLink: "javascript:alert(1)" }, DEPLOYMENT)).toHaveLength(1);
+    expect(visualReferenceProblems({ id: "a", metadataLink: "https://pacificdata.org/x" }, DEPLOYMENT)).toEqual([]);
   });
 });
 
 describe("dashboardReferenceProblems", () => {
   it("names the offending visual and reports malformed configs", () => {
     const config = { rows: [{ columns: [{ id: "ok", data: SPC }, { id: "bad", data: ["https://evil.example/d"] }] }] };
-    expect(dashboardReferenceProblems(config)).toEqual([
+    expect(dashboardReferenceProblems(config, DEPLOYMENT)).toEqual([
       "visual bad loads data from evil.example, which is not a registered SDMX provider",
     ]);
-    expect(dashboardReferenceProblems({ rows: "nope" })).toEqual(["the dashboard config is malformed"]);
+    expect(dashboardReferenceProblems({ rows: "nope" }, DEPLOYMENT)).toEqual(["the dashboard config is malformed"]);
+  });
+});
+
+describe("validateDashboard", () => {
+  const line = (data: string) => ({ id: "d", rows: [{ columns: [{ id: "a", type: "line", xAxisConcept: "TIME_PERIOD", data }] }] });
+
+  it("accepts a well-formed dashboard on the deployment's providers", () => {
+    expect(validateDashboard(line(SPC), DEPLOYMENT)).toEqual({ ok: true, config: line(SPC) });
+  });
+
+  it("names where a config breaks the schema or the data rules", () => {
+    expect(validateDashboard({ id: "d", rows: [{ columns: [{ id: "a", type: "line", data: SPC }] }] }, DEPLOYMENT)).toEqual({
+      ok: false,
+      problems: ["rows[0].columns[0].xAxisConcept: xAxisConcept is required for non-note visuals"],
+    });
+    expect(validateDashboard(line("https://evil.example/d"), DEPLOYMENT)).toEqual({
+      ok: false,
+      problems: ["rows[0].columns[0].data: visual a loads data from evil.example, which is not a registered SDMX provider"],
+    });
   });
 });
 
@@ -130,7 +152,7 @@ describe("sanitizeDashboard", () => {
 });
 
 describe("gateway data URL guard", () => {
-  const refusal = (url: string) => dataUrlRefusal(url, DEPLOYMENT_PROVIDERS);
+  const refusal = (url: string) => dataUrlRefusal(url, DEPLOYMENT.providers);
 
   it("allows registered providers and refuses everything else", () => {
     expect(refusal(SPC)).toBeNull();
@@ -151,7 +173,7 @@ describe("gateway data URL guard", () => {
     const calls: unknown[] = [];
     const tools = filterMcpTools({
       probe_data_url: { execute: async (...args: unknown[]) => { calls.push(args[0]); return "fetched"; } },
-    });
+    }, DEPLOYMENT.providers);
     const probe = tools.probe_data_url;
     if (!probe || !("execute" in probe) || typeof probe.execute !== "function") throw new Error("probe tool missing");
     expect(await probe.execute({ data_url: SPC }, {})).toBe("fetched");

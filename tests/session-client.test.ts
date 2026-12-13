@@ -14,7 +14,6 @@ import {
   unpublishSession,
   type SessionData,
 } from "@sdmx-surfer/core/session";
-import { profile } from "@sdmx-surfer/core/profile";
 
 beforeEach(() => {
   mockFetch.mockReset();
@@ -261,7 +260,7 @@ describe("session client", () => {
         authorDisplayName: "Pacific Data Team",
         publicTitle: "Shared dashboard",
         publicDescription: "Description",
-      });
+      }, "Test Surfer");
 
       expect(result).toEqual({
         ok: true,
@@ -289,9 +288,9 @@ describe("session client", () => {
       await expect(publishSession("any", {
         authorDisplayName: "Pacific Data Team",
         publicTitle: "Shared dashboard",
-      })).resolves.toEqual({
+      }, "Test Surfer")).resolves.toEqual({
         ok: false,
-        message: "Couldn't reach " + profile.product.name + ". Check your connection and try again.",
+        message: "Couldn't reach Test Surfer. Check your connection and try again.",
       });
     });
 
@@ -308,7 +307,7 @@ describe("session client", () => {
       await expect(publishSession("sess", {
         authorDisplayName: "Pacific Data Team",
         publicTitle: "Shared dashboard",
-      })).resolves.toEqual({
+      }, "Test Surfer")).resolves.toEqual({
         ok: false,
         message: "You have reached the limit of 10 published dashboards. Unpublish one to publish another.",
       });
@@ -320,7 +319,7 @@ describe("session client", () => {
       await expect(publishSession("missing", {
         authorDisplayName: "Pacific Data Team",
         publicTitle: "Shared dashboard",
-      })).resolves.toEqual({ ok: false, message: "Publishing failed. Try again in a moment." });
+      }, "Test Surfer")).resolves.toEqual({ ok: false, message: "Publishing failed. Try again in a moment." });
     });
   });
 

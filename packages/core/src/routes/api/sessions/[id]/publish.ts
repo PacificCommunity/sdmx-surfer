@@ -6,6 +6,7 @@ import { db, dashboardSessions } from "../../../../db";
 import { checkCsrf } from "../../../../csrf";
 import { checkDashboardQuota } from "../../../../usage-caps";
 import { dashboardReferenceProblems } from "../../../../dashboard-safety";
+import { DEPLOYMENT } from "../../../../deployment";
 import { publishRow, recordAgentEvents } from "../../../../agent-events";
 import type { SDMXDashboardConfig } from "../../../../types";
 
@@ -99,7 +100,7 @@ export async function POST(
     }
 
     const current = history[Math.min(pointer, history.length - 1)];
-    const problems = dashboardReferenceProblems(current);
+    const problems = dashboardReferenceProblems(current, DEPLOYMENT);
     if (problems.length > 0) {
       return NextResponse.json(
         { error: "Cannot publish: " + problems.join("; ") },

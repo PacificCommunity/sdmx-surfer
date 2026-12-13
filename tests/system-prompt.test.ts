@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
+import { agentProfile } from "@sdmx-surfer/core/profile/agent";
 import { getSystemPrompt } from "@sdmx-surfer/core/system-prompt";
 
 describe("system prompt invariants", () => {
-  const prompt = getSystemPrompt();
+  const prompt = getSystemPrompt(DEPLOYMENT, agentProfile);
 
   it("leaves no Highcharts vocabulary in the ECharts authoring instructions", () => {
     expect(prompt).not.toMatch(/highcharts|plotOptions|stacking|"title": \{ "text"/i);

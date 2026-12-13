@@ -10,6 +10,7 @@ import { DashboardExportMenu } from "../../../components/dashboard-export-menu";
 import { AppHeader } from "../../../components/app-header";
 import { AppFooter } from "../../../components/app-footer";
 import { prepareStoredDashboard, type PreparedDashboard } from "@sdmx-surfer/core/dashboard-preparation";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 
 const DASHBOARD_CARD_SCROLL_CLASS =
   "max-w-full overflow-x-auto rounded-[var(--radius-xl)] bg-surface-card p-8 shadow-ambient";
@@ -21,7 +22,7 @@ async function loadDashboard(sessionId: string): Promise<PreparedDashboard | nul
   const { configHistory, configPointer } = session;
   if (configHistory.length === 0 || configPointer < 0) return null;
   // Shown and exported the way the builder and the public page show it.
-  return prepareStoredDashboard(configHistory[Math.min(configPointer, configHistory.length - 1)]);
+  return prepareStoredDashboard(configHistory[Math.min(configPointer, configHistory.length - 1)], DEPLOYMENT);
 }
 
 export default function DashboardViewPage() {

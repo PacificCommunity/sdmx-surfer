@@ -2,7 +2,6 @@ import type { UIMessage } from "ai";
 import { translateStoredSession } from "./extra-options";
 import type { SDMXDashboardConfig } from "./types";
 import type { ClientAgentEvent } from "./agent-event-schema";
-import { profile } from "./profile";
 
 export interface SessionData {
   sessionId: string;
@@ -178,9 +177,11 @@ async function publishFailure(res: Response): Promise<string> {
   return "Publishing failed. Try again in a moment.";
 }
 
+/** `productName` names the app in the message shown when it cannot be reached. */
 export async function publishSession(
   sessionId: string,
   input: PublishInput,
+  productName: string,
 ): Promise<PublishOutcome> {
   try {
     const res = await fetch("/api/sessions/" + sessionId + "/publish", {
@@ -200,7 +201,7 @@ export async function publishSession(
       },
     };
   } catch {
-    return { ok: false, message: "Couldn't reach " + profile.product.name + ". Check your connection and try again." };
+    return { ok: false, message: "Couldn't reach " + productName + ". Check your connection and try again." };
   }
 }
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db, dashboardSessions } from "../../../../db";
 import { prepareStoredDashboard } from "../../../../dashboard-preparation";
+import { DEPLOYMENT } from "../../../../deployment";
 import type { SDMXDashboardConfig } from "../../../../types";
 
 const NO_STORE_HEADERS = {
@@ -64,7 +65,7 @@ export async function GET(
     // Dashboards published before the URL, markup and extraOptions rules
     // existed, or before the deployment narrowed its providers, are held to
     // them here on every read (dashboard-preparation.ts).
-    const { config: safeConfig, droppedOptions } = prepareStoredDashboard(stored);
+    const { config: safeConfig, droppedOptions } = prepareStoredDashboard(stored, DEPLOYMENT);
     if (droppedOptions.length > 0) {
       console.warn("[public-dashboard] " + row.id + ": dropped extraOptions keys:", droppedOptions);
     }

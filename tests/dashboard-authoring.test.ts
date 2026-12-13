@@ -3,10 +3,14 @@ import {
   compileDashboardToolConfig,
   dashboardToolConfigSchema,
 } from "@sdmx-surfer/core/dashboard-authoring";
+import { profile } from "@sdmx-surfer/core/profile";
+
+const { mapPresets } = profile.data;
+const toolConfigSchema = dashboardToolConfigSchema(mapPresets);
 
 describe("dashboard authoring compiler", () => {
   it("compiles KPI intent visuals into native value visuals", () => {
-    const parsed = dashboardToolConfigSchema.parse({
+    const parsed = toolConfigSchema.parse({
       id: "demo",
       rows: [
         {
@@ -24,7 +28,7 @@ describe("dashboard authoring compiler", () => {
       ],
     });
 
-    const compiled = compileDashboardToolConfig(parsed);
+    const compiled = compileDashboardToolConfig(parsed, mapPresets);
     const visual = compiled.rows[0].columns[0];
 
     expect(visual.type).toBe("value");
@@ -35,7 +39,7 @@ describe("dashboard authoring compiler", () => {
   });
 
   it("compiles table intent visuals into native table visuals", () => {
-    const parsed = dashboardToolConfigSchema.parse({
+    const parsed = toolConfigSchema.parse({
       id: "demo",
       rows: [
         {
@@ -55,7 +59,7 @@ describe("dashboard authoring compiler", () => {
       ],
     });
 
-    const compiled = compileDashboardToolConfig(parsed);
+    const compiled = compileDashboardToolConfig(parsed, mapPresets);
     const visual = compiled.rows[0].columns[0];
 
     expect(visual.type).toBe("table");
@@ -67,7 +71,7 @@ describe("dashboard authoring compiler", () => {
   });
 
   it("compiles a table without seriesBy (rows only, no legend)", () => {
-    const parsed = dashboardToolConfigSchema.parse({
+    const parsed = toolConfigSchema.parse({
       id: "demo",
       rows: [
         {
@@ -83,13 +87,13 @@ describe("dashboard authoring compiler", () => {
       ],
     });
 
-    const visual = compileDashboardToolConfig(parsed).rows[0].columns[0];
+    const visual = compileDashboardToolConfig(parsed, mapPresets).rows[0].columns[0];
     expect(visual.type).toBe("table");
     expect(visual.legend).toBeUndefined();
   });
 
   it("compiles map intent visuals into native packed map syntax", () => {
-    const parsed = dashboardToolConfigSchema.parse({
+    const parsed = toolConfigSchema.parse({
       id: "map-demo",
       rows: [
         {
@@ -109,7 +113,7 @@ describe("dashboard authoring compiler", () => {
       ],
     });
 
-    const compiled = compileDashboardToolConfig(parsed);
+    const compiled = compileDashboardToolConfig(parsed, mapPresets);
     const visual = compiled.rows[0].columns[0];
 
     expect(visual.type).toBe("map");
@@ -122,7 +126,7 @@ describe("dashboard authoring compiler", () => {
   });
 
   it("preserves native dashboards without modification", () => {
-    const parsed = dashboardToolConfigSchema.parse({
+    const parsed = toolConfigSchema.parse({
       id: "native-demo",
       rows: [
         {
@@ -139,13 +143,13 @@ describe("dashboard authoring compiler", () => {
       ],
     });
 
-    const compiled = compileDashboardToolConfig(parsed);
+    const compiled = compileDashboardToolConfig(parsed, mapPresets);
 
     expect(compiled).toEqual(parsed);
   });
 
   it("rejects fragile chart types without a series dimension", () => {
-    const parsed = dashboardToolConfigSchema.parse({
+    const parsed = toolConfigSchema.parse({
       id: "bad-chart",
       rows: [
         {
@@ -163,13 +167,13 @@ describe("dashboard authoring compiler", () => {
       ],
     });
 
-    expect(() => compileDashboardToolConfig(parsed)).toThrow(
+    expect(() => compileDashboardToolConfig(parsed, mapPresets)).toThrow(
       /requires `seriesBy`/,
     );
   });
 
   function compileChart(chart: Record<string, unknown>) {
-    const parsed = dashboardToolConfigSchema.parse({
+    const parsed = toolConfigSchema.parse({
       id: "composition",
       rows: [
         {
@@ -188,7 +192,7 @@ describe("dashboard authoring compiler", () => {
         },
       ],
     });
-    return compileDashboardToolConfig(parsed).rows[0].columns[0];
+    return compileDashboardToolConfig(parsed, mapPresets).rows[0].columns[0];
   }
 
   it("adds no chart options of its own to a treemap", () => {

@@ -7,6 +7,7 @@ import {
   removeVisual,
   withText,
 } from "@sdmx-surfer/core/dashboard-edit";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import type { SDMXDashboardConfig, SDMXVisualConfig } from "@sdmx-surfer/core/types";
 
 const PDH =
@@ -26,6 +27,7 @@ describe("prepareDashboardEdit", () => {
   it("removes markup from text, says where, and leaves the data address alone", () => {
     const result = prepareDashboardEdit(
       dashboard([visual("a")], [visual("b", { title: { text: 'Population<img src=x onerror="alert(1)">' } })]),
+      DEPLOYMENT,
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -37,6 +39,7 @@ describe("prepareDashboardEdit", () => {
   it("refuses data from a host that is not a registered provider", () => {
     const result = prepareDashboardEdit(
       dashboard([visual("a", { data: "https://evil.example/rest/data/X" })]),
+      DEPLOYMENT,
     );
     expect(result).toEqual({
       ok: false,
@@ -47,6 +50,7 @@ describe("prepareDashboardEdit", () => {
   it("refuses an unknown chart type with the field it is in", () => {
     const result = prepareDashboardEdit(
       dashboard([{ ...visual("a"), type: "sparkle" } as unknown as SDMXVisualConfig]),
+      DEPLOYMENT,
     );
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -56,6 +60,7 @@ describe("prepareDashboardEdit", () => {
   it("drops chart options that could draw figures and reports them", () => {
     const result = prepareDashboardEdit(
       dashboard([visual("a", { extraOptions: { graphic: [{ type: "text" }], grid: { left: 40 } } })]),
+      DEPLOYMENT,
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -64,7 +69,7 @@ describe("prepareDashboardEdit", () => {
   });
 
   it("reports no changes for a clean edit", () => {
-    const result = prepareDashboardEdit(dashboard([visual("a", { title: { text: "Aged < 15" } })]));
+    const result = prepareDashboardEdit(dashboard([visual("a", { title: { text: "Aged < 15" } })]), DEPLOYMENT);
     expect(result).toMatchObject({ ok: true, changes: [] });
   });
 });

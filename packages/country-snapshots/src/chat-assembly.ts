@@ -3,9 +3,11 @@ import { z } from "zod";
 import {
   compileDashboardToolConfig,
   dashboardToolConfigSchema,
+  type DashboardToolConfig,
 } from "@sdmx-surfer/core/dashboard-authoring";
 import { resolveDataflowNamesFromConfig } from "@sdmx-surfer/core/dataflow-names";
-import { dashboardReferenceProblems, droppedOptionsNotice, sanitizeDashboard } from "@sdmx-surfer/core/dashboard-safety";
+import { droppedOptionsNotice, sanitizeDashboard, validateDashboard } from "@sdmx-surfer/core/dashboard-safety";
+import type { Deployment } from "@sdmx-surfer/core/deployment-config";
 import { getConfigTitle } from "@sdmx-surfer/core/dashboard-schema";
 import { getMode, catalogueTool } from "./catalogue-access";
 import {
@@ -63,8 +65,8 @@ export const chatRequestSchema = z.object({
  * NOTE: cache_control must sit on MESSAGE-level providerOptions — the
  * provider silently ignores it at the streamText call level.
  */
-export function buildSystemMessages(ctx: SnapshotContext) {
-  const { stable, dynamic } = buildSnapshotSystemPromptParts({ ctx });
+export function buildSystemMessages(ctx: SnapshotContext, baseSystemPrompt: string) {
+  const { stable, dynamic } = buildSnapshotSystemPromptParts({ ctx, baseSystemPrompt });
   return [
     {
       role: "system" as const,
@@ -78,29 +80,29 @@ export function buildSystemMessages(ctx: SnapshotContext) {
 }
 
 /** The stable system message alone — the minimal prefix a warm needs. */
-export function buildStableSystemMessage(ctx: SnapshotContext) {
-  return buildSystemMessages(ctx)[0];
+export function buildStableSystemMessage(ctx: SnapshotContext, baseSystemPrompt: string) {
+  return buildSystemMessages(ctx, baseSystemPrompt)[0];
 }
 
-export function buildUpdateDashboardTool() {
+export function buildUpdateDashboardTool(deployment: Deployment) {
   return tool({
     description:
       "Send a dashboard configuration to the live preview. " +
       "Prefer the simplified authoring schema (intent visuals like kpi, chart, table, map, note). " +
       "Always send the complete config, not just changed parts.",
-    inputSchema: z.object({ config: dashboardToolConfigSchema }),
+    inputSchema: z.object({ config: dashboardToolConfigSchema(deployment.profile.data.mapPresets) }),
     execute: async ({
       config,
     }: {
-      config: z.infer<typeof dashboardToolConfigSchema>;
+      config: DashboardToolConfig;
     }) => {
-      const compiled = compileDashboardToolConfig(config);
-      const problems = dashboardReferenceProblems(compiled);
-      if (problems.length > 0) {
+      const compiled = compileDashboardToolConfig(config, deployment.profile.data.mapPresets);
+      const validation = validateDashboard(compiled, deployment);
+      if (!validation.ok) {
         return {
           success: false,
           error:
-            "Not applied: " + problems.join("; ") +
+            "Not applied: " + validation.problems.join("; ") +
             ". Data URLs must come from build_data_url for a registered endpoint.",
         };
       }
@@ -134,19 +136,20 @@ export function buildUpdateDashboardTool() {
 export function buildSnapshotTools(
   rawMcpTools: Record<string, unknown>,
   mode: SnapshotChatMode,
+  deployment: Deployment,
 ): Record<string, unknown> {
   // Narrow to the model-facing workflow set. This MUST happen here rather than
   // in the routes: the chat and warm routes both call this helper, and their
   // cached prompt prefixes (tools → system → messages) have to stay
   // byte-identical or the warm-up stops priming the chat turn's cache.
-  const mcpTools = filterMcpTools(rawMcpTools);
+  const mcpTools = filterMcpTools(rawMcpTools, deployment.providers);
   if (mode === "index") {
     return {
       ...mcpTools, // index mode is allowed to mutate
       ...(getMode() === "tool"
         ? { list_catalogue_indicators: catalogueTool }
         : {}),
-      update_dashboard: buildUpdateDashboardTool(),
+      update_dashboard: buildUpdateDashboardTool(deployment),
     };
   }
   const safeMcpTools = Object.fromEntries(

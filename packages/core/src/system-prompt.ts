@@ -1,8 +1,6 @@
-import { DEPLOYMENT_PROVIDERS } from "./deployment";
+import type { Deployment } from "./deployment-config";
 import type { DeploymentProviders } from "./deployment-providers";
 import type { EndpointInfo } from "./endpoints-registry";
-import { agentProfile } from "./profile/agent";
-import { profile } from "./profile";
 import type { MapPreset, SurferAgentProfile } from "./profile/types";
 
 /**
@@ -15,17 +13,19 @@ export const DASHBOARD_PACING_STEPS = 10;
 /**
  * The builder's system prompt: the generic workflow, schema and rules from
  * this file, with the organisation's identity, principles, provider
- * conventions and examples from its agent profile (profiles/<org>/agent.ts).
+ * conventions and examples from its agent profile (profiles/<org>/agent.ts),
+ * and the providers, map presets and geography dimension of the deployment.
  */
-export function getSystemPrompt(): string {
+export function getSystemPrompt(deployment: Deployment, agentProfile: SurferAgentProfile): string {
   const a = agentProfile;
+  const { data } = deployment.profile;
   return [
     a.identity + "\n\n" + SYSTEM_PROMPT_BODY,
     ...a.principles,
     conversationStrategy(a),
-    configSchemaDocs(profile.data.geoDimension, profile.data.mapPresets),
+    configSchemaDocs(data.geoDimension, data.mapPresets),
     DISCOVERY_WORKFLOW,
-    endpointRules(DEPLOYMENT_PROVIDERS, profile.data.defaultEndpoint),
+    endpointRules(deployment.providers, data.defaultEndpoint),
     DATA_URL_TIPS,
     ...a.conventions,
     UNITS_AND_SCALE,

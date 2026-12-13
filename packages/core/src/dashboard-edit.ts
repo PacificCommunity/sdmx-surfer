@@ -4,11 +4,8 @@
 // `sanitizeDashboard` on save and on every public read, and stays the
 // authority, since a browser can always be bypassed.
 
-import {
-  dashboardConfigSchema,
-  formatDashboardConfigError,
-} from "./dashboard-schema";
-import { sanitizeDashboard } from "./dashboard-safety";
+import type { Deployment } from "./deployment-config";
+import { sanitizeDashboard, validateDashboard } from "./dashboard-safety";
 import type {
   SDMXComponentType,
   SDMXDashboardConfig,
@@ -57,16 +54,14 @@ function changedTextPaths(before: unknown, after: unknown, path: string): string
 
 /**
  * Check a hand-edited definition and make it safe to render: the dashboard
- * schema (which also refuses data from unregistered hosts and non-http
- * links), then the same sanitising the server applies (markup out of text,
- * `extraOptions` held to presentation settings).
+ * schema and the deployment's data and link rules (validateDashboard), then
+ * the same sanitising the server applies (markup out of text, `extraOptions`
+ * held to presentation settings).
  */
-export function prepareDashboardEdit(input: unknown): PreparedEdit {
-  const validation = dashboardConfigSchema.safeParse(input);
-  if (!validation.success) {
-    return { ok: false, problem: formatDashboardConfigError(validation.error) };
-  }
-  const validated = validation.data as SDMXDashboardConfig;
+export function prepareDashboardEdit(input: unknown, deployment: Deployment): PreparedEdit {
+  const validation = validateDashboard(input, deployment);
+  if (!validation.ok) return { ok: false, problem: validation.problems[0] };
+  const validated = validation.config;
   const { config, droppedOptions } = sanitizeDashboard(validated);
 
   const changes: string[] = [];

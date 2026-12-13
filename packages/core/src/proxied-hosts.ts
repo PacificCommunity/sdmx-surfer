@@ -22,8 +22,7 @@
  * proxied.
  */
 
-import { DEPLOYMENT_PROVIDERS } from "./deployment";
-import type { DeploymentProviders } from "./deployment-providers";
+import type { Deployment } from "./deployment-config";
 
 export interface ProxiedHostConfig {
   reason: "key" | "cors";
@@ -69,22 +68,12 @@ export const PROXIED_HOSTS: Record<string, ProxiedHostConfig> = {
 };
 
 /**
- * The proxied hosts that belong to providers in scope. A Map, so a looked-up
- * host such as "constructor" finds nothing rather than Object.prototype's
- * members.
+ * The proxied hosts that belong to the deployment's providers. A Map, so a
+ * looked-up host such as "constructor" finds nothing rather than
+ * Object.prototype's members.
  */
-export function proxiedHostsFor(
-  providers: DeploymentProviders,
-): ReadonlyMap<string, ProxiedHostConfig> {
+export function proxiedHosts(deployment: Deployment): ReadonlyMap<string, ProxiedHostConfig> {
   return new Map(
-    Object.entries(PROXIED_HOSTS).filter(([host]) => providers.forUrl("https://" + host + "/")),
+    Object.entries(PROXIED_HOSTS).filter(([host]) => deployment.providers.forUrl("https://" + host + "/")),
   );
 }
-
-/** What this deployment's proxy forwards. */
-export const DEPLOYMENT_PROXIED_HOSTS: ReadonlyMap<string, ProxiedHostConfig> =
-  proxiedHostsFor(DEPLOYMENT_PROVIDERS);
-
-export const DEPLOYMENT_PROXIED_HOST_NAMES: ReadonlySet<string> = new Set(
-  DEPLOYMENT_PROXIED_HOSTS.keys(),
-);

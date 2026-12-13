@@ -8,6 +8,7 @@ import type { DeploymentProviders } from "./deployment-providers";
 import type { Navigation } from "./navigation";
 import type { SurferPlugin } from "./plugins/types";
 import { profile } from "./profile";
+import { proxiedHosts, type ProxiedHostConfig } from "./proxied-hosts";
 
 export const DEPLOYMENT: Deployment = createDeployment(profile);
 
@@ -19,6 +20,12 @@ export const PLUGINS: readonly SurferPlugin[] = DEPLOYMENT.plugins;
 
 /** Header, footer and Explore links, arranged. Client-safe. */
 export const NAVIGATION: Navigation = DEPLOYMENT.navigation;
+
+/** What this deployment's SDMx proxy forwards, by host. */
+export const DEPLOYMENT_PROXIED_HOSTS: ReadonlyMap<string, ProxiedHostConfig> = proxiedHosts(DEPLOYMENT);
+
+/** The hosts the browser's fetch wrapper sends through the proxy. */
+export const DEPLOYMENT_PROXIED_HOST_NAMES: ReadonlySet<string> = new Set(DEPLOYMENT_PROXIED_HOSTS.keys());
 
 /** Whether the deployment uses the plugin with this id. */
 export function isPluginEnabled(id: string): boolean {

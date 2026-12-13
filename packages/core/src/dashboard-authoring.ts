@@ -6,12 +6,9 @@ import {
   textConfigSchema,
   visualConfigSchema,
 } from "./dashboard-schema";
-import { profile } from "./profile";
+import type { MapPreset } from "./profile/types";
 
 const DEFAULT_VALUE_CONCEPT = "OBS_VALUE";
-
-// Map boundary layers the organisation offers by name (profile.data.mapPresets).
-const MAP_PRESET_IDS = profile.data.mapPresets.map((preset) => preset.id);
 
 const authoringTextSchema = z.union([localizedStringSchema, textConfigSchema]);
 
@@ -109,36 +106,31 @@ const chartIntentSchema = commonVisualSchema.extend({
     .optional(),
 });
 
-const mapIntentSchema = commonVisualSchema.extend({
-  kind: z.literal("map"),
-  dataUrl: z.string().min(1),
-  geoDimension: z.string(),
-  // A preset name the profile offers, as an enum so the tool's JSON schema
-  // lists them. Without presets the property is left out and the map names
-  // its own layer: a property no value satisfies serialises to `{ not: {} }`,
-  // which some model providers reject in a tool schema.
-  ...(MAP_PRESET_IDS.length > 0
-    ? { geoPreset: z.enum(MAP_PRESET_IDS as [string, ...string[]]).optional() }
-    : {}),
-  geoJsonUrl: z.string().url().optional(),
-  projection: z.string().optional(),
-  joinProperty: z.string().optional(),
-  colorScheme: z.string().optional(),
-});
+// presetIds: the map boundary layers the deployment offers by name
+// (profile.data.mapPresets).
+function mapIntentSchemaFor(presetIds: readonly string[]) {
+  return commonVisualSchema.extend({
+    kind: z.literal("map"),
+    dataUrl: z.string().min(1),
+    geoDimension: z.string(),
+    // A preset name the profile offers, as an enum so the tool's JSON schema
+    // lists them. Without presets the property is left out and the map names
+    // its own layer: a property no value satisfies serialises to `{ not: {} }`,
+    // which some model providers reject in a tool schema.
+    ...(presetIds.length > 0
+      ? { geoPreset: z.enum(presetIds as [string, ...string[]]).optional() }
+      : {}),
+    geoJsonUrl: z.string().url().optional(),
+    projection: z.string().optional(),
+    joinProperty: z.string().optional(),
+    colorScheme: z.string().optional(),
+  });
+}
 
 const nativeVisualWrapperSchema = z.object({
   mode: z.literal("native"),
   config: visualConfigSchema,
 });
-
-export const authoringVisualSchema = z.union([
-  noteIntentSchema,
-  kpiIntentSchema,
-  tableIntentSchema,
-  chartIntentSchema,
-  mapIntentSchema,
-  nativeVisualWrapperSchema,
-]);
 
 const authoringHeaderFooterSchema = z
   .object({
@@ -147,27 +139,44 @@ const authoringHeaderFooterSchema = z
   })
   .optional();
 
-export const dashboardAuthoringSchema = z.object({
-  id: z.string().describe("Unique dashboard identifier"),
-  languages: z.array(z.string()).optional(),
-  colCount: z.number().optional(),
-  header: authoringHeaderFooterSchema,
-  footer: authoringHeaderFooterSchema,
-  dataflows: z
-    .record(z.string(), z.string())
-    .optional()
-    .describe("Map of dataflow ID → human-readable name, e.g. { DF_POP: 'Population' }"),
-  rows: z.array(
-    z.object({
-      columns: z.array(authoringVisualSchema).min(1),
-    }),
-  ),
-});
+function dashboardAuthoringSchemaFor(presetIds: readonly string[]) {
+  const authoringVisualSchema = z.union([
+    noteIntentSchema,
+    kpiIntentSchema,
+    tableIntentSchema,
+    chartIntentSchema,
+    mapIntentSchemaFor(presetIds),
+    nativeVisualWrapperSchema,
+  ]);
+  return z.object({
+    id: z.string().describe("Unique dashboard identifier"),
+    languages: z.array(z.string()).optional(),
+    colCount: z.number().optional(),
+    header: authoringHeaderFooterSchema,
+    footer: authoringHeaderFooterSchema,
+    dataflows: z
+      .record(z.string(), z.string())
+      .optional()
+      .describe("Map of dataflow ID → human-readable name, e.g. { DF_POP: 'Population' }"),
+    rows: z.array(
+      z.object({
+        columns: z.array(authoringVisualSchema).min(1),
+      }),
+    ),
+  });
+}
 
-export const dashboardToolConfigSchema = z.union([
-  dashboardAuthoringSchema,
-  dashboardConfigSchema,
-]);
+/**
+ * What update_dashboard takes: the authoring schema, offering these map
+ * presets by name, or a native config. Built once per deployment by the
+ * routes that offer the tool.
+ */
+export function dashboardToolConfigSchema(mapPresets: readonly MapPreset[]) {
+  return z.union([
+    dashboardAuthoringSchemaFor(mapPresets.map((preset) => preset.id)),
+    dashboardConfigSchema,
+  ]);
+}
 
 type NativeVisualConfig = z.infer<typeof visualConfigSchema>;
 type NativeDashboardConfig = z.infer<typeof dashboardConfigSchema>;
@@ -175,13 +184,14 @@ type NoteIntent = z.infer<typeof noteIntentSchema>;
 type KpiIntent = z.infer<typeof kpiIntentSchema>;
 type TableIntent = z.infer<typeof tableIntentSchema>;
 type ChartIntent = z.infer<typeof chartIntentSchema>;
-type MapIntent = z.infer<typeof mapIntentSchema>;
+type MapIntent = z.infer<ReturnType<typeof mapIntentSchemaFor>>;
 type NativeVisualWrapper = z.infer<typeof nativeVisualWrapperSchema>;
-type AuthoringVisual = z.infer<typeof authoringVisualSchema>;
+type DashboardAuthoringSchema = ReturnType<typeof dashboardAuthoringSchemaFor>;
+type AuthoringVisual = z.infer<DashboardAuthoringSchema>["rows"][number]["columns"][number];
 type NativeTextConfig = z.infer<typeof textConfigSchema>;
 
-export type DashboardAuthoringConfig = z.infer<typeof dashboardAuthoringSchema>;
-export type DashboardToolConfig = z.infer<typeof dashboardToolConfigSchema>;
+export type DashboardAuthoringConfig = z.infer<DashboardAuthoringSchema>;
+export type DashboardToolConfig = z.infer<ReturnType<typeof dashboardToolConfigSchema>>;
 
 function toTextConfig(
   value?: z.infer<typeof authoringTextSchema>,
@@ -352,10 +362,10 @@ function compileChart(intent: ChartIntent): NativeVisualConfig {
   };
 }
 
-function compileMap(intent: MapIntent): NativeVisualConfig {
+function compileMap(intent: MapIntent, mapPresets: readonly MapPreset[]): NativeVisualConfig {
   const preset =
-    profile.data.mapPresets.find((p) => p.id === intent.geoPreset) ??
-    (intent.geoJsonUrl ? undefined : profile.data.mapPresets[0]);
+    mapPresets.find((p) => p.id === intent.geoPreset) ??
+    (intent.geoJsonUrl ? undefined : mapPresets[0]);
   const geoJsonUrl = intent.geoJsonUrl ?? preset?.layerUrl;
   const projection = intent.projection ?? preset?.projection;
   const joinProperty = intent.joinProperty ?? preset?.joinProperty;
@@ -395,7 +405,7 @@ function compileMap(intent: MapIntent): NativeVisualConfig {
   };
 }
 
-function compileVisual(visual: AuthoringVisual): NativeVisualConfig {
+function compileVisual(visual: AuthoringVisual, mapPresets: readonly MapPreset[]): NativeVisualConfig {
   if ("mode" in visual && visual.mode === "native") {
     return visual.config as NativeVisualConfig;
   }
@@ -412,7 +422,7 @@ function compileVisual(visual: AuthoringVisual): NativeVisualConfig {
     case "chart":
       return compileChart(intentVisual);
     case "map":
-      return compileMap(intentVisual);
+      return compileMap(intentVisual, mapPresets);
   }
 
   throw new Error("Unsupported authoring visual.");
@@ -428,15 +438,17 @@ function isNativeDashboardConfig(
   );
 }
 
+/** The native config for an update_dashboard call; maps take their layer from `mapPresets`. */
 export function compileDashboardToolConfig(
   config: DashboardToolConfig,
+  mapPresets: readonly MapPreset[],
 ): DashboardConfigInput {
   if (isNativeDashboardConfig(config)) {
     return config as DashboardConfigInput;
   }
 
   const rows = config.rows.map((row) => ({
-    columns: row.columns.map(compileVisual),
+    columns: row.columns.map((visual) => compileVisual(visual, mapPresets)),
   }));
 
   return {

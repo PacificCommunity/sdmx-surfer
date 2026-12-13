@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { getDashboardTitle } from "./dashboard-text";
-import { visualReferenceProblems } from "./dashboard-safety";
+
+// The shape of a native dashboard config, as the library reads it. Which
+// hosts a config may fetch from and link to depends on the deployment, so
+// those rules live in dashboard-safety.ts; validateDashboard applies both.
 
 export const localizedStringSchema = z.union([
   z.string(),
@@ -98,10 +101,6 @@ export const visualConfigSchema = z
         });
       }
     }
-
-    for (const message of visualReferenceProblems(config)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ["data"] });
-    }
   });
 
 export const dashboardConfigSchema = z
@@ -139,13 +138,8 @@ export const dashboardConfigSchema = z
 
 export type DashboardConfigInput = z.infer<typeof dashboardConfigSchema>;
 
-export function formatDashboardConfigError(error: z.ZodError): string {
-  const issue = error.issues[0];
-
-  if (!issue) {
-    return "Dashboard config is invalid.";
-  }
-
+/** "rows[0].columns[1].data: <message>": an issue and where it is. */
+export function formatDashboardIssue(issue: z.ZodError["issues"][number]): string {
   const path =
     issue.path.length > 0
       ? issue.path

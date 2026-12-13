@@ -12,6 +12,7 @@ import {
 import {
   compileDashboardToolConfig,
   dashboardToolConfigSchema,
+  type DashboardToolConfig,
 } from "../../dashboard-authoring";
 import { DASHBOARD_PACING_STEPS, getSystemPrompt } from "../../system-prompt";
 import {
@@ -21,9 +22,11 @@ import {
 import { createRequestLogger } from "../../logger";
 import { createTurnTimer } from "../../turn-timings";
 import { resolveDataflowNamesFromConfig } from "../../dataflow-names";
-import { dashboardReferenceProblems, droppedOptionsNotice, sanitizeDashboard } from "../../dashboard-safety";
+import { droppedOptionsNotice, sanitizeDashboard, validateDashboard } from "../../dashboard-safety";
 import { indicatorCoverageTool } from "../../coverage/tool";
+import { DEPLOYMENT } from "../../deployment";
 import { profile } from "../../profile";
+import { agentProfile } from "../../profile/agent";
 import { sanitizeToolInputs } from "../../sanitize-messages";
 import { filterMcpTools } from "../../mcp-tool-policy";
 import { currentDashboardContext } from "../../dashboard-messages";
@@ -34,6 +37,9 @@ import {
   toolEventRow,
 } from "../../agent-events";
 import type { SDMXDashboardConfig } from "../../types";
+
+// update_dashboard's input, offering the deployment's map presets by name.
+const DASHBOARD_TOOL_CONFIG_SCHEMA = dashboardToolConfigSchema(profile.data.mapPresets);
 
 // Upper bounds on user-controlled strings before they touch the model.
 // The chat turn cap is generous — well above typical long sessions — while
@@ -108,7 +114,7 @@ export async function POST(req: Request) {
 
   // Usage caps: global AI budget (everyone) + per-user daily turns (open tier;
   // admins exempt). Refuse before any model spend if a limit is reached.
-  const cap = await checkChatAllowed(userId, session.user.role);
+  const cap = await checkChatAllowed(userId, session.user.role, profile.product.name);
   if (!cap.allowed) {
     return Response.json(
       { error: cap.reason, message: cap.message },
@@ -145,7 +151,7 @@ export async function POST(req: Request) {
 
     // Offer the model only the documented discovery workflow; the app calls
     // the rest (diagram, code usage) directly in its own routes.
-    const mcpTools = filterMcpTools(await sharedMcpTools());
+    const mcpTools = filterMcpTools(await sharedMcpTools(), DEPLOYMENT.providers);
 
     const sanitizedMessages = sanitizeToolInputs(
       messages as Array<Record<string, unknown>>,
@@ -160,7 +166,7 @@ export async function POST(req: Request) {
     const tier2Knowledge = extractKnowledgeFromMessages(modelMessages);
     const tier2Summary = formatKnowledgeSummary(tier2Knowledge);
 
-    const systemPromptBase = getSystemPrompt();
+    const systemPromptBase = getSystemPrompt(DEPLOYMENT, agentProfile);
     const previewRepairPrompt = previewError
       ? "## Preview Repair Context\n\n" +
         "The previous dashboard render failed in the live preview. " +
@@ -241,23 +247,23 @@ export async function POST(req: Request) {
             "The app will compile it to the native dashboard config. " +
             "You may also use native passthrough when needed. " +
             "Always send the complete config, not just changed parts.",
-          inputSchema: z.object({ config: dashboardToolConfigSchema }),
+          inputSchema: z.object({ config: DASHBOARD_TOOL_CONFIG_SCHEMA }),
           execute: async (
             {
               config,
             }: {
-              config: z.infer<typeof dashboardToolConfigSchema>;
+              config: DashboardToolConfig;
             },
             { toolCallId },
           ) => {
-            const compiledConfig = compileDashboardToolConfig(config);
-            const problems = dashboardReferenceProblems(compiledConfig);
-            if (problems.length > 0) {
+            const compiledConfig = compileDashboardToolConfig(config, profile.data.mapPresets);
+            const validation = validateDashboard(compiledConfig, DEPLOYMENT);
+            if (!validation.ok) {
               events.addRunning(toolCallId, currentStep, dashboardRejectedRow());
               return {
                 success: false,
                 error:
-                  "Not applied: " + problems.join("; ") +
+                  "Not applied: " + validation.problems.join("; ") +
                   ". Data URLs must come from probe_data_url or build_data_url for a registered endpoint.",
               };
             }

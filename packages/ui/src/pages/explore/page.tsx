@@ -9,7 +9,6 @@ import { BrandField } from "../../components/brand-field";
 import { NAVIGATION } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import {
-  FRAMEWORKS,
   frameworkEntry,
   isFramework,
   isTopic,
@@ -38,15 +37,15 @@ interface CountryResult {
 }
 
 function CategoryBadge({ category }: { category: Category }) {
-  if (isFramework(category)) {
-    const fw = frameworkEntry(category.id);
+  if (isFramework(category, profile.catalogue)) {
+    const fw = frameworkEntry(category.id, profile.catalogue);
     return (
       <span className="inline-flex items-center rounded-[var(--radius-sm)] bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary ring-1 ring-inset ring-primary/20">
         {fw?.short || category.name}
       </span>
     );
   }
-  const colors = topicBadgeColors(category.id);
+  const colors = topicBadgeColors(category.id, profile.catalogue);
   return (
     <span className={"inline-flex items-center rounded-[var(--radius-sm)] px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset " + colors.bg + " " + colors.text + " " + colors.ring}>
       {category.name}
@@ -55,9 +54,9 @@ function CategoryBadge({ category }: { category: Category }) {
 }
 
 function DataflowCard({ df }: { df: Dataflow }) {
-  const topics = (df.categories || []).filter(isTopic);
-  const devFrameworks = (df.categories || []).filter(isFramework);
-  const icon = primaryCategoryIcon(df.categories);
+  const topics = (df.categories || []).filter((c) => isTopic(c, profile.catalogue));
+  const devFrameworks = (df.categories || []).filter((c) => isFramework(c, profile.catalogue));
+  const icon = primaryCategoryIcon(df.categories, profile.catalogue);
 
   return (
     <Link
@@ -215,7 +214,7 @@ export default function ExplorePage() {
     const counts = new Map<string, { name: string; count: number }>();
     for (const df of dataflows) {
       for (const c of df.categories || []) {
-        if (isTopic(c)) {
+        if (isTopic(c, profile.catalogue)) {
           const existing = counts.get(c.id);
           if (existing) {
             existing.count++;
@@ -257,7 +256,7 @@ export default function ExplorePage() {
     if (selectedTopic) {
       result = result.filter((df) =>
         (df.categories || []).some(
-          (c) => isTopic(c) && c.id === selectedTopic,
+          (c) => isTopic(c, profile.catalogue) && c.id === selectedTopic,
         ),
       );
     }
@@ -271,10 +270,10 @@ export default function ExplorePage() {
     const used = new Set<string>();
 
     // Group by each dev framework in order
-    for (const fw of FRAMEWORKS) {
+    for (const fw of profile.catalogue.frameworks.list) {
       const members = filtered.filter((df) =>
         (df.categories || []).some(
-          (c) => isFramework(c) && c.id === fw.id,
+          (c) => isFramework(c, profile.catalogue) && c.id === fw.id,
         ),
       );
       if (members.length > 0) {
@@ -383,7 +382,7 @@ export default function ExplorePage() {
               All
             </button>
             {availableTopics.map((t) => {
-              const colors = topicBadgeColors(t.id);
+              const colors = topicBadgeColors(t.id, profile.catalogue);
               const active = selectedTopic === t.id;
               return (
                 <button

@@ -1,6 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { routeManifests } from "@sdmx-surfer/core/routes/app-routes";
 import { readSource } from "./helpers/source-imports";
 import { ROUTES as PDH_ROUTES } from "../surfer.routes";
 import { ROUTES as REFERENCE_ROUTES } from "../apps/reference/surfer.routes";
@@ -26,7 +27,11 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   // Supported: the deployment, its profile and the contracts
   "@sdmx-surfer/core/profile": { status: "supported", why: "the deployment's client-safe profile" },
   "@sdmx-surfer/core/profile/types": { status: "supported", why: "SurferProfile and SurferAgentProfile, which an app writes" },
+  "@sdmx-surfer/core/profile/define": { status: "supported", why: "a profile from an adopter's settings, with neutral defaults" },
+  "@sdmx-surfer/core/profile/define-agent": { status: "supported", why: "an agent profile with neutral defaults" },
   "@sdmx-surfer/core/deployment": { status: "supported", why: "isPluginEnabled and the resolved deployment" },
+  "@sdmx-surfer/core/deployment-config": { status: "supported", why: "the Deployment the rules take" },
+  "@sdmx-surfer/core/profile/agent": { status: "supported", why: "the deployment's agent profile, for its prompt" },
   "@sdmx-surfer/core/deployment-providers": { status: "supported", why: "the providers a profile's data settings allow" },
   "@sdmx-surfer/core/plugins/types": { status: "supported", why: "the plugin contract" },
   "@sdmx-surfer/core/routes/types": { status: "supported", why: "the route manifest contract" },
@@ -58,6 +63,7 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   "@sdmx-surfer/core/bot-protection-client": { status: "framework", why: "the generated instrumentation-client.ts" },
   "@sdmx-surfer/core/routes/manifest": { status: "framework", why: "surfer.routes.ts" },
   "@sdmx-surfer/ui/pages/manifest": { status: "framework", why: "surfer.routes.ts" },
+  "@sdmx-surfer/core/routes/app-routes": { status: "framework", why: "vitest.config.ts" },
 
   // Transitional: the Country Snapshots assistant assembles its own chat
   // route from core's parts; a supported assistant workflow replaces them.
@@ -123,7 +129,7 @@ const CONSUMERS: ReadonlyArray<{ name: string; files: string[]; allowed: readonl
 // Route and page modules the apps' generated files re-export: the manifests
 // already list them.
 const ROUTE_MODULES = new Set(
-  [...PDH_ROUTES.manifests, ...REFERENCE_ROUTES.manifests].flatMap((manifest) => [
+  [...routeManifests(PDH_ROUTES), ...routeManifests(REFERENCE_ROUTES)].flatMap((manifest) => [
     ...manifest.files.map((entry) => entry.module),
     ...(manifest.rootModules ?? []).map((entry) => entry.module),
   ]),

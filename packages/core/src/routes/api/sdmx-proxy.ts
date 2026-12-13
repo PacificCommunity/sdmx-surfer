@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { declaresOversizeBody, readCappedBody } from "../../capped-body";
-import { DEPLOYMENT_PROXIED_HOSTS } from "../../proxied-hosts";
+import { DEPLOYMENT_PROXIED_HOSTS } from "../../deployment";
 import { consumeRateLimit, type RateLimitPolicy } from "../../rate-limit";
 import { requestIp } from "../../request-ip";
 

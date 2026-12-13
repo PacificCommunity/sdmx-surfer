@@ -1,4 +1,4 @@
-import { profile } from "./profile";
+import type { SurferProfile } from "./profile/types";
 
 /**
  * Pictograms for the categories dataflows carry in the catalogue index, as
@@ -15,8 +15,8 @@ export interface CategoryTag {
 }
 
 /** Pictogram path for a category, or null when none applies. */
-export function categoryIconPath(tag: CategoryTag): string | null {
-  return profile.catalogue.icons[tag.scheme + ":" + tag.id] ?? null;
+export function categoryIconPath(tag: CategoryTag, catalogue: SurferProfile["catalogue"]): string | null {
+  return catalogue.icons[tag.scheme + ":" + tag.id] ?? null;
 }
 
 /**
@@ -27,9 +27,10 @@ export function categoryIconPath(tag: CategoryTag): string | null {
  */
 export function primaryCategoryIcon(
   tags: readonly CategoryTag[] | undefined,
+  catalogue: SurferProfile["catalogue"],
 ): { tag: CategoryTag; src: string } | null {
   for (const tag of tags ?? []) {
-    const src = categoryIconPath(tag);
+    const src = categoryIconPath(tag, catalogue);
     if (src) return { tag, src };
   }
   return null;

@@ -25,7 +25,6 @@
  * policy against the full set).
  */
 
-import { DEPLOYMENT_PROVIDERS } from "./deployment";
 import type { DeploymentProviders } from "./deployment-providers";
 import { prepareGatewayRequest } from "./gateway-request";
 
@@ -63,7 +62,7 @@ export function modelFacingMcpTools(): ReadonlySet<string> | null {
  */
 export function filterMcpTools<T extends Record<string, unknown>>(
   tools: T,
-  providers: DeploymentProviders = DEPLOYMENT_PROVIDERS,
+  providers: DeploymentProviders,
 ): Partial<T> {
   const allow = modelFacingMcpTools();
   return Object.fromEntries(

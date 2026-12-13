@@ -6,6 +6,9 @@ import {
   buildStableSystemMessage,
   buildSnapshotTools,
 } from "@sdmx-surfer/country-snapshots/chat-assembly";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
+
+const BASE_PROMPT = "The builder's prompt.";
 
 // Regression guard for the demo-breaking bug where countryCodes was capped
 // at 5 (the compare-page limit) while the regional summary page sends every
@@ -77,8 +80,8 @@ describe("snapshot chat / warm cache prefix parity", () => {
   const pageCtx = { countryCodes: ["TO"], themeSlug: "health", indicatorIds: ["II.1"] };
 
   it("keeps the warm stable system message byte-identical to chat's first system message with message-level cacheControl", () => {
-    const warmStable = buildStableSystemMessage(indexCtx);
-    const [chatStable, chatDynamic] = buildSystemMessages(pageCtx);
+    const warmStable = buildStableSystemMessage(indexCtx, BASE_PROMPT);
+    const [chatStable, chatDynamic] = buildSystemMessages(pageCtx, BASE_PROMPT);
 
     expect(warmStable).toEqual(chatStable);
     expect(chatStable.providerOptions).toEqual({
@@ -93,8 +96,8 @@ describe("snapshot chat / warm cache prefix parity", () => {
       get_structure_diagram: { description: "app-only" },
       update_dashboard: { description: "stale" },
     };
-    const indexTools = buildSnapshotTools(rawMcp, "index");
-    const pageTools = buildSnapshotTools(rawMcp, "page");
+    const indexTools = buildSnapshotTools(rawMcp, "index", DEPLOYMENT);
+    const pageTools = buildSnapshotTools(rawMcp, "page", DEPLOYMENT);
 
     expect(Object.keys(indexTools)).toContain("list_dataflows");
     expect(Object.keys(indexTools)).toContain("update_dashboard");
