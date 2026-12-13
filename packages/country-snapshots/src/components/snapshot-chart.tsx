@@ -2,7 +2,8 @@
 
 import type { ComponentProps } from "react";
 import dynamic from "next/dynamic";
-import { BRAND_CHART_THEME } from "@sdmx-surfer/ui/lib/brand-theme";
+import { useSurferProfile } from "@sdmx-surfer/ui/components/surfer-profile";
+import { brandChartTheme } from "@sdmx-surfer/ui/lib/brand-theme";
 import { applyTimeAxisDefaults } from "@sdmx-surfer/ui/lib/time-axis";
 
 /**
@@ -43,9 +44,10 @@ export const SnapshotChart = dynamic(
       echarts.registerPreprocessor(applyTimeAxisDefaults);
       const { SDMXChart } = mod;
       return function ScopedSDMXChart(props: ComponentProps<typeof SDMXChart>) {
+        const { theme } = useSurferProfile();
         return (
           <div className="sdmx-scope">
-            <SDMXChart theme={BRAND_CHART_THEME} {...props} />
+            <SDMXChart theme={brandChartTheme(theme)} {...props} />
           </div>
         );
       };

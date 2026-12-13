@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { profile } from "@sdmx-surfer/core/profile";
+import { useSurferProfile } from "./surfer-profile";
 
 /**
  * Banner shown when the app is served from an origin other than the
@@ -21,7 +21,7 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export function DevHostBanner() {
   const [stableUrl, setStableUrl] = useState<string | null>(null);
-  const canonical = profile.site.canonicalOrigin;
+  const { canonicalOrigin: canonical, productName } = useSurferProfile();
 
   useEffect(() => {
     if (!canonical) return;
@@ -38,7 +38,7 @@ export function DevHostBanner() {
       <div className="flex max-w-2xl items-center gap-3 rounded-lg bg-[#c2410c]/85 px-4 py-2.5 text-sm text-white shadow-lg backdrop-blur-[20px]">
         <p className="leading-snug">
           You are on the <span className="font-semibold">development</span>{" "}
-          version of {profile.product.name}. Stay here to try what&apos;s next, or use{" "}
+          version of {productName}. Stay here to try what&apos;s next, or use{" "}
           <a
             href={stableUrl}
             className="font-semibold underline decoration-[#fed7aa] underline-offset-2 hover:text-[#fed7aa]"

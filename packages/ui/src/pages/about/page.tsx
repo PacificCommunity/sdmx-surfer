@@ -1,6 +1,7 @@
 import { AppHeader } from "../../components/app-header";
 import { AppFooter } from "../../components/app-footer";
 import { BrandField } from "../../components/brand-field";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 
 export const metadata = {
@@ -18,7 +19,7 @@ export default async function AboutPage({
   const { credits } = profile.about;
   return (
     <div className="flex min-h-screen flex-col">
-      <AppHeader sticky active="/about" />
+      <AppHeader deployment={DEPLOYMENT} sticky active="/about" />
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
         {deleted === "1" && (
@@ -34,7 +35,7 @@ export default async function AboutPage({
             .
           </p>
         )}
-        <BrandField variant="panel" patternArea="right" className="rounded-[var(--radius-md)] px-8 py-8">
+        <BrandField brand={profile.brand} variant="panel" patternArea="right" className="rounded-[var(--radius-md)] px-8 py-8">
           <h1 className="font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-primary">
             {profile.product.name}
           </h1>
@@ -125,7 +126,7 @@ export default async function AboutPage({
           </p>
         </section>
       </main>
-      <AppFooter />
+      <AppFooter deployment={DEPLOYMENT} />
     </div>
   );
 }

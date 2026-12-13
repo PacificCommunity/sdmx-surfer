@@ -86,6 +86,7 @@ export default function DashboardViewPage() {
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader
+        deployment={DEPLOYMENT}
         sticky
         actions={
           <div className="flex items-center gap-2">
@@ -147,7 +148,7 @@ export default function DashboardViewPage() {
 
         <DashboardSourceFooter config={config} />
       </main>
-      <AppFooter className="mt-4 pb-8" />
+      <AppFooter deployment={DEPLOYMENT} className="mt-4 pb-8" />
     </div>
   );
 }

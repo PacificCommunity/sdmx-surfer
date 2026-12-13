@@ -1,7 +1,7 @@
 import Link from "next/link";
+import type { Deployment } from "@sdmx-surfer/core/deployment-config";
+import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
 import { BrandField } from "./brand-field";
-import { NAVIGATION } from "@sdmx-surfer/core/deployment";
-import { profile } from "@sdmx-surfer/core/profile";
 
 export interface Wordmark {
   /** The product's name: the wordmark's alt text, or the text itself without artwork. */
@@ -12,12 +12,14 @@ export interface Wordmark {
   heightClass: string;
 }
 
-/** The deployment's own product (profile.product). */
-const PRODUCT_WORDMARK: Wordmark = {
-  name: profile.product.name,
-  src: profile.product.wordmark?.onDark ?? null,
-  heightClass: "h-11",
-};
+/** The deployment's own product (profile.product) on the bar. */
+function productWordmark(product: SurferProfile["product"]): Wordmark {
+  return {
+    name: product.name,
+    src: product.wordmark?.onDark ?? null,
+    heightClass: "h-11",
+  };
+}
 
 /**
  * The tool header: the hub's logo (profile.hub), then the product's wordmark.
@@ -33,14 +35,18 @@ const PRODUCT_WORDMARK: Wordmark = {
  * AA at this size, and dark text holds 5.6:1.
  */
 export function AppHeader({
-  wordmark = PRODUCT_WORDMARK,
+  deployment,
+  wordmark = productWordmark(deployment.profile.product),
   home = "/",
   active,
-  items = NAVIGATION.header,
+  items = deployment.navigation.header,
   actions,
   sticky = false,
   wide = false,
 }: {
+  /** Whose bar: the hub, the brand, the product and the header navigation. */
+  deployment: Deployment;
+  /** The deployment's product unless a plugin with its own name passes its own. */
   wordmark?: Wordmark;
   /** Where the logo links: the product's own home. */
   home?: string;
@@ -53,8 +59,10 @@ export function AppHeader({
   /** Full width, for app screens such as the builder, instead of the page container. */
   wide?: boolean;
 }) {
+  const { brand, hub } = deployment.profile;
   return (
     <BrandField
+      brand={brand}
       variant="header"
       className={sticky ? "sticky top-0 z-50" : undefined}
     >
@@ -65,11 +73,11 @@ export function AppHeader({
         }
       >
         <Link href={home} className="flex shrink-0 items-center gap-3">
-          {profile.hub && (
+          {hub && (
             <>
               <img
-                src={profile.hub.logo.src}
-                alt={profile.hub.logo.alt}
+                src={hub.logo.src}
+                alt={hub.logo.alt}
                 className="h-8 w-auto"
               />
               <span

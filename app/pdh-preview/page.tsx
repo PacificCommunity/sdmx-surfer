@@ -9,6 +9,7 @@
  * removes the whole experiment.
  */
 
+import { profile } from "@sdmx-surfer/core/profile";
 import { BrandField } from "@sdmx-surfer/ui/components/brand-field";
 
 const BLUE = "#223b83";
@@ -26,7 +27,7 @@ const ICONS = [
 /** The header from the guidelines p28: solid blue, pattern watermark, orange active item. */
 function HeaderBar({ wordmark }: { wordmark: string }) {
   return (
-    <BrandField variant="header">
+    <BrandField variant="header" brand={profile.brand}>
       <div className="flex items-center justify-between px-6 py-3">
         <div className="flex items-center gap-4">
           <img src="/brand/logos/logo_horizontal_white_orange.svg" alt="Pacific Data Hub" className="h-9" />
@@ -101,7 +102,7 @@ export default function PdhPreview() {
           dividers and the home page. Nothing competes with it here, so it can
           be much louder than in chrome.
         </p>
-        <BrandField variant="hero" className="mb-10 rounded-lg">
+        <BrandField variant="hero" brand={profile.brand} className="mb-10 rounded-lg">
           <div className="flex flex-col items-center gap-4 px-6 py-14 text-center">
             <img src="/brand/wordmark/data-surfer-white.svg" alt="Data Surfer" className="h-12" />
             <p className="max-w-lg text-sm text-white/85">
@@ -126,7 +127,7 @@ export default function PdhPreview() {
         </div>
       </section>
 
-      <BrandField variant="footer" patternColour="#1ab4cf">
+      <BrandField variant="footer" brand={profile.brand} patternColour="#1ab4cf">
         <div className="mx-auto flex max-w-5xl items-start justify-between gap-8 px-6 py-12 text-sm text-white/80">
           <div>
             <p className="mb-2 font-semibold text-white">INFORMATION</p>

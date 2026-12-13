@@ -1,4 +1,4 @@
-import { profile } from "@sdmx-surfer/core/profile";
+import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
 
 /**
  * The product's wordmark (profile.product.wordmark), or its name set in type
@@ -8,15 +8,17 @@ import { profile } from "@sdmx-surfer/core/profile";
  * should match the artwork's cap height on the same background.
  */
 export function ProductWordmark({
+  product,
   background,
   imageClassName,
   textClassName,
 }: {
+  product: Pick<SurferProfile["product"], "name" | "wordmark">;
   background: "dark" | "light";
   imageClassName: string;
   textClassName: string;
 }) {
-  const { name, wordmark } = profile.product;
+  const { name, wordmark } = product;
   if (!wordmark) return <span className={textClassName}>{name}</span>;
   return (
     <img

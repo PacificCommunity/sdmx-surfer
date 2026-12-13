@@ -6,7 +6,7 @@ import Link from "next/link";
 import { AppHeader } from "../../components/app-header";
 import { AppFooter } from "../../components/app-footer";
 import { BrandField } from "../../components/brand-field";
-import { NAVIGATION } from "@sdmx-surfer/core/deployment";
+import { DEPLOYMENT, NAVIGATION } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import {
   frameworkEntry,
@@ -293,10 +293,10 @@ export default function ExplorePage() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <AppHeader sticky active="/explore" />
+      <AppHeader deployment={DEPLOYMENT} sticky active="/explore" />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
-        <BrandField variant="panel" patternArea="right" className="mb-6 rounded-[var(--radius-md)] px-8 py-8">
+        <BrandField brand={profile.brand} variant="panel" patternArea="right" className="mb-6 rounded-[var(--radius-md)] px-8 py-8">
           <h1 className="font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-primary">
             Data Catalogue
           </h1>
@@ -537,7 +537,7 @@ export default function ExplorePage() {
           </div>
         )}
       </main>
-      <AppFooter />
+      <AppFooter deployment={DEPLOYMENT} />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 /**
  * A branded field: a coloured surface carrying the organisation's pattern
- * (profile.brand; PDH's is the Pacific pattern). With no pattern in the
- * profile the field is plain colour.
+ * (profile.brand, passed in as `brand`; PDH's is the Pacific pattern). With
+ * no pattern in the profile the field is plain colour.
  *
  * The pattern is a structural element of the identity rather than a texture
  * (guidelines p16: it "illustrates the dissemination of information and
@@ -29,21 +29,23 @@
  * technology.
  */
 
-import { profile } from "@sdmx-surfer/core/profile";
+import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
 
 export type BrandFieldVariant = "header" | "hero" | "footer" | "panel";
 
 /** Where the pattern is allowed to appear. */
 export type PatternArea = "full" | "frame" | "right" | "sides" | "band";
 
-const SURFACES: Record<BrandFieldVariant, string> = {
-  ...profile.brand.surfaces,
-  // A light surface, for empty states. The rule says the pattern belongs
-  // where there is nothing to read, and an empty state is the clearest case
-  // of that: the user is waiting rather than reading, and it is the one
-  // moment a working screen can carry the identity without being in the way.
-  panel: "var(--color-surface-low)",
-};
+/** What a field takes from the profile's brand. */
+export type FieldBrand = Pick<SurferProfile["brand"], "surfaces" | "pattern">;
+
+/**
+ * A light surface, for empty states. The rule says the pattern belongs
+ * where there is nothing to read, and an empty state is the clearest case
+ * of that: the user is waiting rather than reading, and it is the one
+ * moment a working screen can carry the identity without being in the way.
+ */
+const PANEL_SURFACE = "var(--color-surface-low)";
 
 const PATTERN_OPACITY: Record<BrandFieldVariant, number> = {
   header: 0.2,
@@ -101,12 +103,14 @@ const AREA_MASK: Record<PatternArea, string | undefined> = {
 };
 
 export function BrandField({
+  brand,
   variant = "header",
   patternColour,
   patternArea,
   className = "",
   children,
 }: {
+  brand: FieldBrand;
   variant?: BrandFieldVariant;
   /** Pattern colour. Defaults to white on dark fields, brand blue on light. */
   patternColour?: string;
@@ -123,14 +127,14 @@ export function BrandField({
         ? "var(--color-brand-pattern)"
         : "#ffffff");
   const areaMask = AREA_MASK[area];
-  const patternMask = profile.brand.pattern ? "url(" + profile.brand.pattern + ")" : null;
+  const patternMask = brand.pattern ? "url(" + brand.pattern + ")" : null;
 
   // Only the pattern is clipped (to the field's own corners), so content such
   // as a header menu can open past the field's edge.
   return (
     <div
       className={"relative " + className}
-      style={{ background: SURFACES[variant] }}
+      style={{ background: variant === "panel" ? PANEL_SURFACE : brand.surfaces[variant] }}
     >
       {patternMask && (
         <div

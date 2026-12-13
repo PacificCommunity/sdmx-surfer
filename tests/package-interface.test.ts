@@ -15,6 +15,8 @@ import { ROUTES as REFERENCE_ROUTES } from "../apps/reference/surfer.routes";
 // - framework: Next.js wiring an app holds (config, proxy, generated files).
 // - transitional: an internal module a consumer still reaches for, until a
 //   supported capability replaces it; the reason names that capability.
+//   None at present: the assistant workflow (assistant.ts) replaced the
+//   last ones.
 // - operations: what the deployment's scripts use, until they become
 //   `surfer` commands or move with the deployment.
 //
@@ -53,6 +55,7 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   "@sdmx-surfer/ui/components/root-layout": { status: "supported", why: "the app's root layout" },
   "@sdmx-surfer/ui/components/brand-field": { status: "supported", why: "the patterned brand field" },
   "@sdmx-surfer/ui/components/sdmx-dashboard-dynamic": { status: "supported", why: "renders a dashboard config" },
+  "@sdmx-surfer/ui/components/surfer-profile": { status: "supported", why: "the deployment's client profile, for client components" },
   "@sdmx-surfer/ui/lib/brand-theme": { status: "supported", why: "the theme as values for charts and export" },
   "@sdmx-surfer/ui/lib/export-dashboard": { status: "supported", why: "PDF and image export of a rendered dashboard" },
   "@sdmx-surfer/ui/lib/time-axis": { status: "supported", why: "time axis formatting for charts" },
@@ -65,23 +68,19 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   "@sdmx-surfer/ui/pages/manifest": { status: "framework", why: "surfer.routes.ts" },
   "@sdmx-surfer/core/routes/app-routes": { status: "framework", why: "vitest.config.ts" },
 
-  // Transitional: the Country Snapshots assistant assembles its own chat
-  // route from core's parts; a supported assistant workflow replaces them.
-  "@sdmx-surfer/core/chat-availability": { status: "transitional", why: "assistant workflow" },
-  "@sdmx-surfer/core/chat-ui": { status: "transitional", why: "assistant workflow" },
-  "@sdmx-surfer/core/model-router": { status: "transitional", why: "assistant workflow" },
-  "@sdmx-surfer/core/mcp-client": { status: "transitional", why: "assistant workflow" },
-  "@sdmx-surfer/core/mcp-tool-policy": { status: "transitional", why: "assistant workflow" },
-  "@sdmx-surfer/core/system-prompt": { status: "transitional", why: "assistant workflow" },
-  "@sdmx-surfer/core/sanitize-messages": { status: "transitional", why: "assistant workflow" },
-  "@sdmx-surfer/core/dataflow-names": { status: "transitional", why: "assistant workflow" },
-  "@sdmx-surfer/core/logger": { status: "transitional", why: "assistant workflow (usage recording)" },
-  "@sdmx-surfer/core/usage-caps": { status: "transitional", why: "assistant workflow (turn caps)" },
-  "@sdmx-surfer/core/db": { status: "transitional", why: "assistant workflow (snapshot chat persistence, turn cap)" },
+  // Supported: assistants. An extension describes its assistant (prompt,
+  // tools, limits); core runs it (assistant.ts). Its client components use
+  // the shared chat constants and the catalogue's dataflow names.
+  "@sdmx-surfer/core/assistant": { status: "supported", why: "chat and cache-warm handlers for an extension's assistant" },
+  "@sdmx-surfer/core/chat-availability": { status: "supported", why: "the assistant's disabled state, for its chat UI" },
+  "@sdmx-surfer/core/chat-ui": { status: "supported", why: "chat UI timing shared by every assistant" },
+  "@sdmx-surfer/core/dataflow-names": { status: "supported", why: "dataflow names from the catalogue index" },
 
   // Operations: the deployment's scripts
   "@sdmx-surfer/core/account-deletion": { status: "operations", why: "training-accounts" },
   "@sdmx-surfer/core/admission": { status: "operations", why: "set-password" },
+  "@sdmx-surfer/core/db": { status: "operations", why: "migrate-extra-options, rotate-encryption-secret, seed-allowed-domains" },
+  "@sdmx-surfer/core/model-router": { status: "operations", why: "smoke-gateway" },
   "@sdmx-surfer/core/coverage/aggregate": { status: "operations", why: "build-coverage" },
   "@sdmx-surfer/core/coverage/csv": { status: "operations", why: "build-coverage" },
   "@sdmx-surfer/core/coverage/roles": { status: "operations", why: "build-coverage" },

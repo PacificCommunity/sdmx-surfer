@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { isPluginEnabled } from "@sdmx-surfer/core/deployment";
+import { DEPLOYMENT, isPluginEnabled } from "@sdmx-surfer/core/deployment";
 import { COUNTRY_SNAPSHOTS_PLUGIN_ID } from "../plugin";
 import { AppHeader, type Wordmark } from "@sdmx-surfer/ui/components/app-header";
 import { AppFooter } from "@sdmx-surfer/ui/components/app-footer";
@@ -33,12 +33,13 @@ export default function CountrySnapshotsLayout({
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader
+        deployment={DEPLOYMENT}
         wordmark={COUNTRY_SNAPSHOTS_WORDMARK}
         home="/countrysnapshots"
         items={[]}
       />
       <div className="flex-1">{children}</div>
-      <AppFooter productName="Country Snapshots" />
+      <AppFooter deployment={DEPLOYMENT} productName="Country Snapshots" />
     </div>
   );
 }

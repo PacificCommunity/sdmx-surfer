@@ -1,28 +1,31 @@
 import Link from "next/link";
+import type { Deployment } from "@sdmx-surfer/core/deployment-config";
 import { BrandField } from "./brand-field";
-import { NAVIGATION } from "@sdmx-surfer/core/deployment";
-import { profile } from "@sdmx-surfer/core/profile";
 
 /**
  * The site footer, laid out as the Pacific Data Hub's on pacificdata.org: a
  * #222222 field with the pattern in a right-hand band, an Information column,
  * a Products column when the deployment has plugins of its own, the
  * profile's further columns (for PDH, its sibling tools), and the logo.
- * Links, names and the copyright line come from the organisation profile.
+ * Links, names and the copyright line come from the deployment's profile.
  *
  * `compact` keeps a single line for pages that only want a footnote.
  */
 export function AppFooter({
+  deployment,
   className,
   compact = false,
-  productName: name = profile.product.name,
+  productName: name = deployment.profile.product.name,
 }: {
+  /** Whose footer: the profile's links, names and brand, and the footer navigation. */
+  deployment: Deployment;
   className?: string;
   compact?: boolean;
   /** The product this footer belongs to; a plugin with its own name passes it. */
   productName?: string;
 }) {
-  const { footer, hub, org } = profile;
+  const { brand, footer, hub, org } = deployment.profile;
+  const products = deployment.navigation.footer;
   if (compact) {
     return (
       <footer
@@ -42,7 +45,7 @@ export function AppFooter({
   const linkClass = "text-white/80 transition-colors hover:text-white hover:underline";
 
   return (
-    <BrandField variant="footer" className={className ?? "mt-16"}>
+    <BrandField brand={brand} variant="footer" className={className ?? "mt-16"}>
       <footer className="mx-auto flex max-w-7xl flex-wrap gap-x-16 gap-y-10 px-6 py-12 text-sm">
         <nav aria-labelledby="footer-information">
           <h2 id="footer-information" className="mb-3 text-base font-semibold text-white">
@@ -71,13 +74,13 @@ export function AppFooter({
 
         {/* The deployment's own products, when it has more than one: core's
             and its plugins' footer navigation (navigation.ts). */}
-        {NAVIGATION.footer.length > 1 && (
+        {products.length > 1 && (
           <nav aria-labelledby="footer-products">
             <h2 id="footer-products" className="mb-3 text-base font-semibold text-white">
               Products
             </h2>
             <ul className="space-y-2">
-              {NAVIGATION.footer.map((item) => (
+              {products.map((item) => (
                 <li key={item.id}>
                   <Link href={item.href} className={linkClass}>
                     {item.label}

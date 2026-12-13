@@ -8,6 +8,7 @@ import {
   exportToJson,
 } from "../lib/export-dashboard";
 import type { PreparedDashboard } from "@sdmx-surfer/core/dashboard-preparation";
+import { useSurferProfile } from "./surfer-profile";
 
 export type ExportAction = {
   key: "pdf" | "html-static" | "html-live" | "json";
@@ -32,6 +33,7 @@ export function useDashboardExport(
   onExported?: (format: ExportAction["key"]) => void,
 ) {
   const [exporting, setExporting] = useState(false);
+  const brand = useSurferProfile();
 
   const actions = useMemo<ExportAction[]>(() => {
     if (!dashboard) return [];
@@ -62,20 +64,20 @@ export function useDashboardExport(
         key: "pdf",
         label: "PDF",
         sub: "Snapshot image",
-        run: () => snapshot("pdf", "PDF", (element) => exportToPdf(element, config)),
+        run: () => snapshot("pdf", "PDF", (element) => exportToPdf(element, config, brand)),
       },
       {
         key: "html-static",
         label: "HTML (static)",
         sub: "Works offline",
-        run: () => snapshot("html-static", "HTML", (element) => exportToHtml(element, config)),
+        run: () => snapshot("html-static", "HTML", (element) => exportToHtml(element, config, brand)),
       },
       {
         key: "html-live",
         label: "HTML (live)",
         sub: "Interactive, needs HTTP",
         run: async () => {
-          exportToHtmlLive(config);
+          exportToHtmlLive(config, brand);
           onExported?.("html-live");
         },
       },
@@ -89,7 +91,7 @@ export function useDashboardExport(
         },
       },
     ];
-  }, [dashboard, dashboardRef, onExported]);
+  }, [dashboard, dashboardRef, onExported, brand]);
 
   return { exporting, actions };
 }

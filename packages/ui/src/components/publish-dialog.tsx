@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { publishedDashboardNotice } from "@sdmx-surfer/core/published-notice";
-import { profile } from "@sdmx-surfer/core/profile";
+import { useSurferProfile } from "./surfer-profile";
 
 interface PublishDialogProps {
   open: boolean;
@@ -35,6 +34,7 @@ export function PublishDialog({
   onClose,
   onSubmit,
 }: PublishDialogProps) {
+  const { publicTitleExample, publishedNotice } = useSurferProfile();
   const [authorDisplayName, setAuthorDisplayName] = useState("");
   const [publicTitle, setPublicTitle] = useState("");
   const [publicDescription, setPublicDescription] = useState("");
@@ -259,7 +259,7 @@ export function PublishDialog({
                   type="text"
                   value={publicTitle}
                   onChange={(event) => setPublicTitle(event.target.value)}
-                  placeholder={"For example: " + profile.copy.publicTitleExample}
+                  placeholder={"For example: " + publicTitleExample}
                   maxLength={140}
                   className={fieldClass}
                 />
@@ -285,7 +285,7 @@ export function PublishDialog({
 
             <div className="mt-5 rounded-[var(--radius-md)] border border-outline-variant/60 bg-surface-low px-4 py-3 text-sm text-on-surface-variant">
               <p className="font-semibold text-on-surface">The public page will carry this notice</p>
-              <p className="mt-1">{publishedDashboardNotice(profile.product.name, profile.org.shortName)}</p>
+              <p className="mt-1">{publishedNotice}</p>
               <p className="mt-2">Check each panel&apos;s data source before you publish.</p>
             </div>
 

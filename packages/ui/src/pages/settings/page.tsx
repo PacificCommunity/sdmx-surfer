@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppFooter } from "../../components/app-footer";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { DangerZone } from "./danger-zone";
 
 // ---------------------------------------------------------------------------
@@ -370,7 +371,7 @@ export default function SettingsPage() {
           </div>
         )}
         <DangerZone />
-        <AppFooter />
+        <AppFooter deployment={DEPLOYMENT} />
       </main>
     </div>
   );

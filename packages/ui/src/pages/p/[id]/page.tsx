@@ -117,6 +117,7 @@ export default function PublicDashboardPage() {
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader
+        deployment={DEPLOYMENT}
         sticky
         actions={
           <div className="flex items-center gap-2">
@@ -201,7 +202,7 @@ export default function PublicDashboardPage() {
           }
         />
       </main>
-      <AppFooter className="mt-4 pb-8" />
+      <AppFooter deployment={DEPLOYMENT} className="mt-4 pb-8" />
     </div>
   );
 }

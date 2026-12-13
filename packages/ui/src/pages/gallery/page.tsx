@@ -6,6 +6,7 @@ import { SurferLogo } from "../../components/surfer-logo";
 import { AppHeader } from "../../components/app-header";
 import { AppFooter } from "../../components/app-footer";
 import { BrandField } from "../../components/brand-field";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 
 interface PublishedDashboardSummary {
@@ -39,6 +40,7 @@ export default function GalleryPage() {
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader
+        deployment={DEPLOYMENT}
         sticky
         active="/gallery"
         actions={
@@ -52,7 +54,7 @@ export default function GalleryPage() {
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
-        <BrandField variant="panel" patternArea="right" className="mb-8 rounded-[var(--radius-md)] px-8 py-8">
+        <BrandField brand={profile.brand} variant="panel" patternArea="right" className="mb-8 rounded-[var(--radius-md)] px-8 py-8">
           <h1 className="font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-primary">
             Explore published SDMx dashboards
           </h1>
@@ -127,7 +129,7 @@ export default function GalleryPage() {
           </div>
         )}
       </main>
-      <AppFooter />
+      <AppFooter deployment={DEPLOYMENT} />
     </div>
   );
 }

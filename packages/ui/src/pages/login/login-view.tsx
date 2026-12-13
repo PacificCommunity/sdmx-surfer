@@ -8,6 +8,7 @@ import { AppFooter } from "../../components/app-footer";
 import { BrandField } from "../../components/brand-field";
 import type { OAuthProviderInfo } from "@sdmx-surfer/core/oauth-providers";
 import { EmailProofPanel, type PasswordPolicy } from "./email-proof-panel";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import { ProductWordmark } from "../../components/product-wordmark";
 
@@ -394,6 +395,7 @@ export function LoginView(props: LoginProps) {
     // app follows; the form never sits on pattern at any width.
     <div className="flex min-h-screen flex-col lg:flex-row">
       <BrandField
+        brand={profile.brand}
         variant="hero"
         patternArea="full"
         className="flex items-center justify-center px-8 py-12 lg:w-[46%] lg:py-0"
@@ -414,6 +416,7 @@ export function LoginView(props: LoginProps) {
             />
           )}
           <ProductWordmark
+            product={profile.product}
             background="dark"
             imageClassName="h-16 w-auto"
             textClassName="text-4xl font-bold tracking-tight text-white"
@@ -445,7 +448,7 @@ export function LoginView(props: LoginProps) {
             .
           </p>
 
-          <AppFooter className="mt-6" compact />
+          <AppFooter deployment={DEPLOYMENT} className="mt-6" compact />
         </div>
       </div>
     </div>

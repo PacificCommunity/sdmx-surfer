@@ -26,7 +26,6 @@ import {
   describeRenderError,
   findStackedTreemaps,
 } from "@sdmx-surfer/core/render-error-hints";
-import { profile } from "@sdmx-surfer/core/profile";
 import { prepareStoredDashboard } from "@sdmx-surfer/core/dashboard-preparation";
 import type { Deployment } from "@sdmx-surfer/core/deployment-config";
 
@@ -355,13 +354,13 @@ export const DashboardPreview = memo(function DashboardPreview({
 
   if (!config || !prepared) {
     return (
-      <BrandField variant="panel" className="flex h-full items-center justify-center p-12">
+      <BrandField brand={deployment.profile.brand} variant="panel" className="flex h-full items-center justify-center p-12">
         <div className="max-w-sm text-center">
           <h2 className="type-headline-sm text-on-surface">
             Your dashboard will appear here
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-on-surface-variant">
-            Ask a question in the chat. {profile.product.name} finds the data in official
+            Ask a question in the chat. {deployment.profile.product.name} finds the data in official
             sources and lays out charts, maps and tables here.
           </p>
         </div>
@@ -582,6 +581,7 @@ export const DashboardPreview = memo(function DashboardPreview({
 
           {onOutcome && (
             <DashboardFeedback
+              productName={deployment.profile.product.name}
               answer={feedback?.for === config ? feedback.value : null}
               onAnswer={(value) => {
                 setFeedback({ for: config, value });
@@ -605,9 +605,11 @@ export const DashboardPreview = memo(function DashboardPreview({
  * (publish, export, ask for different data). Asked once per dashboard.
  */
 function DashboardFeedback({
+  productName,
   answer,
   onAnswer,
 }: {
+  productName: string;
   answer: "up" | "down" | null;
   onAnswer: (value: "up" | "down") => void;
 }) {
@@ -616,7 +618,7 @@ function DashboardFeedback({
   return (
     <div className="mt-6 flex flex-wrap items-center gap-3 text-sm text-on-surface-variant">
       {answer ? (
-        <p role="status">Thanks. Answers like this help {profile.product.name} learn what works.</p>
+        <p role="status">Thanks. Answers like this help {productName} learn what works.</p>
       ) : (
         <>
           <p>Is this dashboard useful?</p>

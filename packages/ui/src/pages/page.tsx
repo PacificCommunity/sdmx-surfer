@@ -11,6 +11,7 @@ import { AppFooter } from "../components/app-footer";
 import { AppHeader } from "../components/app-header";
 import { BrandField } from "../components/brand-field";
 import { WithBrandGlyphs } from "../components/brand-glyph";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import type { StarterIcon } from "@sdmx-surfer/core/profile/types";
 
@@ -73,6 +74,7 @@ export default function WelcomePage() {
   return (
     <div className="min-h-screen">
       <AppHeader
+        deployment={DEPLOYMENT}
         sticky
         items={[]}
         actions={
@@ -104,6 +106,7 @@ export default function WelcomePage() {
             large empty field, and this is where it can run at full strength
             because nothing here competes with it. */}
         <BrandField
+          brand={profile.brand}
           variant="hero"
           className="rounded-[var(--radius-2xl)] p-12 text-white"
         >
@@ -118,6 +121,7 @@ export default function WelcomePage() {
               <h2 className="font-[family-name:var(--font-display)] text-4xl font-extrabold leading-tight tracking-tight lg:text-5xl">
                 <WithBrandGlyphs
                   text={profile.home.headline.text}
+                  glyphs={profile.product.glyphs}
                   glyphClassName="text-[var(--color-accent-on-dark)]"
                 />{" "}
                 <span className="text-accent-light">{profile.home.headline.accent}</span>
@@ -344,7 +348,7 @@ export default function WelcomePage() {
           </section>
         )}
 
-        <AppFooter />
+        <AppFooter deployment={DEPLOYMENT} />
       </main>
     </div>
   );

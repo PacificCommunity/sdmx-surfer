@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BRAND_THEME } from "../../../lib/brand-theme";
 import { primaryCategoryIcon } from "@sdmx-surfer/core/category-icons";
 import { frameworkEntry, isFramework, isTopic, topicBadgeColors } from "@sdmx-surfer/core/catalogue-taxonomy";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -138,7 +138,7 @@ export default function DataflowDetailPage() {
   if (loading) {
     return (
       <div className="flex min-h-screen flex-col">
-        <AppHeader sticky active="/explore" />
+        <AppHeader deployment={DEPLOYMENT} sticky active="/explore" />
         <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-8">
           <div className="space-y-6">
             <div className="shimmer h-8 w-96 rounded-[var(--radius-md)]" />
@@ -158,7 +158,7 @@ export default function DataflowDetailPage() {
   if (error || !structure) {
     return (
       <div className="flex min-h-screen flex-col">
-        <AppHeader sticky active="/explore" />
+        <AppHeader deployment={DEPLOYMENT} sticky active="/explore" />
         <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-8">
           <h1 className="mb-6 font-[family-name:var(--font-display)] text-3xl font-semibold tracking-tight text-primary">
             {dataflowId}
@@ -169,7 +169,7 @@ export default function DataflowDetailPage() {
             </p>
           </div>
         </main>
-        <AppFooter />
+        <AppFooter deployment={DEPLOYMENT} />
       </div>
     );
   }
@@ -183,7 +183,7 @@ export default function DataflowDetailPage() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <AppHeader sticky active="/explore" />
+      <AppHeader deployment={DEPLOYMENT} sticky active="/explore" />
 
       <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-8">
         {/* Title + description + categories */}
@@ -608,7 +608,7 @@ export default function DataflowDetailPage() {
           )}
         </section>
       </main>
-      <AppFooter />
+      <AppFooter deployment={DEPLOYMENT} />
     </div>
   );
 }
@@ -634,21 +634,21 @@ function MermaidDiagram({ code }: { code: string }) {
           look: "classic",
           layout: "dagre",
           // Mermaid cannot read CSS variables, so this is the one place that
-          // needs literal values. They come from BRAND_THEME rather than being
-          // typed in again, so the diagram follows the palette instead of
-          // drifting from it: the previous theme mixed Oceanic blues with
-          // Material green and orange and matched neither.
+          // needs literal values. They come from the profile's brand.theme
+          // rather than being typed in again, so the diagram follows the
+          // palette instead of drifting from it: the previous theme mixed
+          // Oceanic blues with Material green and orange and matched neither.
           themeVariables: {
-            primaryColor: BRAND_THEME.colors.secondaryContainer,
-            primaryTextColor: BRAND_THEME.colors.primary,
-            primaryBorderColor: BRAND_THEME.colors.primary,
-            secondaryColor: BRAND_THEME.colors.surfaceHigh,
-            secondaryTextColor: BRAND_THEME.colors.onSecondaryContainer,
-            secondaryBorderColor: BRAND_THEME.colors.secondary,
-            tertiaryColor: BRAND_THEME.colors.tertiaryContainer,
-            tertiaryTextColor: BRAND_THEME.colors.onSurface,
-            tertiaryBorderColor: BRAND_THEME.colors.tertiary,
-            lineColor: BRAND_THEME.colors.onSurfaceVariant,
+            primaryColor: profile.brand.theme.colors.secondaryContainer,
+            primaryTextColor: profile.brand.theme.colors.primary,
+            primaryBorderColor: profile.brand.theme.colors.primary,
+            secondaryColor: profile.brand.theme.colors.surfaceHigh,
+            secondaryTextColor: profile.brand.theme.colors.onSecondaryContainer,
+            secondaryBorderColor: profile.brand.theme.colors.secondary,
+            tertiaryColor: profile.brand.theme.colors.tertiaryContainer,
+            tertiaryTextColor: profile.brand.theme.colors.onSurface,
+            tertiaryBorderColor: profile.brand.theme.colors.tertiary,
+            lineColor: profile.brand.theme.colors.onSurfaceVariant,
             fontFamily: "Inter, system-ui, sans-serif",
             fontSize: "12px",
           },

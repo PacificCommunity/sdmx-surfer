@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BrandField } from "../components/brand-field";
 import { AppFooter } from "../components/app-footer";
+import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import { ProductWordmark } from "../components/product-wordmark";
 
@@ -22,12 +23,14 @@ export default function NotFound() {
   return (
     <div className="flex min-h-screen flex-col">
       <BrandField
+        brand={profile.brand}
         variant="panel"
         className="flex flex-1 items-center justify-center px-6 py-16"
       >
         <div className="max-w-md text-center">
           <div className="mb-8 flex justify-center">
             <ProductWordmark
+              product={profile.product}
               background="light"
               imageClassName="h-12 w-auto"
               textClassName="text-3xl font-bold tracking-tight text-primary"
@@ -67,7 +70,7 @@ export default function NotFound() {
         </div>
       </BrandField>
 
-      <AppFooter className="" />
+      <AppFooter deployment={DEPLOYMENT} className="" />
     </div>
   );
 }

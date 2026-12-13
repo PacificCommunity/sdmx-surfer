@@ -21,29 +21,37 @@ import {
   extractDataSources,
   type DataSource,
 } from "@sdmx-surfer/core/data-explorer-url";
-import {
-  BRAND_GOOGLE_FONTS_HREF,
-  BRAND_THEME,
-} from "./brand-theme";
-import { profile } from "@sdmx-surfer/core/profile";
+import type { BrandThemeColors } from "@sdmx-surfer/core/profile/types";
+import { BRAND_FONTS, BRAND_GOOGLE_FONTS_HREF } from "./brand-theme";
 
-const EXPORT_THEME_CSS = `
+/**
+ * What an export names and colours itself with: the product's name and the
+ * profile's brand.theme. Client components pass their useSurferProfile().
+ */
+export interface ExportBrand {
+  productName: string;
+  theme: BrandThemeColors;
+}
+
+type ThemeColors = BrandThemeColors["colors"];
+
+const exportThemeCss = (colors: ThemeColors) => `
     :root {
-      --font-headline: '${BRAND_THEME.fonts.display}', system-ui, sans-serif;
-      --font-body: '${BRAND_THEME.fonts.body}', system-ui, sans-serif;
+      --font-headline: '${BRAND_FONTS.display}', system-ui, sans-serif;
+      --font-body: '${BRAND_FONTS.body}', system-ui, sans-serif;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: var(--font-body);
-      background: ${BRAND_THEME.colors.surface};
-      color: ${BRAND_THEME.colors.onSurface};
+      background: ${colors.surface};
+      color: ${colors.onSurface};
       padding: 2rem;
       -webkit-font-smoothing: antialiased;
     }
     h1, h2, h3, h4, h5, h6 { font-family: var(--font-headline); }
 `;
 
-const EXPORT_LAYOUT_CSS = `
+const exportLayoutCss = (colors: ThemeColors) => `
     .dashboard-header,
     .header {
       margin-bottom: 1.5rem;
@@ -52,13 +60,13 @@ const EXPORT_LAYOUT_CSS = `
     .header h1 {
       font-size: 1.75rem;
       font-weight: 800;
-      color: ${BRAND_THEME.colors.primary};
+      color: ${colors.primary};
       letter-spacing: -0.01em;
     }
     .dashboard-header p,
     .header p {
       font-size: 0.875rem;
-      color: ${BRAND_THEME.colors.onSurfaceVariant};
+      color: ${colors.onSurfaceVariant};
       margin-top: 0.25rem;
     }
     .export-badge,
@@ -68,8 +76,8 @@ const EXPORT_LAYOUT_CSS = `
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      background: ${BRAND_THEME.colors.secondaryContainer};
-      color: ${BRAND_THEME.colors.onSecondaryContainer};
+      background: ${colors.secondaryContainer};
+      color: ${colors.onSecondaryContainer};
       padding: 0.125rem 0.5rem;
       border-radius: 1rem;
       margin-bottom: 0.75rem;
@@ -78,9 +86,9 @@ const EXPORT_LAYOUT_CSS = `
       margin-top: 2rem;
       padding-top: 1rem;
       font-size: 0.75rem;
-      color: ${BRAND_THEME.colors.textMuted};
+      color: ${colors.textMuted};
     }
-    .footer a { color: ${BRAND_THEME.colors.secondary}; }
+    .footer a { color: ${colors.secondary}; }
 `;
 
 /**
@@ -239,7 +247,9 @@ async function replaceIconSvgsWithCanvases(
 export async function exportToPdf(
   element: HTMLElement,
   config: SDMXDashboardConfig,
+  brand: ExportBrand,
 ) {
+  const { colors } = brand.theme;
   console.log("[PDF] starting export…");
 
   let html2canvasFn: (el: HTMLElement, opts: Record<string, unknown>) => Promise<HTMLCanvasElement>;
@@ -275,7 +285,7 @@ export async function exportToPdf(
       scale: 2,
       useCORS: true,
       allowTaint: false,
-      backgroundColor: BRAND_THEME.colors.surface,
+      backgroundColor: colors.surface,
       logging: false,
     });
     console.log("[PDF] canvas created:", canvas.width, "x", canvas.height);
@@ -298,7 +308,7 @@ export async function exportToPdf(
 
     // ── Native Data Sources table on a second page ──
     if (sources.length > 0) {
-      renderDataSourcesPage(pdf, sources, pageW);
+      renderDataSourcesPage(pdf, sources, pageW, brand);
     }
 
     const blob = pdf.output("blob");
@@ -328,6 +338,7 @@ function renderDataSourcesPage(
   pdf: any,
   sources: DataSource[],
   pageW: number,
+  { productName, theme: { colors } }: ExportBrand,
 ) {
   const margin = 40;
   const lineH = 16;
@@ -341,14 +352,14 @@ function renderDataSourcesPage(
   // Heading
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(14);
-  pdf.setTextColor(BRAND_THEME.colors.primary);
+  pdf.setTextColor(colors.primary);
   pdf.text("Data Sources", margin, y);
   y += lineH * 1.5;
 
   // Subtitle
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(8);
-  pdf.setTextColor(BRAND_THEME.colors.textMuted);
+  pdf.setTextColor(colors.textMuted);
   pdf.text("SDMx data queries used in this dashboard. Links open the originating source's Data Explorer when available.", margin, y);
   y += lineH * 1.5;
 
@@ -365,7 +376,7 @@ function renderDataSourcesPage(
 
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(7);
-  pdf.setTextColor(BRAND_THEME.colors.onSurfaceVariant);
+  pdf.setTextColor(colors.onSurfaceVariant);
   pdf.text("COMPONENT", col1X, headerY);
   pdf.text("DATAFLOW", col2X, headerY);
   pdf.text("SOURCE", col3X, headerY);
@@ -388,32 +399,32 @@ function renderDataSourcesPage(
 
     // Component name
     pdf.setFont("helvetica", "normal");
-    pdf.setTextColor(BRAND_THEME.colors.onSurface);
+    pdf.setTextColor(colors.onSurface);
     const nameText = src.componentTitle.length > 25
       ? src.componentTitle.slice(0, 23) + "…"
       : src.componentTitle;
     pdf.text(nameText, col1X, rowY);
 
     // Dataflow name
-    pdf.setTextColor(BRAND_THEME.colors.onSurface);
+    pdf.setTextColor(colors.onSurface);
     const dfText = src.dataflowName.length > 30
       ? src.dataflowName.slice(0, 28) + "…"
       : src.dataflowName;
     pdf.text(dfText, col2X, rowY);
 
     // Source
-    pdf.setTextColor(BRAND_THEME.colors.onSurfaceVariant);
+    pdf.setTextColor(colors.onSurfaceVariant);
     pdf.text(src.endpointShortName, col3X, rowY);
 
     // Type
-    pdf.setTextColor(BRAND_THEME.colors.onSurfaceVariant);
+    pdf.setTextColor(colors.onSurfaceVariant);
     pdf.text(src.componentType.toUpperCase(), col4X, rowY);
 
     // Links
-    pdf.setTextColor(BRAND_THEME.colors.primary);
+    pdf.setTextColor(colors.primary);
     pdf.textWithLink("API", col5X, rowY, { url: src.apiUrl });
     if (src.explorerUrl) {
-      pdf.setTextColor(BRAND_THEME.colors.secondary);
+      pdf.setTextColor(colors.secondary);
       pdf.textWithLink("Data Explorer", col5X + 30, rowY, { url: src.explorerUrl });
     }
 
@@ -431,11 +442,11 @@ function renderDataSourcesPage(
   y += lineH;
   pdf.setFont("helvetica", "italic");
   pdf.setFontSize(7);
-  pdf.setTextColor(BRAND_THEME.colors.textMuted);
+  pdf.setTextColor(colors.textMuted);
   const uniqueSourceNames = Array.from(
     new Set(sources.map((s) => s.endpointName)),
   );
-  const footerText = "Exported from " + profile.product.name + " on " +
+  const footerText = "Exported from " + productName + " on " +
     new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) +
     "  ·  Data from " + uniqueSourceNames.join(", ");
   pdf.text(footerText, margin, y);
@@ -450,6 +461,7 @@ function renderDataSourcesPage(
 export async function exportToHtml(
   element: HTMLElement,
   config: SDMXDashboardConfig,
+  { productName, theme: { colors } }: ExportBrand,
 ) {
   const title = getDashboardTitle(config);
   const subtitle = getDashboardSubtitle(config);
@@ -475,10 +487,10 @@ export async function exportToHtml(
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(title)} — ${escapeHtml(profile.product.name)}</title>
+  <title>${escapeHtml(title)} — ${escapeHtml(productName)}</title>
   <style>
-    ${EXPORT_THEME_CSS}
-    ${EXPORT_LAYOUT_CSS}
+    ${exportThemeCss(colors)}
+    ${exportLayoutCss(colors)}
     .footer {
       margin-top: 2rem;
       padding-top: 1rem;
@@ -488,14 +500,14 @@ export async function exportToHtml(
       display: inline-block;
       margin-top: 0.75rem;
       font-size: 0.75rem;
-      color: ${BRAND_THEME.colors.primary};
+      color: ${colors.primary};
       cursor: pointer;
       text-decoration: underline;
     }
     .config-block {
       display: none;
       margin-top: 0.75rem;
-      background: ${BRAND_THEME.colors.surfaceLow};
+      background: ${colors.surfaceLow};
       border-radius: 0.5rem;
       padding: 1rem;
       font-size: 0.7rem;
@@ -527,7 +539,7 @@ export async function exportToHtml(
   </div>
 
   <div class="footer">
-    Exported from ${escapeHtml(profile.product.name)} on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
+    Exported from ${escapeHtml(productName)} on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
     &middot; Data from ${escapeHtml(credit)}
     <br>
     <span class="config-toggle" onclick="var b=document.getElementById('config-json');b.style.display=b.style.display==='block'?'none':'block'">
@@ -558,7 +570,7 @@ const LIVE_EXPORT_PARSER_VERSION = "0.4.2";
  * Uses the registry parser with no proxy, so providers that need the app's
  * SDMX proxy (ECB, IMF, BIS, OECD, Eurostat, StatsNZ) do not load in it.
  */
-export function exportToHtmlLive(config: SDMXDashboardConfig) {
+export function exportToHtmlLive(config: SDMXDashboardConfig, { productName, theme: { colors } }: ExportBrand) {
   const title = getDashboardTitle(config);
   const subtitle = getDashboardSubtitle(config);
 
@@ -606,20 +618,20 @@ export function exportToHtmlLive(config: SDMXDashboardConfig) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(title)} — ${escapeHtml(profile.product.name)}</title>
+  <title>${escapeHtml(title)} — ${escapeHtml(productName)}</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5/dist/css/bootstrap-grid.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5/dist/css/bootstrap-utilities.min.css">
   <link rel="stylesheet" href="${esmDashboardPackage}/dist/style.css">
   <link rel="stylesheet" href="${olCssHref}">
   <style>
-    ${EXPORT_THEME_CSS}
-    ${EXPORT_LAYOUT_CSS}
-    .loading { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 200px; color: ${BRAND_THEME.colors.onSurfaceVariant}; font-size: 0.875rem; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: ${BRAND_THEME.colors.secondary}; animation: b 1s ease-in-out infinite; }
+    ${exportThemeCss(colors)}
+    ${exportLayoutCss(colors)}
+    .loading { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 200px; color: ${colors.onSurfaceVariant}; font-size: 0.875rem; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: ${colors.secondary}; animation: b 1s ease-in-out infinite; }
     .dot:nth-child(2) { animation-delay: .15s; } .dot:nth-child(3) { animation-delay: .3s; }
     @keyframes b { 0%,80%,100% { transform: scale(.6); opacity: .4; } 40% { transform: scale(1); opacity: 1; } }
-    .error { background: ${BRAND_THEME.colors.surfaceLow}; border-radius: 0.75rem; padding: 1.5rem; margin-top: 1rem; color: ${BRAND_THEME.colors.onSurfaceVariant}; font-size: 0.875rem; }
-    .error code { display: block; margin-top: 0.75rem; font-size: 0.75rem; background: ${BRAND_THEME.colors.surfaceHigh}; border-radius: 0.5rem; padding: 1rem; overflow-x: auto; white-space: pre; }
+    .error { background: ${colors.surfaceLow}; border-radius: 0.75rem; padding: 1.5rem; margin-top: 1rem; color: ${colors.onSurfaceVariant}; font-size: 0.875rem; }
+    .error code { display: block; margin-top: 0.75rem; font-size: 0.75rem; background: ${colors.surfaceHigh}; border-radius: 0.5rem; padding: 1rem; overflow-x: auto; white-space: pre; }
     .footer { margin-top: 2rem; padding-top: 1rem; font-size: 0.75rem; }
     @media print { body { padding: .5rem; } .footer { display: none; } }
   </style>
@@ -640,7 +652,7 @@ export function exportToHtmlLive(config: SDMXDashboardConfig) {
   <div id="root"><div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div></div>
 
   <div class="footer">
-    Exported from ${escapeHtml(profile.product.name)} on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
+    Exported from ${escapeHtml(productName)} on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
     &middot; Data from ${escapeHtml(credit)}
     &middot; <em>Interactive — fetches live data. Must be served over HTTP.</em>
   </div>

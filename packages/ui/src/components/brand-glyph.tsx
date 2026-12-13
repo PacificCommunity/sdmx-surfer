@@ -1,5 +1,4 @@
 import { Fragment, type ReactNode } from "react";
-import { profile } from "@sdmx-surfer/core/profile";
 import type { BrandGlyph as Glyph } from "@sdmx-surfer/core/profile/types";
 
 /**
@@ -31,11 +30,20 @@ export function BrandGlyph({ glyph, className }: { glyph: Glyph; className?: str
 }
 
 /**
- * Display text in which the product's glyph characters are drawn as the
- * product's (profile.home.headline). Elsewhere they are ordinary letters.
+ * Display text in which the product's glyph characters (profile.product.glyphs)
+ * are drawn as the product's (profile.home.headline). Elsewhere they are
+ * ordinary letters.
  */
-export function WithBrandGlyphs({ text, glyphClassName }: { text: string; glyphClassName: string }) {
-  const glyphs = new Map(profile.product.glyphs.map((glyph) => [glyph.char, glyph]));
+export function WithBrandGlyphs({
+  text,
+  glyphs: productGlyphs,
+  glyphClassName,
+}: {
+  text: string;
+  glyphs: readonly Glyph[];
+  glyphClassName: string;
+}) {
+  const glyphs = new Map(productGlyphs.map((glyph) => [glyph.char, glyph]));
   const pieces: ReactNode[] = [];
   let run = "";
   for (const char of text) {

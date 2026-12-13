@@ -18,7 +18,7 @@ import type {
   SDMXTextConfig,
   SDMXVisualConfig,
 } from "@sdmx-surfer/core/types";
-import { profile } from "@sdmx-surfer/core/profile";
+import { useSurferProfile } from "./surfer-profile";
 
 const TYPE_LABELS: Record<SDMXComponentType, string> = {
   line: "Line chart",
@@ -182,6 +182,7 @@ function PanelEditor({
   /** Absent for the only panel: a dashboard needs at least one. */
   onRemove?: () => void;
 }) {
+  const { productName } = useSurferProfile();
   const name = getTextConfigValue(visual.title) || visual.id;
   const isNote = visual.type === "note";
   const types = compatibleTypes(visual.type);
@@ -397,7 +398,7 @@ function PanelEditor({
             ))}
           </ul>
           <p className="mt-2 text-xs text-on-surface-variant">
-            To change the data, ask {profile.product.name} in the chat, or edit the query in Code.
+            To change the data, ask {productName} in the chat, or edit the query in Code.
           </p>
         </div>
       )}

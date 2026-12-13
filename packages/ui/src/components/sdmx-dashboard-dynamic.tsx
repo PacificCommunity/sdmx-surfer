@@ -2,8 +2,9 @@
 
 import type { ComponentProps } from "react";
 import dynamic from "next/dynamic";
-import { BRAND_CHART_THEME } from "../lib/brand-theme";
+import { brandChartTheme } from "../lib/brand-theme";
 import { applyTimeAxisDefaults } from "../lib/time-axis";
+import { useSurferProfile } from "./surfer-profile";
 
 /**
  * The library (ECharts, OpenLayers) is browser-only, so it loads client-side.
@@ -23,9 +24,10 @@ export const SDMXDashboardDynamic = dynamic(
       return function ScopedSDMXDashboard(
         props: ComponentProps<typeof SDMXDashboard>,
       ) {
+        const { theme } = useSurferProfile();
         return (
           <div className="sdmx-scope">
-            <SDMXDashboard theme={BRAND_CHART_THEME} {...props} />
+            <SDMXDashboard theme={brandChartTheme(theme)} {...props} />
           </div>
         );
       };

@@ -789,6 +789,7 @@ export default function BuilderPage() {
       {/* The PDH tool bar, as on .Stat and Microdata. Full width: this is an
           app screen, not a page in the site container. */}
       <AppHeader
+        deployment={DEPLOYMENT}
         wide
         sticky
         items={[]}

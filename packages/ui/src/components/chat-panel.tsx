@@ -4,7 +4,7 @@ import { useRef, useEffect, useState } from "react";
 import type { UIMessage, ChatStatus } from "ai";
 import { MessageBubble } from "./message-bubble";
 import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@sdmx-surfer/core/chat-availability";
-import { profile } from "@sdmx-surfer/core/profile";
+import { useSurferProfile } from "./surfer-profile";
 
 interface ChatPanelProps {
   messages: UIMessage[];
@@ -16,10 +16,9 @@ interface ChatPanelProps {
   error: string | null;
 }
 
-// Starting points from the organisation profile, regionally neutral.
-const SUGGESTIONS = profile.copy.chatSuggestions;
-
 export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard, error }: ChatPanelProps) {
+  // Starting points from the organisation profile, regionally neutral.
+  const { productName, chatSuggestions } = useSurferProfile();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -37,12 +36,12 @@ export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard,
   // that the reply has finished.
   useEffect(() => {
     if (wasStreamingRef.current && !isStreaming) {
-      setAnnouncement(status === "error" ? "The reply stopped because of an error." : profile.product.name + " has replied.");
+      setAnnouncement(status === "error" ? "The reply stopped because of an error." : productName + " has replied.");
     } else if (isStreaming) {
       setAnnouncement("");
     }
     wasStreamingRef.current = isStreaming;
-  }, [isStreaming, status]);
+  }, [isStreaming, status, productName]);
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -79,9 +78,9 @@ export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard,
                 Ask for the statistics you need, in your own words.
               </p>
               <p className="mb-2 text-sm text-on-surface-variant">
-                {profile.product.name} finds the data in official sources and builds charts you can check and share. For example:
+                {productName} finds the data in official sources and builds charts you can check and share. For example:
               </p>
-              {SUGGESTIONS.map((s) => (
+              {chatSuggestions.map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -107,7 +106,7 @@ export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard,
             messages[messages.length - 1].role === "user" && (
               <div className="flex justify-start">
                 <div className="flex items-center gap-2 rounded-[var(--radius-xl)] rounded-tl-none bg-secondary-container px-4 py-3 shadow-ambient">
-                  <span className="sr-only">{profile.product.name} is working on a reply</span>
+                  <span className="sr-only">{productName} is working on a reply</span>
                   <div aria-hidden className="flex gap-1">
                     <span className="h-2 w-2 rounded-full bg-secondary motion-safe:animate-pulse [animation-delay:0ms]" />
                     <span className="h-2 w-2 rounded-full bg-secondary motion-safe:animate-pulse [animation-delay:200ms]" />
@@ -151,7 +150,7 @@ export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard,
               handleSubmit();
             }
           }}
-          aria-label={"Message to " + profile.product.name}
+          aria-label={"Message to " + productName}
           placeholder={hasDashboard ? "Ask for a change, another country or another indicator" : "What data are you looking for?"}
           rows={2}
           className={
