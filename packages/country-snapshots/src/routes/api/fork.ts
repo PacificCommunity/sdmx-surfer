@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@sdmx-surfer/core/auth";
 import { checkCsrf } from "@sdmx-surfer/core/csrf";
-import { db, dashboardSessions } from "@sdmx-surfer/core/db";
 import { loginPathWithCallback } from "@sdmx-surfer/core/login-redirect";
+import { createOwnedSession } from "@sdmx-surfer/core/owned-session";
 import {
   getSnapshotCatalogue,
   getCountry,
@@ -13,7 +13,6 @@ import {
   buildSnapshotConfig,
   toNativeDashboardConfig,
 } from "../../config-builder";
-import { sanitizeDashboard } from "@sdmx-surfer/core/dashboard-safety";
 import { snapshotCopy } from "../../copy";
 
 const SNAPSHOT_ROOT = "/countrysnapshots";
@@ -28,9 +27,10 @@ const SNAPSHOT_ROOT = "/countrysnapshots";
  *      `callbackUrl` pointing at the snapshot page the form was submitted
  *      from. A POST cannot be replayed after sign-in, so the visitor lands
  *      back on the snapshot and presses the fork button (FORK_LABEL) again.
- *   3. Build the dashboard config from (countries, theme) and insert a new
- *      dashboard_sessions row owned by the signed-in user, seeded with the
- *      config and a leading system note explaining the fork origin.
+ *   3. Build the dashboard config from (countries, theme) and a leading note
+ *      explaining the fork's origin, and have core create a session owned by
+ *      the signed-in user from them (createOwnedSession, which checks and
+ *      stores them).
  *   4. Redirect into /builder?session=<id>.
  *
  * POST-only because it creates a row: a GET link could be triggered
@@ -133,20 +133,19 @@ export async function POST(req: Request) {
     ],
   };
 
-  const [row] = await db
-    .insert(dashboardSessions)
-    .values({
-      user_id: session.user.userId,
-      title,
-      // Held to the same rules as every other stored dashboard.
-      config_history: [sanitizeDashboard(nativeConfig).config] as unknown as never,
-      config_pointer: 0,
-      messages: [forkNote] as unknown as never,
-    })
-    .returning();
+  const created = await createOwnedSession({
+    ownerId: session.user.userId,
+    title,
+    dashboard: nativeConfig,
+    messages: [forkNote],
+  });
+  if (!created.ok) {
+    console.error("[country-snapshots/fork] could not create the session (" + created.reason + ")", created.problems);
+    return NextResponse.json({ error: "Could not open this snapshot in the builder" }, { status: 500 });
+  }
 
   return NextResponse.redirect(
-    new URL(`/builder?session=${row.id}`, req.url),
+    new URL(`/builder?session=${created.id}`, req.url),
     303,
   );
 }
