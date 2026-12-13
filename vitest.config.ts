@@ -14,6 +14,11 @@ export default defineConfig({
     environment: "node",
     globals: true,
     include: ["tests/**/*.test.ts"],
+    // The structural tests (binding rule, package boundaries, dependencies,
+    // interface, neutrality) parse every source file of a package. Alone
+    // they take seconds; in a parallel run on a two-core CI runner they pass
+    // the 5 s default, so a slow walk would read as a failure.
+    testTimeout: 30_000,
   },
   resolve: {
     alias: {

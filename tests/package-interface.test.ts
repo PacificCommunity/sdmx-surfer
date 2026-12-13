@@ -83,7 +83,6 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
 
   // Operations: the deployment's scripts
   "@sdmx-surfer/core/internal/account-deletion": { status: "operations", why: "training-accounts" },
-  "@sdmx-surfer/core/internal/admission": { status: "operations", why: "set-password" },
   "@sdmx-surfer/core/internal/db": { status: "operations", why: "migrate-extra-options, rotate-encryption-secret, seed-allowed-domains" },
   "@sdmx-surfer/core/internal/model-router": { status: "operations", why: "smoke-gateway" },
   "@sdmx-surfer/core/internal/coverage/aggregate": { status: "operations", why: "build-coverage" },
@@ -91,14 +90,14 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   "@sdmx-surfer/core/internal/coverage/roles": { status: "operations", why: "build-coverage" },
   "@sdmx-surfer/core/internal/coverage/types": { status: "operations", why: "build-coverage" },
   "@sdmx-surfer/core/internal/embedding-model": { status: "operations", why: "build-index" },
+  "@sdmx-surfer/core/internal/email-transport": { status: "operations", why: "send-test-magic-link" },
   "@sdmx-surfer/core/internal/encryption": { status: "operations", why: "rotate-encryption-secret" },
   "@sdmx-surfer/core/internal/extra-options": { status: "operations", why: "migrate-extra-options" },
   "@sdmx-surfer/core/internal/magic-link-email": { status: "operations", why: "send-test-magic-link" },
-  "@sdmx-surfer/core/internal/passphrase": { status: "operations", why: "set-password" },
-  "@sdmx-surfer/core/internal/password": { status: "operations", why: "set-password" },
   "@sdmx-surfer/core/internal/platform-models": { status: "operations", why: "smoke-gateway" },
   "@sdmx-surfer/core/internal/reference-metadata": { status: "operations", why: "provenance-coverage" },
   "@sdmx-surfer/core/internal/signup-policy": { status: "operations", why: "seed-allowed-domains" },
+  "@sdmx-surfer/core/internal/stack": { status: "operations", why: "send-test-magic-link" },
   "@sdmx-surfer/core/internal/training-access": { status: "operations", why: "training-accounts" },
 };
 

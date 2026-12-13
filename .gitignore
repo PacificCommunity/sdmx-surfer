@@ -1,5 +1,6 @@
 # dependencies
-/node_modules
+# any depth: npm nests a workspace's node_modules when its versions differ from the root's
+node_modules/
 /.pnp
 .pnp.*
 .yarn/*

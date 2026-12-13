@@ -32,6 +32,13 @@ jobs:
 
       - run: npm run lint
 
+      # The configuration, route files and brand stylesheet of both apps, as
+      # their builds check them. Without --env: CI has no secrets.
+      - run: npm run surfer -- check
+
+      - run: npm run surfer -- check
+        working-directory: apps/reference
+
       - run: npm test
 
       # The build needs no real credentials: nothing connects to the database,
@@ -41,6 +48,47 @@ jobs:
         env:
           AUTH_SECRET: ci-build-only-not-a-secret
           NEXT_TELEMETRY_DISABLED: "1"
+
+  # The app on plain Postgres rather than Neon: migrations from an empty
+  # database, then sign-in, dashboards, rate limits, account deletion and
+  # retention through the node-postgres driver. The test skips itself without
+  # TEST_DATABASE_URL, so `npm test` above does not need a database.
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: surfer
+          POSTGRES_PASSWORD: surfer
+          POSTGRES_DB: surfer_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U surfer -d surfer_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx vitest run tests/postgres.integration.test.ts
+        env:
+          TEST_DATABASE_URL: postgresql://surfer:surfer@localhost:5432/surfer_test
+
+      # A step of its own: postgres.integration drops the schemas it starts
+      # from, so the two must not run side by side on one database.
+      - run: npx vitest run tests/user-accounts.test.ts
+        env:
+          TEST_DATABASE_URL: postgresql://surfer:surfer@localhost:5432/surfer_test
 
   # The packages as an adopter installs them: packed, installed into copies of
   # the apps outside the workspace, then typechecked, checked (`surfer check`),
