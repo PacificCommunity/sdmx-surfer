@@ -396,7 +396,9 @@ Copyright 2026 The Pacific Community (SPC). This project is licensed for
   [`LICENSE-DOCS`](LICENSE-DOCS).
 
 Both require attribution to The Pacific Community (SPC) and prohibit commercial
-use. Lead developer: Giulio Valentino Dalla Riva (SDD, SPC); copyright is held
+use without permission. A commercial organisation may still deploy Surfer, for
+example for a national statistics office, with SPC's agreement: ask SPC (see
+[`AUTHORS`](AUTHORS)). Lead developer: Giulio Valentino Dalla Riva (SDD, SPC); copyright is held
 by SPC. See [`AUTHORS`](AUTHORS) for credits.
 
 See `dashboard-architecture.md` for project context and phased delivery plan.

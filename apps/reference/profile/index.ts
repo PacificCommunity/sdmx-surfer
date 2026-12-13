@@ -66,7 +66,7 @@ export const referenceProfile: SurferProfile = {
   org: {
     name: "SDMx Surfer project",
     shortName: "SDMx Surfer project",
-    builtAt: "Open-source SDMx dashboards",
+    builtAt: "Source-available SDMx dashboards",
     emailSignature: { name: "The SDMx Surfer team", affiliation: REPOSITORY },
     accessContact: "the administrator of this site",
   },
@@ -160,14 +160,14 @@ export const referenceProfile: SurferProfile = {
   },
 
   about: {
-    intro: "A conversational companion for SDMx statistical platforms. Open source, currently in alpha.",
+    intro: "A conversational companion for SDMx statistical platforms. Source available for noncommercial use, currently in alpha.",
     credits: null,
   },
 
   footer: {
     informationLinks: [{ href: REPOSITORY, label: "Source code" }],
     sections: [],
-    copyright: (year) => "© " + year + " Pacific Community (SPC) · open source",
+    copyright: (year) => "© " + year + " Pacific Community (SPC) · source available",
   },
 
   embed: { frameAncestors: [] },

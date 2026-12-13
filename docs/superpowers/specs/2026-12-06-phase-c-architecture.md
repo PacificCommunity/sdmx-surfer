@@ -351,10 +351,36 @@ Deferred, with reasons:
   `config-builder`'s 30-country limit; a hash inventory of generated files; a
   check on the built proxy matcher.
 
+### Decisions (2026-12-13)
+
+Taken on a C3 proposal (public APIs, simple configuration, independent
+deployments) and the C1 review:
+
+- **Country Snapshots in PDH's navigation.** `main` links to it from nowhere;
+  C1's plugin contributes a footer link and an Explore card, and PDH keeps
+  them. Nothing on those pages is restricted beyond the ordinary sign-in.
+- **No snapshot-specific access.** The shared password was dropped on
+  2026-11-06 (8d05d89) for the Surfer sign-in. A second access layer for a
+  plugin stays a possible plugin capability, built when a plugin needs one.
+- **Repositories.** PDH moves to a repository of its own, with its content,
+  operations and, at first, Country Snapshots as a private workspace. The
+  shared repository becomes `sdmx-surfer-core`: core, UI, the reference app,
+  a minimal plugin example and the adopter documentation.
+- **Distribution.** Core and UI are published to npm from `sdmx-surfer-core`
+  at matching versions, under the `@sdmx-surfer` scope (unpublished as of
+  2026-12-13), replacing the git-tag plan above. Who holds publishing rights
+  is still open.
+- **Licence.** Code stays PolyForm Noncommercial 1.0.0 and documentation
+  CC BY-NC 4.0. A commercial organisation may deploy Surfer, for example for
+  a national statistics office, with SPC's agreement.
+
 ## Open questions
 
-- **Distribution for C3**, replacing the git-tag decision above, which does not
-  hold for two packages in one repository (C1 review).
+- **For C3:** who publishes to npm; the minimum settings an adopter must give;
+  which operations the first supported extension API covers, starting with
+  creating a session from a prepared dashboard (the snapshot fork); and a
+  packed-install test, including a profile-dependent script outside the
+  workspace, which failed in the C1 review.
 - Whether the dataflow index and coverage builders stay in core (generic, per
   endpoint) or move to each specialisation. They move to core in C1 as they
   are, gated by the profile.
