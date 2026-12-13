@@ -12,7 +12,8 @@
 
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkPluginRoutes, createDeployment } from "../deployment-config";
+import { createDeployment } from "../deployment-config";
+import { checkPluginRoutes } from "../routes/plugin-routes";
 import type { SurferProfile } from "../profile/types";
 import type { AppRoutes } from "../routes/types";
 import { checkRoutes, syncRoutes } from "./routes";

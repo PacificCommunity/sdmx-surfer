@@ -23,7 +23,8 @@ import {
   embedFrameAncestors,
   SAME_ORIGIN_FRAME_ANCESTORS,
 } from "../content-security-policy";
-import { checkPluginRoutes, createDeployment } from "../deployment-config";
+import { createDeployment } from "../deployment-config";
+import { checkPluginRoutes } from "../routes/plugin-routes";
 import type { SurferProfile } from "../profile/types";
 import type { AppRoutes } from "../routes/types";
 
