@@ -12,7 +12,7 @@ import {
 } from "../../../db";
 import { checkCsrf } from "../../../csrf";
 import { deriveJoinedAt, hasSignedUp } from "../../../admin-query";
-import { buildInvitationBody, INVITATION_SUBJECT } from "../../../magic-link-email";
+import { buildInvitationBody, invitationSubject } from "../../../magic-link-email";
 import { profile } from "../../../profile";
 
 // ---------------------------------------------------------------------------
@@ -209,8 +209,8 @@ export async function POST(req: Request) {
           process.env.AUTH_URL || process.env.NEXTAUTH_URL || profile.site.canonicalOrigin || new URL(req.url).origin;
         const loginUrl = origin + "/login";
 
-        const { html, text } = buildInvitationBody(email, loginUrl);
-        await resend.emails.send({ from, to: email, subject: INVITATION_SUBJECT, html, text });
+        const { html, text } = buildInvitationBody(profile, email, loginUrl);
+        await resend.emails.send({ from, to: email, subject: invitationSubject(profile), html, text });
 
         // Mark invite email as sent
         await db

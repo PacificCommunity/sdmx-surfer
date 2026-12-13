@@ -22,6 +22,7 @@ import {
   signupIsOpenFor,
 } from "./signup-policy";
 import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "./magic-link-email";
+import { profile } from "./profile";
 import { isEmailAdmitted } from "./admission";
 import {
   emailProofCanComplete,
@@ -101,7 +102,7 @@ async function sendMagicLink(params: {
     // If DB storage fails, fall back to direct URL (less safe but functional)
     console.error("Failed to store magic link ref:", err);
     const verifyUrl = baseUrl + "/login/verify?url=" + encodeURIComponent(url);
-    const { html, text } = buildMagicLinkBody(verifyUrl);
+    const { html, text } = buildMagicLinkBody(profile, verifyUrl);
     const { error } = await resend.emails.send({
       from,
       to: identifier,
@@ -115,7 +116,7 @@ async function sendMagicLink(params: {
 
   // The email contains only the ref ID — no auth token or callback URL
   const verifyUrl = baseUrl + "/login/verify?ref=" + refId;
-  const { html, text } = buildMagicLinkBody(verifyUrl);
+  const { html, text } = buildMagicLinkBody(profile, verifyUrl);
 
   const { error } = await resend.emails.send({
     from,

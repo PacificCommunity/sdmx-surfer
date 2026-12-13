@@ -8,16 +8,19 @@ import { hashPassword } from "../../../password";
 import { generatePassphrase } from "../../../passphrase";
 import { requestIp } from "../../../request-ip";
 import {
-  TRAINEE_EMAIL_DOMAIN,
   TRAINING_CLAIM_DENIED_EVENT,
   TRAINING_CLAIM_WINDOW_MS,
   codeMatches,
   pickFreeSlot,
   traineeEmail,
+  traineeEmailDomain,
   traineeSlot,
   trainingClaimThrottled,
   trainingEnabled,
 } from "../../../training-access";
+import { profile } from "../../../profile";
+
+const domain = traineeEmailDomain(profile.site);
 
 /**
  * Hand a workshop participant their own throwaway account.
@@ -97,9 +100,9 @@ export async function POST(req: Request) {
     const rows = await db
       .select({ email: authUsers.email })
       .from(authUsers)
-      .where(like(authUsers.email, "trainee-%@" + TRAINEE_EMAIL_DOMAIN));
+      .where(like(authUsers.email, "trainee-%@" + domain));
     const taken = rows
-      .map((r) => traineeSlot(r.email))
+      .map((r) => traineeSlot(r.email, domain))
       .filter((slot): slot is number => slot !== null);
 
     const slot = pickFreeSlot(taken, randomInt);
@@ -110,7 +113,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const email = traineeEmail(slot);
+    const email = traineeEmail(slot, domain);
     const password = generatePassphrase();
 
     // The driver has no transactions, so the unique index on the address is

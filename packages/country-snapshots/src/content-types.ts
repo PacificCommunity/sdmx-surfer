@@ -15,7 +15,7 @@
 // tsconfig paths and the vitest aliases.
 
 import type { Catalogue } from "./catalogue";
-import type { ChartTypesCache } from "./chart-types";
+import type { ChartTypesCache } from "./chart-type-rules";
 
 export interface SnapshotContent {
   catalogue: Catalogue;

@@ -1,5 +1,6 @@
 import type { Catalogue, Country, Indicator, Theme } from "./catalogue";
-import { LINE_THRESHOLD, timePointsFor } from "./chart-types";
+import { LINE_THRESHOLD } from "./chart-type-rules";
+import { timePointsFor } from "./chart-types";
 import { geoConceptForDataflow } from "./dataflow-dimensions";
 
 export type DashboardItem = {

@@ -18,8 +18,8 @@ vi.mock("../../content/country-snapshots/chart-types.generated", () => ({
   },
 }));
 
+import { decide } from "@sdmx-surfer/country-snapshots/chart-type-rules";
 import {
-  decide,
   chartTypeFor,
   chartTypeForCompare,
 } from "@sdmx-surfer/country-snapshots/chart-types";

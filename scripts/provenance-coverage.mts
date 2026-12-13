@@ -18,9 +18,15 @@
  *                                                     over snapshot flows)
  */
 import { readFileSync } from "node:fs";
-import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/mcp-client";
+import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/mcp-connection";
 import { normaliseReferenceMetadata } from "@sdmx-surfer/core/reference-metadata";
-import { profile } from "@sdmx-surfer/core/profile";
+
+// The app's configuration, by path: the profile alias resolves only in Next,
+// vitest and tsc. Its providers decide which gateway calls may be made.
+import { profile } from "../surfer.config";
+import { deploymentProviders } from "@sdmx-surfer/core/deployment-providers";
+
+const providers = deploymentProviders(profile.data);
 
 const BATCH = 6;
 
@@ -28,7 +34,7 @@ async function listDataflows(endpoint: string): Promise<string[]> {
   return withMCPClient(async (client) => {
     const out: string[] = [];
     for (let offset = 0; offset < 1000; offset += 50) {
-      const page = (await callMcpTool(client, "list_dataflows", {
+      const page = (await callMcpTool(client, providers, "list_dataflows", {
         limit: 50,
         offset,
         ...(endpoint ? { endpoint } : {}),
@@ -86,7 +92,7 @@ async function unkeyedSweep(endpoint: string) {
   const blank: string[] = [];
   await inBatches(ids, async (client, id) => {
     try {
-      const raw = await callMcpTool(client as never, "get_reference_metadata", {
+      const raw = await callMcpTool(client as never, providers, "get_reference_metadata", {
         dataflow_id: id,
         ...(endpoint ? { endpoint } : {}),
       });
@@ -109,7 +115,7 @@ async function keyedComparison(endpoint: string) {
   await inBatches(cases, async (client, [flow, key]) => {
     const ask = async (withKey: boolean) => {
       try {
-        const raw = await callMcpTool(client as never, "get_reference_metadata", {
+        const raw = await callMcpTool(client as never, providers, "get_reference_metadata", {
           dataflow_id: flow,
           ...(withKey ? { key } : {}),
           ...(endpoint ? { endpoint } : {}),

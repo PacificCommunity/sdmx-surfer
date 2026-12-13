@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The `surfer` command (src/cli/surfer.ts). Core ships TypeScript source, so
-// this runs it through tsx, which the app provides (a devDependency of every
-// SDMx Surfer app), from the app's directory so the CLI reads its files.
+// this runs it through tsx, a dependency of core, from the app's directory
+// so the CLI reads the app's files.
 
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

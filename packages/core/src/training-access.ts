@@ -18,10 +18,12 @@
  */
 
 import { createHash, timingSafeEqual } from "node:crypto";
-import { profile } from "./profile";
+import type { SurferProfile } from "./profile/types";
 
-export const TRAINEE_EMAIL_DOMAIN =
-  "training." + (profile.site.canonicalOrigin ? new URL(profile.site.canonicalOrigin).hostname : "invalid");
+/** The domain of the deployment's trainee addresses. */
+export function traineeEmailDomain(site: SurferProfile["site"]): string {
+  return "training." + (site.canonicalOrigin ? new URL(site.canonicalOrigin).hostname : "invalid");
+}
 
 /**
  * Ceiling on accounts this route will ever create. A leaked code then costs at
@@ -65,9 +67,6 @@ export function trainingClaimThrottled(failures: {
   );
 }
 
-const TRAINEE_ADDRESS = new RegExp(
-  "^trainee-(\\d{2,3})@" + TRAINEE_EMAIL_DOMAIN.replace(/\./g, "\\.") + "$",
-);
 
 /** Is training access switched on, with a code to check against? */
 export function trainingEnabled(
@@ -90,13 +89,14 @@ export function codeMatches(given: string, expected: string | undefined): boolea
 }
 
 /** The address for a slot, zero-padded so the list sorts and reads evenly. */
-export function traineeEmail(slot: number): string {
-  return "trainee-" + String(slot).padStart(2, "0") + "@" + TRAINEE_EMAIL_DOMAIN;
+export function traineeEmail(slot: number, domain: string): string {
+  return "trainee-" + String(slot).padStart(2, "0") + "@" + domain;
 }
 
-/** The slot behind an address, or null when it is not a trainee account. */
-export function traineeSlot(email: string): number | null {
-  const m = TRAINEE_ADDRESS.exec(email.trim().toLowerCase());
+/** The slot behind an address on `domain`, or null when it is not a trainee account. */
+export function traineeSlot(email: string, domain: string): number | null {
+  const address = new RegExp("^trainee-(\\d{2,3})@" + domain.replace(/\./g, "\\.") + "$");
+  const m = address.exec(email.trim().toLowerCase());
   if (!m) return null;
   const slot = Number(m[1]);
   return slot >= 1 && slot <= MAX_TRAINEES ? slot : null;

@@ -1,52 +1,15 @@
 /**
- * Semantic search for SDMx dataflows using Google Gemini embeddings.
- *
- * Model: gemini-embedding-001 via @ai-sdk/google (API-based, no local ONNX)
- * Index stored at models/dataflow-index.json (pre-built via scripts/build-index.ts)
+ * Semantic search for SDMx dataflows over the deployment's catalogue index
+ * (models/dataflow-index.json, built by scripts/build-index.ts), when its
+ * profile has one. The embeddings themselves are embedding-model.ts.
  */
 
-import { embed as aiEmbed, embedMany as aiEmbedMany } from "ai";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { embed } from "./embedding-model";
 import { profile } from "./profile";
 
 const INDEX_PATH = join(process.cwd(), "models", "dataflow-index.json");
-
-function getEmbeddingModel() {
-  const apiKey = process.env.GOOGLE_AI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GOOGLE_AI_API_KEY is required for semantic search");
-  }
-  const google = createGoogleGenerativeAI({ apiKey });
-  return google.embeddingModel("gemini-embedding-001");
-}
-
-/**
- * Embed a single text string, returning a vector.
- */
-export async function embed(text: string): Promise<number[]> {
-  const model = getEmbeddingModel();
-  const { embedding } = await aiEmbed({ model, value: text });
-  return embedding;
-}
-
-/**
- * Embed multiple texts in batch (chunks of 100 due to Google API limit).
- */
-export async function embedBatch(texts: string[]): Promise<number[][]> {
-  const model = getEmbeddingModel();
-  const BATCH_SIZE = 100;
-  const results: number[][] = [];
-
-  for (let i = 0; i < texts.length; i += BATCH_SIZE) {
-    const chunk = texts.slice(i, i + BATCH_SIZE);
-    const { embeddings } = await aiEmbedMany({ model, values: chunk });
-    results.push(...embeddings);
-  }
-
-  return results;
-}
 
 // ── Index types ──
 

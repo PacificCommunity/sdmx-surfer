@@ -6,6 +6,7 @@ import {
   codeMatches,
   pickFreeSlot,
   traineeEmail,
+  traineeEmailDomain,
   traineeSlot,
   trainingClaimThrottled,
   trainingEnabled,
@@ -51,20 +52,28 @@ describe("codeMatches", () => {
 });
 
 describe("trainee addresses", () => {
+  const domain = traineeEmailDomain({ canonicalOrigin: "https://sdmxsurfer.net" });
+
+  it("live under the deployment's own host, or the reserved .invalid without one", () => {
+    expect(domain).toBe("training.sdmxsurfer.net");
+    expect(traineeEmailDomain({ canonicalOrigin: null })).toBe("training.invalid");
+  });
+
   it("pads the slot so the addresses sort and read consistently", () => {
-    expect(traineeEmail(7)).toBe("trainee-07@training.sdmxsurfer.net");
-    expect(traineeEmail(112)).toBe("trainee-112@training.sdmxsurfer.net");
+    expect(traineeEmail(7, domain)).toBe("trainee-07@training.sdmxsurfer.net");
+    expect(traineeEmail(112, domain)).toBe("trainee-112@training.sdmxsurfer.net");
   });
 
   it("reads the slot back out of the address", () => {
-    expect(traineeSlot(traineeEmail(7))).toBe(7);
-    expect(traineeSlot(traineeEmail(112))).toBe(112);
+    expect(traineeSlot(traineeEmail(7, domain), domain)).toBe(7);
+    expect(traineeSlot(traineeEmail(112, domain), domain)).toBe(112);
   });
 
-  it("does not claim addresses that belong to real users", () => {
-    expect(traineeSlot("someone@spc.int")).toBeNull();
-    expect(traineeSlot("trainee-07@spc.int")).toBeNull();
-    expect(traineeSlot("person@training.sdmxsurfer.net")).toBeNull();
+  it("does not claim addresses that belong to real users or another deployment", () => {
+    expect(traineeSlot("someone@spc.int", domain)).toBeNull();
+    expect(traineeSlot("trainee-07@spc.int", domain)).toBeNull();
+    expect(traineeSlot("person@training.sdmxsurfer.net", domain)).toBeNull();
+    expect(traineeSlot("trainee-07@training.invalid", domain)).toBeNull();
   });
 });
 

@@ -15,7 +15,14 @@
 import "dotenv/config";
 import { writeFileSync } from "node:fs";
 import { catalogue } from "../content/country-snapshots/catalogue.generated";
-import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/mcp-client";
+import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/mcp-connection";
+
+// The app's configuration, by path: the profile alias resolves only in Next,
+// vitest and tsc. Its providers decide which gateway calls may be made.
+import { profile } from "../surfer.config";
+import { deploymentProviders } from "@sdmx-surfer/core/deployment-providers";
+
+const providers = deploymentProviders(profile.data);
 
 const OUT_PATH = "content/country-snapshots/dataflow-dimensions.json";
 
@@ -42,7 +49,7 @@ async function main() {
   await withMCPClient(async (client) => {
     for (const df of dataflows) {
       try {
-        const res = (await callMcpTool(client, "get_dataflow_structure", {
+        const res = (await callMcpTool(client, providers, "get_dataflow_structure", {
           dataflow_id: df,
         })) as StructureResult;
         const dims = (res.structure?.dimensions ?? [])

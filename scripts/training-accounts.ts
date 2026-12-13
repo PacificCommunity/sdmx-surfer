@@ -33,9 +33,12 @@ if (!process.env.POSTGRES_URL && process.env.DATABASE_URL) {
 }
 
 import { sql } from "@vercel/postgres";
-import { TRAINEE_EMAIL_DOMAIN } from "@sdmx-surfer/core/training-access";
+import { traineeEmailDomain } from "@sdmx-surfer/core/training-access";
+// The app's configuration, loaded by path rather than through the profile
+// alias, which only Next, vitest and tsc resolve.
+import { profile } from "../surfer.config";
 
-const PATTERN = "trainee-%@" + TRAINEE_EMAIL_DOMAIN;
+const PATTERN = "trainee-%@" + traineeEmailDomain(profile.site);
 const park = process.argv.includes("--park");
 const remove = process.argv.includes("--delete");
 

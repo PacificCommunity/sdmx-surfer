@@ -19,6 +19,9 @@ import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import { Resend } from "resend";
 import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "@sdmx-surfer/core/magic-link-email";
+// The app's configuration, by path: the profile alias resolves only in Next,
+// vitest and tsc.
+import { profile } from "../surfer.config";
 
 const { values } = parseArgs({
   options: {
@@ -38,7 +41,7 @@ if (!values.to?.length || !key || !from) {
 const resend = new Resend(key);
 for (const to of values.to) {
   const verifyUrl = values.base + "/login/verify?ref=" + randomBytes(16).toString("hex");
-  const { html, text } = buildMagicLinkBody(verifyUrl);
+  const { html, text } = buildMagicLinkBody(profile, verifyUrl);
   const { data, error } = await resend.emails.send({ from, to, subject: MAGIC_LINK_SUBJECT, html, text });
   console.log(to + ": " + (error ? "FAILED " + error.message : "sent, Resend id " + String(data?.id)));
 }
