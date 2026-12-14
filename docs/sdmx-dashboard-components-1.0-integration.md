@@ -393,3 +393,22 @@ Steps 1–10 of the integration order are done, step 6 on the forks only (no ups
 **Single-series bar, column and lollipop charts** (done upstream, PR #47)
 
 A grouping chart whose query varies only along the x axis renders when `legend.concept` names the series, even if that dimension holds a single value: a ranking of countries for one year is `xAxis: GEO_PICT`, `legend.concept: TIME_PERIOD`, query pinned to that year. Without `legend.concept` it still fails with `ERR_NO_SERIES_DIMENSION`. The agent's prompt (`packages/core/src/system-prompt.ts`), the render-error hint and the authoring compiler's message teach this shape. Still open from the original design: hiding the one-entry legend and putting the period in the subtitle.
+
+## Release 1.0.0 (15 Dec 2026)
+
+Data Surfer installs `sdmx-dashboard-components@1.0.0`, published on npm on 17 Nov 2026 (git tag `v1.0.0`), pinned exactly in the root, `apps/reference`, `packages/core`, `packages/ui`, `packages/country-snapshots` and `examples/consumer` manifests. The live HTML export loads the same version from esm.sh. `1.0.0-rc.3` (13 Nov) was never installed here; everything in it is in 1.0.0.
+
+**What changed since rc.2.** Read from `git log v1.0.0-rc.2..v1.0.0` upstream and a diff of the two npm tarballs. `dist/index.d.ts` and `dist/style.css` are identical, so no type or style changes; only `dist/index.js`, the README and the licence differ.
+
+| Change | Effect on Data Surfer |
+| --- | --- |
+| Licence: CC-BY-4.0 → Apache-2.0 | None in code. The dependency table in the IT review names the new licence |
+| Line charts fade the other series to 20% while one line, point or legend entry is hovered, and thicken the hovered line | Visible on every multi-series line chart, snapshots included. No opt-out is set; a chart can turn it off with `extraOptions.series.emphasis.disabled`, which the `extraOptions` translator already lets through |
+| Series order: the legend dimension's `ORDER` annotation first, then its SDMX `order`, then the code (the label for line charts) | Series order, and with it the palette colour each series takes by position, can change on dataflows that carry `ORDER` annotations or code order. Colours set through `colorPalette` are keyed by code and do not move |
+| Drilldown child charts keep every legend series with data for the clicked category, not only the clicked one | Better drilldowns; nothing to change |
+| A drilldown whose `legend.concept` is missing, or carried by no observation, fails with `ERR_NO_SERIES_DIMENSION` (rc.2 failed it with `ERR_CONCEPT_NOT_FOUND`) | The authoring compiler now rejects a `drilldown` chart without `seriesBy`, as it does for bar, column, lollipop and treemap, and the render-error hint for `ERR_NO_SERIES_DIMENSION` names drilldown |
+| Chart titles ignore `decoration`; the DOM workaround that underlined ECharts title text is gone | None: Data Surfer sets `decoration` on no chart title |
+
+No Data Surfer workaround became dead with 1.0.0: the items of the improvements doc that landed did so in rc.2, and the two still open there (SSR-safe loading, one tick per period) are open in 1.0.0 as well.
+
+**Checks (15 Dec 2026).** `.next` deleted in the root and `apps/reference` first. Root and `apps/reference` type checks, the dashboard, export-adjacent and snapshot vitest files, and both production builds pass. On a local production build signed in with a password: the Fiji context snapshot draws 11 charts, the Fiji–Samoa health comparison 34 and the economic-resilience regional summary 22, all in the PDH chart palette, with line, horizontal bar and table panels; a gallery dashboard draws its bar charts and its choropleth map; the dashboard PDF export includes the charts and the map, and the snapshot PDF export its charts, both without toolbox icons; the per-chart download button saves the chart as SVG, since the library draws with the SVG renderer. Two gallery dashboards show no chart, for provider reasons that predate 1.0.0: an IMF query answers with no observations (`ERR_EMPTY`), and an SBS query answers 404 `NoResultsFound`, which the library reports as a fetch error.

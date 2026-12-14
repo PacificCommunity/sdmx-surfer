@@ -282,11 +282,13 @@ function compileTable(intent: TableIntent): NativeVisualConfig {
 
 function compileChart(intent: ChartIntent): NativeVisualConfig {
   if (
-    ["bar", "column", "lollipop", "treemap"].includes(intent.chartType) &&
+    ["bar", "column", "lollipop", "treemap", "drilldown"].includes(intent.chartType) &&
     !intent.seriesBy
   ) {
     // The library needs legend.concept to name the series of a grouping
-    // chart; a single-valued dimension (one year) gives a single series.
+    // chart; a single-valued dimension (one year) gives a single series. A
+    // drilldown draws one child series per value of it, and since
+    // sdmx-dashboard-components 1.0.0 fails the panel without it.
     throw new Error(
       "chart `" +
         intent.id +

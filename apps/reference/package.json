@@ -20,7 +20,7 @@
     "postcss": "^8.5.8",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
-    "sdmx-dashboard-components": "1.0.0-rc.2",
+    "sdmx-dashboard-components": "1.0.0",
     "tailwindcss": "^4.2.2"
   },
   "devDependencies": {

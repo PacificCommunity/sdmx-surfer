@@ -558,7 +558,7 @@ export async function exportToHtml(
  * major and parser release it is built against. These must be published on
  * npm (esm.sh 404s otherwise); keep them equal to the package.json versions.
  */
-const LIVE_EXPORT_DASHBOARD_VERSION = "1.0.0-rc.2";
+const LIVE_EXPORT_DASHBOARD_VERSION = "1.0.0";
 const LIVE_EXPORT_ECHARTS_VERSION = "6";
 const LIVE_EXPORT_PARSER_VERSION = "0.4.2";
 

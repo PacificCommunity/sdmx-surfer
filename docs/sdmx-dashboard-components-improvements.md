@@ -2,6 +2,29 @@
 
 > **Note (2 Nov 2026):** this document describes the Highcharts-based 0.4.x library and the fork built on it, and is kept as a record. The move to the ECharts-based 1.0, including which of these items 1.0 already covers and how the rest are ported, is planned in [sdmx-dashboard-components-1.0-integration.md](sdmx-dashboard-components-1.0-integration.md).
 
+> **Status at 1.0.0 (15 Dec 2026).** Data Surfer installs `sdmx-dashboard-components@1.0.0`, published 17 Nov 2026, with `sdmx-json-parser@0.4.2`. Every item below except §12, §17 and §18 is in that release; all of them first shipped in `1.0.0-rc.2`, and nothing in this list changed between rc.2 and 1.0.0.
+>
+> | Item | Status |
+> | --- | --- |
+> | §1 Structural validation | Landed in 1.0.0 (`ERR_NO_SERIES_DIMENSION`, `ERR_AMBIGUOUS_SERIES`); 1.0.0 also applies it to `drilldown` |
+> | §2 Error contract | Landed in 1.0.0 (`SDMXRenderError`) |
+> | §3 Render lifecycle | Landed in 1.0.0 (`onVisualRender`, `onRenderComplete`) |
+> | §4 Container resize | Landed in 1.0.0 |
+> | §5 Parser dialects | Landed in `sdmx-json-parser` 0.4.1 |
+> | §6 Interaction callback | Landed in 1.0.0 (`onUserInteraction`) |
+> | §7 Engine neutrality | Landed in 1.0.0 as far as it goes: axis titles are config fields, and errors, render status and resize are library API. `extraOptions` stays engine-bound (ECharts) |
+> | §8 API hygiene | Landed in 1.0.0: `columns` with `colums` as alias, `extraOptions?: Record<string, unknown>` on the dashboard config, native `table` visual, types exported from the package root |
+> | §9, §10, §13 Transport, dedup and retry, telemetry | Landed in 1.0.0 (`fetcher`, `onDataFetch`) |
+> | §11 Accessibility | Landed in 1.0.0 (ECharts `aria` and a hidden data table under every chart) |
+> | §12 SSR-safe loading | Open. The package has no `main` or `exports` entry and is marked `"use client"`, so Surfer keeps its `dynamic(ssr: false)` wrappers |
+> | §14 Slots | Landed in 1.0.0 (`renderLoading`, `renderEmpty`, `renderError`) |
+> | §15 Theming | Landed in 1.0.0 (`SDMXTheme`) |
+> | §16 Frequency-aware time axes | Landed in 1.0.0 (`D`, `B`, `W` and `S` periods) |
+> | §17 One tick per period, UTC | Open in 1.0.0; Surfer's `packages/ui/src/lib/time-axis.ts` preprocessor stays |
+> | §18 Build tool as a runtime dependency | Open in 1.0.0 (and rc.2): `@tsdown/css` is in `dependencies` |
+>
+> The workaround table below describes June 2026. Of its rows, the binary patches, the vendored tarball, the Highcharts error handler and the reflow hook are gone, and the builder preview reports render status through `onRenderComplete`. Surfer still installs its own `window.fetch` proxy wrapper, although `fetcher` would now let it stop, and still watches the DOM for a drawn chart to hide the preview's loading skeleton.
+
 Giulio Valentino Dalla Riva · SDD - SPC · 12 June 2026
 
 **Audience:** the sdmx-dashboard-components maintainers, and anyone preparing PRs against `PacificCommunity/sdmx-dashboard-components` or `PacificCommunity/sdmx-json-parser`.
@@ -528,7 +551,7 @@ Auto-scaling beats extending the map with `D`, `B`, `W` and `H` under a forced u
 
 ## 17. One tick per period on time axes, in UTC (P1)
 
-Applies to 1.0.0-rc.2 (ECharts).
+Applies to 1.0.0-rc.2 and to 1.0.0, which leaves it unchanged (ECharts).
 
 ### Problem
 
@@ -570,6 +593,23 @@ Merged `extraOptions` still override `minInterval`. Data Surfer's preprocessor d
 - A monthly series over three months labels each month once.
 - Quarterly and monthly series over several years keep year-start labels.
 - An `extraOptions.xAxis.minInterval` still wins.
+
+---
+
+## 18. The build tool is shipped as a runtime dependency (P2)
+
+### Problem
+
+`sdmx-dashboard-components` 1.0.0 (as rc.2 before it) lists `@tsdown/css` under `dependencies`. It is tsdown's CSS pipeline, used to build the library; the published `dist/` (`index.js`, `index.d.ts`, `style.css`) never imports it. Every consumer still installs it, and with it `tsdown` and its tree: 48 MB in Data Surfer's `node_modules`, two extra packages to audit, and an install that fails whenever any package in that tree is unavailable on the registry (a consumer install did, on 15 Dec 2026, on a just-published `ansis` release that `tsdown` pulls in).
+
+### Proposal
+
+Move `@tsdown/css` to `devDependencies`. If `style.css` needs a post-install step, ship the built file instead (it is already in `dist/`).
+
+### Acceptance criteria
+
+- `npm view sdmx-dashboard-components dependencies` lists only what `dist/` imports at run time.
+- A fresh install of the package pulls in no build tooling.
 
 ---
 

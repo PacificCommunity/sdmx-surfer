@@ -172,6 +172,31 @@ describe("dashboard authoring compiler", () => {
     );
   });
 
+  it("rejects a drilldown without a series dimension", () => {
+    const parsed = toolConfigSchema.parse({
+      id: "bad-drilldown",
+      rows: [
+        {
+          columns: [
+            {
+              kind: "chart",
+              id: "drill",
+              chartType: "drilldown",
+              title: "Revenue by country",
+              dataUrl: "https://example.com/rest/data/DF_X/A..X",
+              xAxis: "GEO_PICT",
+              drilldown: { xAxis: "TIME_PERIOD" },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(() => compileDashboardToolConfig(parsed, mapPresets)).toThrow(
+      /requires `seriesBy` for drilldown/,
+    );
+  });
+
   function compileChart(chart: Record<string, unknown>) {
     const parsed = toolConfigSchema.parse({
       id: "composition",
