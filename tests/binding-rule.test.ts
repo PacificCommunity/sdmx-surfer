@@ -13,24 +13,30 @@ import { readSource } from "./helpers/source-imports";
 const ROOT = process.cwd();
 const CORE = join(ROOT, "packages/core/src");
 
-/** The binding modules, by file. */
-const BINDINGS = new Set(["profile/index.ts", "profile/agent.ts", "deployment.ts"].map((file) => join(CORE, file)));
+/** The binding modules, by file. deployment-stack.ts binds the app's stack (surfer.stack.ts). */
+const BINDINGS = new Set(
+  ["profile/index.ts", "profile/agent.ts", "deployment.ts", "deployment-stack.ts"].map((file) => join(CORE, file)),
+);
 
 /** Specifiers that name a binding from outside core, or the app's aliases behind them. */
 const BINDING_SPECIFIERS = new Set([
   "@sdmx-surfer/core/profile",
   "@sdmx-surfer/core/profile/agent",
   "@sdmx-surfer/core/deployment",
+  "@sdmx-surfer/core/internal/deployment-stack",
   "@sdmx-surfer/profile",
   "@sdmx-surfer/agent-profile",
+  "@sdmx-surfer/stack",
 ]);
 
 const ALLOWED: ReadonlyArray<{ dir: string; readers: RegExp }> = [
   {
     dir: "packages/core/src",
     // Bindings, route handlers, and the bound services: auth, the shared
-    // gateway client, the catalogue index and coverage caches.
-    readers: /^(profile\/(index|agent)\.ts|deployment\.ts|routes\/.*|auth\.ts|mcp-client\.ts|embeddings\.ts|dataflow-names\.ts|coverage\/load\.ts)$/,
+    // gateway client, the catalogue index and coverage caches, and the
+    // stack's services (the platform model, outgoing email, the bot check).
+    readers:
+      /^(profile\/(index|agent)\.ts|deployment(-stack)?\.ts|routes\/.*|auth\.ts|mcp-client\.ts|embeddings\.ts|dataflow-names\.ts|coverage\/load\.ts|model-router\.ts|send-email\.ts|bot-protection-server\.ts)$/,
   },
   { dir: "packages/ui/src", readers: /^(pages\/.*|components\/root-layout\.tsx)$/ },
   { dir: "packages/country-snapshots/src", readers: /^(routes\/.*|pages\/.*)$/ },

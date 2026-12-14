@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { readSource } from "./source-imports";
 
@@ -11,6 +11,7 @@ import { readSource } from "./source-imports";
 export const APP_ALIASES: readonly string[] = [
   "@sdmx-surfer/profile",
   "@sdmx-surfer/agent-profile",
+  "@sdmx-surfer/stack",
   "@sdmx-surfer/country-snapshots-content",
   "@sdmx-surfer/country-snapshots-copy",
 ];
@@ -30,14 +31,25 @@ function existingFile(base: string): string | null {
   return null;
 }
 
+// Each package's named exports ("./stack" → "./src/define-stack.ts"): an
+// entry's file need not carry its name.
+const NAMED_EXPORTS: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.fromEntries(
+  Object.entries(PACKAGE_SOURCES).map(([name, dir]) => [
+    name,
+    JSON.parse(readFileSync(join(ROOT, dir, "../package.json"), "utf8")).exports,
+  ]),
+);
+
 /** The workspace file a specifier resolves to, or null for anything else (npm packages, built-ins). */
 function workspaceTarget(from: string, specifier: string): string | null {
   if (specifier.startsWith(".")) return existingFile(resolve(dirname(from), specifier));
   for (const [name, dir] of Object.entries(PACKAGE_SOURCES)) {
+    if (!specifier.startsWith(name + "/")) continue;
+    const entry = specifier.slice(name.length + 1);
+    const named = NAMED_EXPORTS[name]["./" + entry];
+    if (named !== undefined) return existingFile(join(ROOT, dir, "..", named));
     // A package's internal entries (exports "./internal/*") map to the same source tree.
-    if (specifier.startsWith(name + "/")) {
-      return existingFile(join(ROOT, dir, specifier.slice(name.length + 1).replace(/^internal\//, "")));
-    }
+    return existingFile(join(ROOT, dir, entry.replace(/^internal\//, "")));
   }
   return null;
 }

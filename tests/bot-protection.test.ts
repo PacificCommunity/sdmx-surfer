@@ -2,10 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BOT_PROTECTED_REQUESTS, BOT_PROTECTION_BUILD_ENV } from "@sdmx-surfer/core/internal/bot-protection";
-import { profile } from "@sdmx-surfer/core/profile";
+import { BOT_PROTECTED_REQUESTS, startBotProtection } from "@sdmx-surfer/core/bot-protection";
+import { protectRequests } from "@sdmx-surfer/core/bot-protection-client";
+import { botProtectionMeta } from "@sdmx-surfer/core/internal/bot-protection-server";
 import { routeManifests } from "@sdmx-surfer/core/routes/app-routes";
-import { withSurfer } from "@sdmx-surfer/core/next/with-surfer";
+import type { BotProtection } from "@sdmx-surfer/core/stack";
 import { ROUTES } from "../surfer.routes";
 
 const botid = vi.hoisted(() => ({
@@ -13,8 +14,13 @@ const botid = vi.hoisted(() => ({
   initBotId: vi.fn(),
 }));
 
+// The app's stack, which a test may give a bot protection of its own;
+// otherwise it leaves the choice to the environment, as both apps do.
+const app = vi.hoisted((): { stack: { botProtection?: BotProtection } } => ({ stack: {} }));
+
 vi.mock("botid/server", () => ({ checkBotId: botid.checkBotId }));
 vi.mock("botid/client/core", () => ({ initBotId: botid.initBotId }));
+vi.mock("@sdmx-surfer/stack", () => app);
 // The handlers answer before any query here; the stub keeps a real client out.
 vi.mock("@sdmx-surfer/core/internal/db", async () => ({
   ...(await import("@sdmx-surfer/core/internal/db/schema")),
@@ -76,6 +82,7 @@ function post(path: string, body: string): Request {
 beforeEach(() => {
   botid.checkBotId.mockClear();
   botid.initBotId.mockClear();
+  app.stack = {};
   vi.stubEnv("NEXTAUTH_URL", ORIGIN);
   vi.stubEnv("UNVERIFIED_SIGNUP_DOMAINS", "example.org");
   vi.stubEnv("INBOUND_EMAIL_DOMAIN", "verify.example.com");
@@ -87,6 +94,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe("BotID", () => {
@@ -128,24 +136,40 @@ describe("BotID", () => {
     expect(botid.checkBotId).not.toHaveBeenCalled();
   });
 
-  it("gives the browser the build's choice, and starts the challenge only when it is BotID", async () => {
+  it("starts BotID's browser half only on pages whose server runs it", () => {
+    // The root layout renders this meta; the browser half looks for it.
+    expect(botProtectionMeta()).toBeNull();
     vi.stubEnv("VERCEL", "1");
-    expect(withSurfer({ appDir: process.cwd(), profile, routes: ROUTES }).env).toMatchObject({
-      [BOT_PROTECTION_BUILD_ENV]: "vercel-botid",
-    });
-    vi.stubEnv("VERCEL", "");
-    const offConfig = withSurfer({ appDir: process.cwd(), profile, routes: ROUTES });
-    expect(offConfig.env?.[BOT_PROTECTION_BUILD_ENV]).toBe("off");
+    const meta = botProtectionMeta();
+    expect(meta).toEqual({ name: "surfer-bot-protection", content: "vercel-botid" });
 
-    // Next inlines the config's env into the bundle; here the process stands in.
-    vi.stubEnv(BOT_PROTECTION_BUILD_ENV, "off");
-    vi.resetModules();
-    await import("@sdmx-surfer/core/bot-protection-client");
+    const page = (rendered: boolean) => ({ querySelector: () => (rendered ? {} : null) });
+    vi.stubGlobal("document", page(false));
+    startBotProtection(protectRequests);
     expect(botid.initBotId).not.toHaveBeenCalled();
 
-    vi.stubEnv(BOT_PROTECTION_BUILD_ENV, "vercel-botid");
-    vi.resetModules();
-    await import("@sdmx-surfer/core/bot-protection-client");
+    vi.stubGlobal("document", page(true));
+    startBotProtection(protectRequests);
     expect(botid.initBotId).toHaveBeenCalledWith({ protect: [...BOT_PROTECTED_REQUESTS] });
+  });
+});
+
+describe("a bot protection the app supplies", () => {
+  const shield: BotProtection = {
+    name: "shield",
+    isAutomated: async (request) => request.headers.get("x-shield-token") !== "human",
+    browserModule: "@/lib/shield-client",
+  };
+
+  it("refuses a signup it classifies as automated, and lets its human through, without BotID", async () => {
+    app.stack = { botProtection: shield };
+    expect((await signup(post("/api/auth/signup", "{}"))).status).toBe(403);
+
+    const human = post("/api/auth/signup", "{}");
+    human.headers.set("x-shield-token", "human");
+    expect((await signup(human)).status).toBe(400);
+    expect(botid.checkBotId).not.toHaveBeenCalled();
+    // Its browser half starts on every page: the server always runs it.
+    expect(botProtectionMeta()).toEqual({ name: "surfer-bot-protection", content: "shield" });
   });
 });

@@ -47,7 +47,6 @@ import { sharedMcpTools } from "./mcp-client";
 import { filterMcpTools } from "./mcp-tool-policy";
 import { getModelForUser, STREAM_TIMEOUT } from "./model-router";
 import type { ModelConfig } from "./model-router";
-import { stepCostUsd } from "./model-gateways";
 import { saveConversationTurn } from "./owned-session";
 import type { SurferAgentProfile } from "./profile/types";
 import { sanitizeToolInputs } from "./sanitize-messages";
@@ -154,7 +153,7 @@ function turnCostUsd(
 ): number | null {
   let total: number | null = null;
   for (const step of steps) {
-    const cost = stepCostUsd(modelConfig.keySource, modelConfig.modelId, step);
+    const cost = modelConfig.stepCostUsd(step);
     if (cost !== null) total = (total ?? 0) + cost;
   }
   return total;

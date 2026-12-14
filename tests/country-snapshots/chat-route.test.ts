@@ -27,7 +27,13 @@ vi.mock("@sdmx-surfer/core/internal/usage-caps", async (importOriginal) => ({
   turnsInLastDay: vi.fn(async () => mock.turns),
 }));
 vi.mock("@sdmx-surfer/core/internal/model-router", () => ({
-  getModelForUser: vi.fn(async () => ({ model: { id: "fake" }, modelId: "m", providerId: "p", keySource: "platform-direct" })),
+  getModelForUser: vi.fn(async () => ({
+    model: { id: "fake" },
+    modelId: "m",
+    providerId: "p",
+    keySource: "platform-direct",
+    stepCostUsd: () => null,
+  })),
   STREAM_TIMEOUT: { chunkMs: 1000 },
 }));
 vi.mock("@sdmx-surfer/core/internal/mcp-client", () => ({

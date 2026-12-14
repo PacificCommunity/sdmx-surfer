@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { appAliasesReached } from "./helpers/app-aliases";
 import { readSource } from "./helpers/source-imports";
 
 // The packages as they will be once they are their own repositories: a
@@ -84,5 +85,29 @@ describe("package boundaries", () => {
 
     expect(loadsContent.has(join(pluginRoot, "catalogue"))).toBe(true);
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("the app's server-only modules", () => {
+  // The deployment stack carries the platform's model, email and bot
+  // protection settings and the agent profile the prompt: neither may reach
+  // a browser bundle. What runs there: every client component, and each
+  // app's instrumentation-client.ts.
+  const SERVER_ONLY = ["@sdmx-surfer/stack", "@sdmx-surfer/agent-profile"];
+  const browserEntries = [
+    ...PACKAGES.flatMap(({ dir }) => walk(resolve(ROOT, dir))).filter((file) => readSource(file).useClient),
+    resolve(ROOT, "instrumentation-client.ts"),
+    resolve(ROOT, "apps/reference/instrumentation-client.ts"),
+  ];
+
+  it("stay out of client components and the browser half of bot protection", () => {
+    const offenders = browserEntries.flatMap((file) =>
+      [...appAliasesReached(file)].filter((alias) => SERVER_ONLY.includes(alias)).map((alias) => relative(ROOT, file) + ": " + alias),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("would notice a module that reaches the stack", () => {
+    expect([...appAliasesReached(resolve(ROOT, "packages/ui/src/components/root-layout.tsx"))]).toContain("@sdmx-surfer/stack");
   });
 });

@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { generateText } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
+import type { ModelGateway } from "@sdmx-surfer/core/stack";
 
 // Mock the database module before importing model-router
 vi.mock("@sdmx-surfer/core/internal/db", () => ({
@@ -8,8 +11,10 @@ vi.mock("@sdmx-surfer/core/internal/db", () => ({
         where: vi.fn().mockResolvedValue([]),
       }),
     }),
+    insert: vi.fn(),
   },
   userApiKeys: { user_id: "user_id" },
+  usageLogs: {},
 }));
 
 // Mock encryption — just return the input (no real crypto needed for routing tests)
@@ -20,8 +25,14 @@ vi.mock("@sdmx-surfer/core/internal/encryption", () => ({
   }),
 }));
 
+// The app's stack, which a test may give a model gateway of its own;
+// otherwise it leaves the choice to the environment, as both apps do.
+const app = vi.hoisted((): { stack: { models?: ModelGateway } } => ({ stack: {} }));
+vi.mock("@sdmx-surfer/stack", () => app);
+
 import { getModelForUser, platformModelOptions } from "@sdmx-surfer/core/internal/model-router";
 import { toGatewaySlug } from "@sdmx-surfer/core/internal/model-gateways";
+import { createRequestLogger } from "@sdmx-surfer/core/internal/logger";
 import type { ModelConfig } from "@sdmx-surfer/core/internal/model-router";
 import { db } from "@sdmx-surfer/core/internal/db";
 import { PLATFORM_KEY_VARIABLES, PLATFORM_MODELS } from "@sdmx-surfer/core/internal/platform-models";
@@ -57,6 +68,7 @@ function enableGateway() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  app.stack = {};
   for (const variable of Object.values(PLATFORM_KEY_VARIABLES)) delete process.env[variable];
   process.env.ANTHROPIC_API_KEY = "test-anthropic-key";
   process.env.ENCRYPTION_SECRET = "test-secret-at-least-16-chars-long";
@@ -536,6 +548,61 @@ describe("model-router", () => {
       process.env.CLOUDFLARE_AI_GATEWAY_ID = "surfer";
       expect(ids()).toEqual(["anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5"]);
     });
+  });
+});
+
+describe("a model gateway the app supplies", () => {
+  // A LiteLLM-like gateway in front of every provider, which reports what
+  // each response cost in its metadata.
+  const served = new MockLanguageModelV4({
+    doGenerate: {
+      content: [{ type: "text", text: "About 100,000." }],
+      finishReason: { unified: "stop", raw: "stop" },
+      usage: {
+        inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+        outputTokens: { total: 4, text: 4, reasoning: 0 },
+      },
+      providerMetadata: { litellm: { cost: 0.0123 } },
+      warnings: [],
+    },
+  });
+  const litellm: ModelGateway = {
+    id: "litellm",
+    name: "LiteLLM",
+    problems: (providerId) => (providerId === "openai" ? [] : ["LiteLLM serves OpenAI models only."]),
+    model: () => served,
+    reportedCostUsd: (step) => {
+      const cost = step.providerMetadata?.litellm?.cost;
+      return typeof cost === "number" ? cost : null;
+    },
+    platformDefault: { provider: "openai", model: "gpt-6.1-terra" },
+  };
+
+  it("serves the platform model; the usage log records its reported cost and its id as the key source", async () => {
+    app.stack = { models: litellm };
+    mockDbRows([]);
+
+    const config = await getModelForUser("user-1");
+    expect(config).toMatchObject({ model: served, providerId: "openai", modelId: "gpt-6.1-terra", keySource: "platform-litellm" });
+
+    const { steps } = await generateText({ model: config.model, prompt: "Population of Tonga?" });
+    const values = vi.fn(async () => {});
+    (db.insert as ReturnType<typeof vi.fn>).mockReturnValue({ values });
+    const logger = createRequestLogger("user-1", "anonymous");
+    logger.setModelInfo(config.modelId, config.providerId, config.keySource);
+    logger.setCostUsd(config.stepCostUsd(steps[0]));
+    await logger.flush();
+
+    expect(values).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "gpt-6.1-terra", provider: "openai", key_source: "platform-litellm", cost_usd: "0.0123" }),
+    );
+  });
+
+  it("offers in the model picker only the models it can serve", () => {
+    app.stack = { models: litellm };
+    const offered = platformModelOptions().map((option) => option.providerId);
+    expect(offered[0]).toBe("openai");
+    expect(new Set(offered)).toEqual(new Set(["openai"]));
   });
 });
 

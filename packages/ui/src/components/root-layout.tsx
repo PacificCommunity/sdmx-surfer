@@ -1,4 +1,5 @@
 import { brandThemeCss } from "@sdmx-surfer/core/internal/brand-tokens";
+import { botProtectionMeta } from "@sdmx-surfer/core/internal/bot-protection-server";
 import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import { BRAND_GOOGLE_FONTS_HREF } from "../lib/brand-theme";
@@ -10,8 +11,10 @@ import { SurferProfileProvider } from "./surfer-profile";
 /**
  * The document every page renders in: the organisation's colours
  * (profile.brand.theme) and token overrides on <html>, the brand fonts, the
- * SDMx fetch proxy, the development banner, and the client profile client
- * components read (surfer-profile.tsx).
+ * SDMx fetch proxy, the development banner, the client profile client
+ * components read (surfer-profile.tsx), and, where the deployment's bot
+ * protection has a browser half, the <meta> that starts it
+ * (bot-protection.ts).
  *
  * The theme's colours are a :root rule in <head>, written at server render
  * so the first paint has them. Unlayered, the rule wins over the
@@ -25,6 +28,7 @@ import { SurferProfileProvider } from "./surfer-profile";
  * metadata.
  */
 export function SurferRootLayout({ children }: { children: React.ReactNode }) {
+  const botProtection = botProtectionMeta();
   return (
     <html lang="en" style={profile.brand.cssVars as React.CSSProperties}>
       <head>
@@ -32,6 +36,7 @@ export function SurferRootLayout({ children }: { children: React.ReactNode }) {
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <style dangerouslySetInnerHTML={{ __html: brandThemeCss(profile.brand.theme) }} />
         <link href={BRAND_GOOGLE_FONTS_HREF} rel="stylesheet" />
+        {botProtection && <meta name={botProtection.name} content={botProtection.content} />}
       </head>
       <body className="min-h-screen bg-surface">
         <SurferProfileProvider value={clientProfile(profile)}>

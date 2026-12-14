@@ -1,8 +1,13 @@
 // The `surfer` command, run in an app's directory (`npm run surfer -- <command>`):
 //
-//   check [--env]                the app's configuration, route files and brand stylesheet;
-//                                --env adds the deployment's environment (stack and variables)
-//   routes sync                  write the app's route files, app/surfer.css and tsconfig.json's alias paths
+//   check [--env] [--gateway [--probe]]
+//                                the app's configuration, route files and brand stylesheet;
+//                                --env adds the deployment's environment (stack and variables);
+//                                --gateway connects to MCP_GATEWAY_URL and checks it against
+//                                Surfer's gateway contract (docs/gateway-contract.md); --probe
+//                                also lists one dataflow from each of the deployment's providers
+//   routes sync                  write the app's route files, instrumentation-client.ts (the stack's bot
+//                                protection), app/surfer.css and tsconfig.json's alias paths
 //   routes check                 exit 1 if they differ from ROUTES
 //   db status                    applied and pending migrations; exit 1 while any is pending
 //   db migrate                   apply the pending migrations
@@ -20,8 +25,9 @@
 // they are imported only after that, by the commands that need them.
 //
 // The app's modules are loaded by path, not through the aliases Next and
-// vitest map: its profile from surfer.config.ts (export profile) and its
-// routes from surfer.routes.ts (export ROUTES). `check` runs the checks
+// vitest map: its profile from surfer.config.ts (export profile), its routes
+// from surfer.routes.ts (export ROUTES) and its stack from surfer.stack.ts
+// (export stack). `check` runs the checks
 // withSurfer() runs when Next starts, so a broken configuration fails here
 // with the same message, before a build. Without --env it needs no secrets,
 // so CI can run it; with --env, a missing variable the stack needs fails it
@@ -33,19 +39,22 @@ import { pathToFileURL } from "node:url";
 import nextEnv from "@next/env";
 import { appThemeTokenConflicts } from "../brand-tokens";
 import { createDeployment } from "../deployment-config";
+import { checkGateway } from "../gateway-check";
 import { checkEnvironment, databaseLocation } from "../environment-check";
 import { CORE_APP_MODULES } from "../routes/app-routes";
 import { checkPluginRoutes } from "../routes/plugin-routes";
 import { generatePassphrase } from "../passphrase";
 import { resolveStack } from "../stack";
-import type { DeploymentStack } from "../stack";
+import type { SurferStack } from "../define-stack";
+import type { EnvironmentChoices } from "../stack";
+import type { StackAdapters } from "../stack-adapters";
 import type { SurferProfile } from "../profile/types";
 import type { AppRoutes } from "../routes/types";
 import { checkRoutes, syncRoutes } from "./routes";
 
 const USAGE = [
   "Usage:",
-  "  surfer check [--env]",
+  "  surfer check [--env] [--gateway [--probe]]",
   "  surfer routes sync|check",
   "  surfer db status|migrate",
   "  surfer users add <email> [--admin]",
@@ -75,9 +84,21 @@ async function configurationProblems(appDir: string, routes: AppRoutes): Promise
   }
 }
 
+/** The app's stack; throws, naming the file, when the app has none. */
+async function appStack(appDir: string): Promise<SurferStack> {
+  const file = CORE_APP_MODULES["@sdmx-surfer/stack"];
+  if (!existsSync(resolve(appDir, file))) {
+    throw new Error(
+      file + " not found: the app supplies its deployment stack there " +
+        '(`export const stack = defineStack({})`, from "@sdmx-surfer/core/stack")',
+    );
+  }
+  return appExport<SurferStack>(appDir, file, "stack");
+}
+
 /** The route-file differences, printed; their count. */
-function reportRouteDifferences(appDir: string, routes: AppRoutes): number {
-  const differences = checkRoutes(appDir, routes);
+function reportRouteDifferences(appDir: string, routes: AppRoutes, stack: SurferStack): number {
+  const differences = checkRoutes(appDir, routes, stack);
   for (const { path, problem } of differences) console.error(problem.padEnd(8) + path);
   if (differences.length > 0) console.error("Run `npm run surfer -- routes sync`.");
   return differences.length;
@@ -92,32 +113,33 @@ function brandProblems(appDir: string): string[] {
   );
 }
 
-function describeDatabase(stack: DeploymentStack): string {
-  const { driver, url } = stack.database;
+function describeDatabase(environment: EnvironmentChoices): string {
+  const { driver, url } = environment.database;
   return driver + (url === null ? ", no connection string" : " at " + databaseLocation(url));
 }
 
-function printStack(stack: DeploymentStack): void {
-  const { provider, model } = stack.models.platformDefault;
+function printStack(environment: EnvironmentChoices, adapters: StackAdapters): void {
+  const { provider, model } = adapters.platformDefault;
   console.log("stack:");
-  console.log("  database        " + describeDatabase(stack));
-  console.log("  email           " + stack.email.transport);
-  console.log("  bot protection  " + stack.botProtection);
-  console.log("  models          " + stack.models.route + ", platform default " + provider + "/" + model);
+  console.log("  database        " + describeDatabase(environment));
+  console.log("  email           " + adapters.email.name);
+  console.log("  bot protection  " + adapters.botProtection.name);
+  console.log("  models          " + adapters.models.name + ", platform default " + provider + "/" + model);
 }
 
 async function check(appDir: string, withEnvironment: boolean): Promise<number> {
   const routes = await appExport<AppRoutes>(appDir, "surfer.routes.ts", "ROUTES");
+  const stack = await appStack(appDir);
   const problems = await configurationProblems(appDir, routes);
   for (const problem of problems) console.error("configuration: " + problem);
-  const differences = reportRouteDifferences(appDir, routes);
+  const differences = reportRouteDifferences(appDir, routes, stack);
   const brand = brandProblems(appDir);
   for (const problem of brand) console.error("brand: " + problem);
   let failures = problems.length + differences + brand.length;
 
   if (withEnvironment) {
-    const report = checkEnvironment(process.env);
-    if (report.stack !== null) printStack(report.stack);
+    const report = checkEnvironment(process.env, stack);
+    if (report.stack !== null) printStack(report.stack.environment, report.stack.adapters);
     for (const problem of report.problems) console.error("environment: " + problem);
     for (const warning of report.warnings) console.warn("warning: " + warning);
     failures += report.problems.length;
@@ -135,8 +157,9 @@ async function check(appDir: string, withEnvironment: boolean): Promise<number> 
 async function routesCommand(appDir: string, command: string | undefined): Promise<number> {
   if (command !== "sync" && command !== "check") throw new UsageError();
   const routes = await appExport<AppRoutes>(appDir, "surfer.routes.ts", "ROUTES");
-  if (command === "check") return reportRouteDifferences(appDir, routes) > 0 ? 1 : 0;
-  const { written, removed } = syncRoutes(appDir, routes);
+  const stack = await appStack(appDir);
+  if (command === "check") return reportRouteDifferences(appDir, routes, stack) > 0 ? 1 : 0;
+  const { written, removed } = syncRoutes(appDir, routes, stack);
   for (const path of written) console.log("wrote   " + path);
   for (const path of removed) console.log("removed " + path);
   if (written.length + removed.length === 0) console.log("Route files are up to date.");
@@ -278,10 +301,23 @@ async function retentionCommand(command: string | undefined): Promise<number> {
   return 0;
 }
 
+/** The gateway against the contract, printed; 1 when Surfer's code would break on it. */
+async function gatewayCheck(appDir: string, probe: boolean): Promise<number> {
+  const profile = await appExport<SurferProfile>(appDir, CORE_APP_MODULES["@sdmx-surfer/profile"], "profile");
+  const report = await checkGateway(createDeployment(profile).providers, { probe });
+  console.log("gateway: " + report.url + " (" + report.server + ", " + report.toolCount + " tools)");
+  for (const line of report.probes) console.log("  " + line);
+  for (const problem of report.problems) console.error("gateway: " + problem);
+  for (const warning of report.warnings) console.warn("warning: " + warning);
+  if (report.problems.length > 0) return 1;
+  console.log("The gateway meets Surfer's gateway contract.");
+  return 0;
+}
+
 // The flags each command accepts; anything else is a usage error rather than
 // silently ignored (a mistyped --admin must not invite a plain user).
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
-  check: ["--env"],
+  check: ["--env", "--gateway", "--probe"],
   "users add": ["--admin"],
   "users password": ["--generate"],
   "users admin": ["--revoke"],
@@ -300,9 +336,12 @@ async function main(args: readonly string[]): Promise<number> {
   try {
     if ([...flags].some((flag) => !allowed.includes(flag))) throw new UsageError();
     switch (group) {
-      case "check":
+      case "check": {
         if (command !== undefined) throw new UsageError();
-        return await check(appDir, flags.has("--env"));
+        if (flags.has("--probe") && !flags.has("--gateway")) throw new UsageError();
+        const status = await check(appDir, flags.has("--env"));
+        return flags.has("--gateway") ? Math.max(status, await gatewayCheck(appDir, flags.has("--probe"))) : status;
+      }
       case "routes":
         return await routesCommand(appDir, command);
       case "db":

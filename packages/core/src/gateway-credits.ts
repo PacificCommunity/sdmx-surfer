@@ -1,15 +1,11 @@
 import { z } from "zod";
+import type { GatewayCredits } from "./define-stack";
 
 // Server-side only: reads gateway keys, which must never reach the client.
 //
 // A gateway key is typically shared by the dev and production deployments,
 // so the balance and the total used cover both (and anything else using the
 // account): they are account-wide figures, not this deployment's spend.
-
-export interface GatewayCredits {
-  balanceUsd: number;
-  totalUsedUsd: number;
-}
 
 /** Where a gateway reports its credit, and how to read the answer. */
 export interface CreditSource {

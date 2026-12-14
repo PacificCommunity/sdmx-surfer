@@ -28,6 +28,9 @@
       ],
       "@sdmx-surfer/agent-profile": [
         "./surfer.agent.ts"
+      ],
+      "@sdmx-surfer/stack": [
+        "./surfer.stack.ts"
       ]
     }
   },

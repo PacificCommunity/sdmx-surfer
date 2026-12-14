@@ -29,6 +29,7 @@ const TARGETS: ReadonlyArray<{ dir: string; kind: "library" | "app" }> = [
 const SUPPLIED_BY_THE_APP = new Set([
   "@sdmx-surfer/profile",
   "@sdmx-surfer/agent-profile",
+  "@sdmx-surfer/stack",
   "@sdmx-surfer/country-snapshots-content",
   "@sdmx-surfer/country-snapshots-copy",
 ]);

@@ -53,7 +53,7 @@ export async function POST(req: Request) {
   }
 
   // Listed in bot-protection.ts, so the browser attaches the challenge.
-  if (await isAutomatedRequest()) {
+  if (await isAutomatedRequest(req)) {
     return NextResponse.json({ error: "Automated requests are not allowed." }, { status: 403 });
   }
 

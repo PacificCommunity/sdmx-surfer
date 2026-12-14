@@ -5,9 +5,10 @@
  * subset used by the middleware lives in auth..config.ts.
  *
  * Magic links use a custom `email`-type provider whose sendVerificationRequest
- * sends through the deployment's transport (email-transport.ts: Resend, SMTP
- * or the development log), rather than `next-auth/providers/nodemailer`,
- * whose links would carry the single-use token in the email (see below).
+ * sends through the deployment's transport (send-email.ts: the stack's email,
+ * by default Resend, SMTP or the development log), rather than
+ * `next-auth/providers/nodemailer`, whose links would carry the single-use
+ * token in the email (see below).
  */
 
 import { randomBytes } from "node:crypto";
@@ -23,7 +24,7 @@ import {
   signupIsOpenFor,
 } from "./signup-policy";
 import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "./magic-link-email";
-import { sendEmail } from "./email-transport";
+import { sendEmail } from "./send-email";
 import { profile } from "./profile";
 import { isEmailAdmitted } from "./admission";
 import {

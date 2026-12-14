@@ -1,11 +1,10 @@
-// The browser half of BotID (see bot-protection.ts). Runs once per page load
-// from the app's instrumentation-client.ts, which `surfer routes sync`
-// writes. The choice is the build's: Next inlines SURFER_BOT_PROTECTION from
-// withSurfer's config, so this must stay a literal process.env member.
+// Vercel BotID's browser half (vercelBotId(), bot-protection-adapters.ts):
+// the module the app's generated instrumentation-client.ts loads when its
+// stack runs BotID or leaves bot protection to the environment.
 
 import { initBotId } from "botid/client/core";
-import { BOT_PROTECTED_REQUESTS } from "./bot-protection";
+import type { ProtectRequests } from "./define-stack";
 
-if (process.env.SURFER_BOT_PROTECTION === "vercel-botid") {
-  initBotId({ protect: [...BOT_PROTECTED_REQUESTS] });
-}
+export const protectRequests: ProtectRequests = (requests) => {
+  initBotId({ protect: [...requests] });
+};

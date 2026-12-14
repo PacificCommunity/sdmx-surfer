@@ -1,20 +1,16 @@
-import { type LanguageModel } from "ai";
-import { type ProviderOptions } from "@ai-sdk/provider-utils";
 import { db, userApiKeys } from "./db";
 import { eq, and, desc } from "drizzle-orm";
+import { deploymentStack } from "./deployment-stack";
 import { decryptApiKey } from "./encryption";
-import { ownKeyModel, platformModel, providerFixes, routeProblems } from "./model-gateways";
+import { ownKeyRoutedModel, platformModel } from "./model-gateways";
 import { findPlatformModel, PLATFORM_MODELS } from "./platform-models";
-import { resolveStack } from "./stack";
-import type { KeySource } from "./model-gateways";
-import type { DeploymentStack } from "./stack";
+import type { RoutedModel } from "./model-gateways";
+import type { StackAdapters } from "./stack-adapters";
 
-export interface ModelConfig {
-  model: LanguageModel;
+/** The model for a turn, with what the request, its usage log and its cost need. */
+export interface ModelConfig extends RoutedModel {
   modelId: string;
   providerId: string;
-  keySource: KeySource;
-  providerOptions?: ProviderOptions;
 }
 
 /** A platform model the model picker may offer. */
@@ -23,9 +19,6 @@ export interface PlatformModelOption {
   modelId: string;
   label: string;
 }
-
-type Environment = Readonly<Record<string, string | undefined>>;
-type PlatformModels = DeploymentStack["models"];
 
 /**
  * streamText `timeout`: end a turn whose model stream goes silent. A provider
@@ -58,25 +51,19 @@ function decryptStoredKey(
 }
 
 function byokConfig(providerId: string, modelId: string, apiKey: string): ModelConfig | null {
-  const model = ownKeyModel(providerId, modelId, apiKey);
-  if (model === null) return null;
-  return { model, modelId, providerId, keySource: "byok", providerOptions: providerFixes(providerId) };
+  const routed = ownKeyRoutedModel(providerId, modelId, apiKey);
+  return routed === null ? null : { ...routed, modelId, providerId };
 }
 
 // Whether the platform key can serve a model on this deployment: the default
-// and the catalogue models its route has what it needs for (on Vercel and
+// and the catalogue models its gateway has what it needs for (on Vercel and
 // OpenRouter one key covers every provider; directly and through Cloudflare,
 // each provider needs its own). Routing and the model picker both ask this.
-function platformOffers(
-  models: PlatformModels,
-  env: Environment,
-  providerId: string,
-  modelId: string,
-): boolean {
-  const { platformDefault } = models;
+function platformOffers(stack: StackAdapters, providerId: string, modelId: string): boolean {
+  const { platformDefault } = stack;
   const isDefault = platformDefault.provider === providerId && platformDefault.model === modelId;
   if (!isDefault && !findPlatformModel(providerId, modelId)) return false;
-  return routeProblems(models.route, providerId, modelId, env).length === 0;
+  return stack.models.problems(providerId, modelId).length === 0;
 }
 
 /**
@@ -85,16 +72,15 @@ function platformOffers(
  * /api/settings/keys: only the server can see which keys are set).
  */
 export function platformModelOptions(): PlatformModelOption[] {
-  const env = process.env;
-  const { models } = resolveStack(env);
-  const { provider, model } = models.platformDefault;
+  const stack = deploymentStack();
+  const { provider, model } = stack.platformDefault;
   const listed = findPlatformModel(provider, model);
   const candidates: PlatformModelOption[] = [
     listed ?? { providerId: provider, modelId: model, label: model },
     ...PLATFORM_MODELS.filter((m) => m !== listed),
   ];
   return candidates
-    .filter((m) => platformOffers(models, env, m.providerId, m.modelId))
+    .filter((m) => platformOffers(stack, m.providerId, m.modelId))
     .map(({ providerId, modelId, label }) => ({ providerId, modelId, label }));
 }
 
@@ -110,14 +96,13 @@ const DEFAULT_MODELS: Record<string, string> = {
  * The model for a user's turn: their explicit choice when their own key or
  * the platform can serve it, else their most recent own key, else the
  * platform default. Throws, naming the variable, when the platform default
- * cannot be served (its route is missing a setting it needs).
+ * cannot be served (its gateway is missing a setting it needs).
  */
 export async function getModelForUser(
   userId: string,
   override?: { provider: string; model: string },
 ): Promise<ModelConfig> {
-  const env = process.env;
-  const { models } = resolveStack(env);
+  const stack = deploymentStack();
 
   // If the user explicitly chose a provider+model in the UI, use that
   if (override && override.provider && override.model) {
@@ -128,8 +113,8 @@ export async function getModelForUser(
     // A model the platform does not offer falls through to the default
     // rather than run on the platform's bill.
     const { provider, model } = override;
-    if (platformOffers(models, env, provider, model)) {
-      return { ...platformModel(models.route, provider, model, env), modelId: model, providerId: provider };
+    if (platformOffers(stack, provider, model)) {
+      return { ...platformModel(stack.models, provider, model), modelId: model, providerId: provider };
     }
   }
 
@@ -162,8 +147,8 @@ export async function getModelForUser(
     if (byok) return byok;
   }
 
-  const { provider, model } = models.platformDefault;
-  return { ...platformModel(models.route, provider, model, env), modelId: model, providerId: provider };
+  const { provider, model } = stack.platformDefault;
+  return { ...platformModel(stack.models, provider, model), modelId: model, providerId: provider };
 }
 
 /**

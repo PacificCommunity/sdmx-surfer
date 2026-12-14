@@ -1,18 +1,25 @@
 // What `surfer check --env` reports about a deployment's environment: the
-// stack it resolves to, the variables that stack needs and does not have
-// (problems), and the ones whose absence only degrades it (warnings).
+// stack it resolves to, the settings that stack needs and does not have
+// (problems), and the ones whose absence only degrades it (warnings). A part
+// the app's stack supplies reports its own problems and warnings (or none);
+// a part left to the environment, the built-in's.
 //
 // Pure of process.env, like stack.ts: the caller passes the environment it
-// loaded, so the rules are testable without touching the process.
+// loaded and the app's stack, so the rules are testable without touching the
+// process.
 
-import { routeProblems, routeWarnings } from "./model-gateways";
-import { resolveStack, type DeploymentStack } from "./stack";
+import { gatewayHeaders } from "./mcp-connection";
+import { resolveStack } from "./stack";
+import { resolveAdapters } from "./stack-adapters";
+import type { SurferStack } from "./define-stack";
+import type { EnvironmentChoices } from "./stack";
+import type { StackAdapters } from "./stack-adapters";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
 export interface EnvironmentReport {
   /** Null when an explicit choice is invalid; the problem names the variable. */
-  stack: DeploymentStack | null;
+  stack: { environment: EnvironmentChoices; adapters: StackAdapters } | null;
   /** The deployment will not work without these. */
   problems: string[];
   /** It works, with less. */
@@ -23,44 +30,18 @@ function isSet(env: Environment, name: string): boolean {
   return !!env[name]?.trim();
 }
 
-function emailProblems(env: Environment, stack: DeploymentStack): { problems: string[]; warnings: string[] } {
-  const problems: string[] = [];
-  const warnings: string[] = [];
-  switch (stack.email.transport) {
-    case "resend":
-      if (!isSet(env, "RESEND_API_KEY")) problems.push("RESEND_API_KEY is not set: EMAIL_TRANSPORT is resend.");
-      break;
-    case "smtp":
-      if (!isSet(env, "SMTP_URL")) problems.push("SMTP_URL is not set: EMAIL_TRANSPORT is smtp.");
-      break;
-    case "log": {
-      // Sign-in links then go to the server log only: fine on a laptop, a
-      // lockout for everyone else in production.
-      const message =
-        "Email goes to the server log (no RESEND_API_KEY or SMTP_URL): nobody receives sign-in links.";
-      if (env.NODE_ENV === "production") problems.push(message);
-      else warnings.push(message);
-      break;
-    }
-  }
-  if (stack.email.transport !== "log" && !isSet(env, "EMAIL_FROM")) {
-    warnings.push("EMAIL_FROM is not set: email is sent from noreply@example.com.");
-  }
-  return { problems, warnings };
-}
-
-export function checkEnvironment(env: Environment): EnvironmentReport {
+export function checkEnvironment(env: Environment, appStack: SurferStack): EnvironmentReport {
   const problems: string[] = [];
   const warnings: string[] = [];
 
-  let stack: DeploymentStack | null = null;
+  let stack: EnvironmentReport["stack"] = null;
   try {
-    stack = resolveStack(env);
+    stack = { environment: resolveStack(env), adapters: resolveAdapters(appStack, env) };
   } catch (error) {
     problems.push(error instanceof Error ? error.message : String(error));
   }
 
-  if (stack !== null && stack.database.url === null) {
+  if (stack !== null && stack.environment.database.url === null) {
     problems.push("No database: set DATABASE_URL (or POSTGRES_URL).");
   }
   if (!isSet(env, "NEXTAUTH_SECRET") && !isSet(env, "AUTH_SECRET")) {
@@ -72,16 +53,22 @@ export function checkEnvironment(env: Environment): EnvironmentReport {
   if (!isSet(env, "MCP_GATEWAY_URL")) {
     problems.push("MCP_GATEWAY_URL is not set: the assistant cannot reach the SDMx gateway.");
   }
+  try {
+    gatewayHeaders(env);
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message : String(error));
+  }
   if (!isSet(env, "ENCRYPTION_SECRET")) {
     problems.push("ENCRYPTION_SECRET is not set: users' own model keys cannot be stored.");
   }
   if (stack !== null) {
-    const { route, platformDefault } = stack.models;
-    problems.push(...routeProblems(route, platformDefault.provider, platformDefault.model, env));
-    warnings.push(...routeWarnings(route, env));
-    const email = emailProblems(env, stack);
-    problems.push(...email.problems);
-    warnings.push(...email.warnings);
+    const { models, platformDefault, email, botProtection } = stack.adapters;
+    problems.push(...models.problems(platformDefault.provider, platformDefault.model));
+    warnings.push(...(models.warnings?.() ?? []));
+    problems.push(...(email.problems?.() ?? []));
+    warnings.push(...(email.warnings?.() ?? []));
+    problems.push(...(botProtection.problems?.() ?? []));
+    warnings.push(...(botProtection.warnings?.() ?? []));
   }
   if (!isSet(env, "CRON_SECRET")) {
     warnings.push(

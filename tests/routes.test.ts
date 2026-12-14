@@ -16,15 +16,21 @@ import { PLUGIN_API_VERSION, type SurferPlugin } from "@sdmx-surfer/core/plugins
 import { checkPluginRoutes } from "@sdmx-surfer/core/internal/routes/plugin-routes";
 import { profile } from "@sdmx-surfer/core/profile";
 import type { AppRoutes, RouteManifest, SurferExtension } from "@sdmx-surfer/core/routes/types";
+import { defineStack, noBotProtection, vercelBotId } from "@sdmx-surfer/core/stack";
 import { ROUTES as PDH_ROUTES } from "../surfer.routes";
 import { ROUTES as REFERENCE_ROUTES } from "../apps/reference/surfer.routes";
+import { stack as PDH_STACK } from "../surfer.stack";
+import { stack as REFERENCE_STACK } from "../apps/reference/surfer.stack";
+
+/** A stack whose bot protection has no browser half, so sync writes no instrumentation-client.ts. */
+const BARE = defineStack({ botProtection: noBotProtection() });
 
 describe("each app's route files", () => {
   it.each([
-    ["the PDH app", ".", PDH_ROUTES],
-    ["the reference app", "apps/reference", REFERENCE_ROUTES],
-  ] as const)("match the manifests in %s (run `npm run surfer -- routes sync` there if not)", (_, dir, routes) => {
-    expect(checkRoutes(join(process.cwd(), dir), routes)).toEqual([]);
+    ["the PDH app", ".", PDH_ROUTES, PDH_STACK],
+    ["the reference app", "apps/reference", REFERENCE_ROUTES, REFERENCE_STACK],
+  ] as const)("match the manifests in %s (run `npm run surfer -- routes sync` there if not)", (_, dir, routes, stack) => {
+    expect(checkRoutes(join(process.cwd(), dir), routes, stack)).toEqual([]);
   });
 });
 
@@ -101,6 +107,7 @@ describe("routes sync", () => {
     // The modules every app supplies to core.
     writeFileSync(join(appDir, "surfer.config.ts"), "export const profile = {};\n");
     writeFileSync(join(appDir, "surfer.agent.ts"), "export const agentProfile = {};\n");
+    writeFileSync(join(appDir, "surfer.stack.ts"), "export const stack = {};\n");
   });
   afterEach(() => rmSync(appDir, { recursive: true, force: true }));
 
@@ -120,7 +127,7 @@ describe("routes sync", () => {
   });
 
   it("writes, then reports nothing to do, then removes files a manifest dropped and their empty folders", () => {
-    expect(syncRoutes(appDir, app([chat, page], ["about"])).written.sort()).toEqual([
+    expect(syncRoutes(appDir, app([chat, page], ["about"]), BARE).written.sort()).toEqual([
       "app/about/page.tsx",
       "app/api/chat/route.ts",
       "app/surfer.css",
@@ -128,22 +135,38 @@ describe("routes sync", () => {
       "tsconfig.json",
     ]);
     expect(readFileSync(join(appDir, "proxy.ts"), "utf8")).toContain("about(?:/|$)");
-    expect(checkRoutes(appDir, app([chat, page], ["about"]))).toEqual([]);
+    expect(checkRoutes(appDir, app([chat, page], ["about"]), BARE)).toEqual([]);
 
-    expect(syncRoutes(appDir, app([chat])).removed).toEqual(["app/about/page.tsx"]);
+    expect(syncRoutes(appDir, app([chat]), BARE).removed).toEqual(["app/about/page.tsx"]);
     expect(existsSync(join(appDir, "app/about"))).toBe(false);
   });
 
   it("reports a changed duration, and writes nothing when a file the app wrote is in the way", () => {
-    syncRoutes(appDir, app([chat]));
+    syncRoutes(appDir, app([chat]), BARE);
     const longer = app([{ ...chat, segment: { maxDuration: 600 } }, page]);
-    expect(checkRoutes(appDir, longer)).toContainEqual({ path: "app/api/chat/route.ts", problem: "differs" });
+    expect(checkRoutes(appDir, longer, BARE)).toContainEqual({ path: "app/api/chat/route.ts", problem: "differs" });
 
     mkdirSync(join(appDir, "app/about"), { recursive: true });
     writeFileSync(join(appDir, "app/about/page.tsx"), "export default function About() {}\n");
     const before = readFileSync(join(appDir, "app/api/chat/route.ts"), "utf8");
-    expect(() => syncRoutes(appDir, longer)).toThrow(/app\/about\/page.tsx: written by the app/);
+    expect(() => syncRoutes(appDir, longer, BARE)).toThrow(/app\/about\/page.tsx: written by the app/);
     expect(readFileSync(join(appDir, "app/api/chat/route.ts"), "utf8")).toBe(before);
+  });
+
+  it("writes the stack's bot protection browser module into instrumentation-client.ts, and removes it with none", () => {
+    const shield = defineStack({
+      botProtection: { name: "shield", isAutomated: async () => false, browserModule: "@/lib/shield-client" },
+    });
+    expect(syncRoutes(appDir, app([chat]), shield).written).toContain("instrumentation-client.ts");
+    const written = readFileSync(join(appDir, "instrumentation-client.ts"), "utf8");
+    expect(written).toContain('import { protectRequests } from "@/lib/shield-client";');
+    expect(written).toContain("startBotProtection(protectRequests);");
+
+    // Left to the environment, BotID's browser half, which starts only where the server runs it.
+    expect(checkRoutes(appDir, app([chat]), defineStack({}))).toEqual([{ path: "instrumentation-client.ts", problem: "differs" }]);
+    expect(planRouteFiles(app([chat]), defineStack({}))).toEqual(planRouteFiles(app([chat]), defineStack({ botProtection: vercelBotId() })));
+
+    expect(syncRoutes(appDir, app([chat]), BARE).removed).toEqual(["instrumentation-client.ts"]);
   });
 
   it("refuses two packages claiming one file, and a public asset the app does not have", () => {
@@ -152,8 +175,8 @@ describe("routes sync", () => {
       extensions: [],
       publicAssets: [],
     };
-    expect(() => planRouteFiles(twice)).toThrow("app/api/chat/route.ts is listed by both @test/pkg and @test/other");
-    expect(() => checkRoutes(appDir, { manifests: [], extensions: [], publicAssets: ["brand"] })).toThrow(
+    expect(() => planRouteFiles(twice, BARE)).toThrow("app/api/chat/route.ts is listed by both @test/pkg and @test/other");
+    expect(() => checkRoutes(appDir, { manifests: [], extensions: [], publicAssets: ["brand"] }, BARE)).toThrow(
       "Public assets not found in public/: brand",
     );
   });
@@ -163,12 +186,12 @@ describe("routes sync", () => {
       ...app([chat]),
       extensions: [mapsExtension({ modules: { "@test/maps-content": "content/maps.ts" } })],
     };
-    expect(() => checkRoutes(appDir, withMaps)).toThrow(
+    expect(() => checkRoutes(appDir, withMaps, BARE)).toThrow(
       "Modules the app supplies, not found in the app: @test/maps-content (content/maps.ts)",
     );
     mkdirSync(join(appDir, "content"));
     writeFileSync(join(appDir, "content/maps.ts"), "export {};\n");
-    expect(syncRoutes(appDir, withMaps).written).toContain("app/maps/page.tsx");
+    expect(syncRoutes(appDir, withMaps, BARE).written).toContain("app/maps/page.tsx");
     expect(tsconfig().compilerOptions.paths["@test/maps-content"]).toEqual(["./content/maps.ts"]);
   });
 
@@ -189,10 +212,10 @@ describe("routes sync", () => {
       "@test/trade/styles.css",
     ]);
 
-    syncRoutes(appDir, styled(trade));
+    syncRoutes(appDir, styled(trade), BARE);
     expect(readFileSync(join(appDir, "app/surfer.css"), "utf8")).toContain('@import "@test/trade/styles.css";');
-    expect(checkRoutes(appDir, styled())).toContainEqual({ path: "app/surfer.css", problem: "differs" });
-    expect(syncRoutes(appDir, styled()).written).toContain("app/surfer.css");
+    expect(checkRoutes(appDir, styled(), BARE)).toContainEqual({ path: "app/surfer.css", problem: "differs" });
+    expect(syncRoutes(appDir, styled(), BARE).written).toContain("app/surfer.css");
   });
 
   it("reports drift in tsconfig.json's alias paths and fixes it, keeping the app's own paths and options", () => {
@@ -211,9 +234,9 @@ describe("routes sync", () => {
       }),
     );
     const routes = app([chat]);
-    expect(checkRoutes(appDir, routes)).toContainEqual({ path: "tsconfig.json", problem: "differs" });
+    expect(checkRoutes(appDir, routes, BARE)).toContainEqual({ path: "tsconfig.json", problem: "differs" });
 
-    syncRoutes(appDir, routes);
+    syncRoutes(appDir, routes, BARE);
     expect(tsconfig()).toEqual({
       compilerOptions: {
         strict: true,
@@ -221,16 +244,17 @@ describe("routes sync", () => {
           "@/*": ["./*"],
           "@sdmx-surfer/profile": ["./surfer.config.ts"],
           "@sdmx-surfer/agent-profile": ["./surfer.agent.ts"],
+          "@sdmx-surfer/stack": ["./surfer.stack.ts"],
         },
       },
       include: ["**/*.ts"],
     });
-    expect(checkRoutes(appDir, routes)).toEqual([]);
+    expect(checkRoutes(appDir, routes, BARE)).toEqual([]);
   });
 
   it("refuses a tsconfig.json it cannot rewrite faithfully", () => {
     writeFileSync(join(appDir, "tsconfig.json"), "{\n  // comment\n  \"compilerOptions\": {}\n}\n");
-    expect(() => checkRoutes(appDir, app([chat]))).toThrow(/tsconfig.json must be plain JSON/);
+    expect(() => checkRoutes(appDir, app([chat]), BARE)).toThrow(/tsconfig.json must be plain JSON/);
   });
 });
 

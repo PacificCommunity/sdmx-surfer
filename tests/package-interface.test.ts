@@ -68,7 +68,8 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   // Framework wiring
   "@sdmx-surfer/core/next/with-surfer": { status: "framework", why: "next.config.ts" },
   "@sdmx-surfer/core/proxy": { status: "framework", why: "the generated proxy.ts" },
-  "@sdmx-surfer/core/bot-protection-client": { status: "framework", why: "the generated instrumentation-client.ts" },
+  "@sdmx-surfer/core/bot-protection": { status: "framework", why: "the generated instrumentation-client.ts, which starts the bot protection's browser half" },
+  "@sdmx-surfer/core/bot-protection-client": { status: "framework", why: "Vercel BotID's browser half, which the generated instrumentation-client.ts loads" },
   "@sdmx-surfer/core/routes/manifest": { status: "framework", why: "surfer.routes.ts" },
   "@sdmx-surfer/ui/pages/manifest": { status: "framework", why: "surfer.routes.ts" },
   "@sdmx-surfer/core/routes/app-routes": { status: "framework", why: "vitest.config.ts" },
@@ -80,6 +81,12 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   "@sdmx-surfer/core/chat-availability": { status: "supported", why: "the assistant's disabled state, for its chat UI" },
   "@sdmx-surfer/core/chat-ui": { status: "supported", why: "chat UI timing shared by every assistant" },
   "@sdmx-surfer/core/dataflow-names": { status: "supported", why: "dataflow names from the catalogue index" },
+
+  // Supported: the deployment stack an app defines in surfer.stack.ts
+  "@sdmx-surfer/core/stack": {
+    status: "supported",
+    why: "defineStack, the model gateway, email transport and bot protection contracts, and their built-ins",
+  },
 
   // Operations: the deployment's scripts
   "@sdmx-surfer/core/internal/account-deletion": { status: "operations", why: "training-accounts" },
@@ -97,7 +104,7 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   "@sdmx-surfer/core/internal/platform-models": { status: "operations", why: "smoke-gateway" },
   "@sdmx-surfer/core/internal/reference-metadata": { status: "operations", why: "provenance-coverage" },
   "@sdmx-surfer/core/internal/signup-policy": { status: "operations", why: "seed-allowed-domains" },
-  "@sdmx-surfer/core/internal/stack": { status: "operations", why: "send-test-magic-link" },
+  "@sdmx-surfer/core/internal/stack-adapters": { status: "operations", why: "send-test-magic-link" },
   "@sdmx-surfer/core/internal/training-access": { status: "operations", why: "training-accounts" },
 };
 
@@ -132,10 +139,9 @@ const CONSUMERS: ReadonlyArray<{ name: string; files: string[]; allowed: readonl
 // Route and page modules the apps' generated files re-export: the manifests
 // already list them.
 const ROUTE_MODULES = new Set(
-  [...routeManifests(PDH_ROUTES), ...routeManifests(REFERENCE_ROUTES)].flatMap((manifest) => [
-    ...manifest.files.map((entry) => entry.module),
-    ...(manifest.rootModules ?? []).map((entry) => entry.module),
-  ]),
+  [...routeManifests(PDH_ROUTES), ...routeManifests(REFERENCE_ROUTES)].flatMap((manifest) =>
+    manifest.files.map((entry) => entry.module),
+  ),
 );
 
 function packageImports(file: string): string[] {

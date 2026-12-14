@@ -10,7 +10,6 @@ import {
 } from "ai";
 import { sharedMcpTools } from "../../mcp-client";
 import { getModelForUser, STREAM_TIMEOUT } from "../../model-router";
-import { stepCostUsd } from "../../model-gateways";
 import { auth } from "../../auth";
 import { checkCsrf } from "../../csrf";
 import { checkChatAllowed } from "../../usage-caps";
@@ -333,7 +332,7 @@ export async function POST(req: Request) {
       // paid.
       onStepEnd: (step) => {
         timer.stepFinished();
-        const cost = stepCostUsd(modelConfig.keySource, modelConfig.modelId, step);
+        const cost = modelConfig.stepCostUsd(step);
         if (cost === null) return;
         turnCostUsd = (turnCostUsd ?? 0) + cost;
         logger.setCostUsd(turnCostUsd);

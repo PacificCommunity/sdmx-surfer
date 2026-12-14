@@ -16,11 +16,13 @@ import type { AppRoutes, RouteManifest } from "./types";
 
 /**
  * The modules every app supplies to core and UI, by the name they import,
- * relative to the app: its profile and its agent profile.
+ * relative to the app: its profile, its agent profile and its deployment
+ * stack (server only, like the agent profile).
  */
 export const CORE_APP_MODULES = {
   "@sdmx-surfer/profile": "surfer.config.ts",
   "@sdmx-surfer/agent-profile": "surfer.agent.ts",
+  "@sdmx-surfer/stack": "surfer.stack.ts",
 } as const;
 
 /** UI's stylesheet: tokens, base styles and the classes core, UI and plugins use. */

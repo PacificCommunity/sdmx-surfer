@@ -54,12 +54,6 @@ export interface RouteManifest {
    * provides (cli/routes.ts).
    */
   publicPaths?: readonly string[];
-  /**
-   * Files at the app's root that only load a module for its effect, e.g.
-   * instrumentation-client.ts, which Next runs in the browser before the
-   * app starts.
-   */
-  rootModules?: ReadonlyArray<{ file: string; module: string }>;
 }
 
 /**

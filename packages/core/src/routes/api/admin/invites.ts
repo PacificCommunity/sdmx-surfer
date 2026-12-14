@@ -13,8 +13,7 @@ import {
 import { checkCsrf } from "../../../csrf";
 import { deriveJoinedAt, hasSignedUp } from "../../../admin-query";
 import { buildInvitationBody, invitationSubject } from "../../../magic-link-email";
-import { sendEmail } from "../../../email-transport";
-import { resolveStack } from "../../../stack";
+import { emailDelivers, sendEmail } from "../../../send-email";
 import { profile } from "../../../profile";
 
 // ---------------------------------------------------------------------------
@@ -202,7 +201,7 @@ export async function POST(req: Request) {
     // Email the invitation when the deployment can send mail; without a
     // transport (the development log) the invite stands without one, and the
     // admin panel shows it as not emailed.
-    if (resolveStack(process.env).email.transport !== "log") {
+    if (emailDelivers()) {
       try {
         // The configured origin, else the deployment's canonical one, else the
         // origin the admin is using now.

@@ -134,6 +134,9 @@ beforeEach(() => {
     providerId: "p",
     keySource: "platform-gateway",
     providerOptions: undefined,
+    // What the gateway reported for the step, as the Vercel gateway's routed model reads it.
+    stepCostUsd: (step: { providerMetadata?: { gateway?: { cost?: string } } }) =>
+      step.providerMetadata?.gateway?.cost === undefined ? null : Number(step.providerMetadata.gateway.cost),
   });
   mock.sharedMcpTools.mockReset().mockResolvedValue({
     list_dataflows: tool({ description: "list", inputSchema: z.object({}) }),

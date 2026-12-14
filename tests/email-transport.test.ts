@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { EmailTransport, OutgoingEmail } from "@sdmx-surfer/core/stack";
 
 const mail = vi.hoisted(() => ({
   resendSend: vi.fn(async (): Promise<{ data: { id: string } | null; error: { message: string } | null }> => ({
@@ -19,7 +20,14 @@ vi.mock("resend", () => ({
   },
 }));
 
-import { sendEmail } from "@sdmx-surfer/core/internal/email-transport";
+// The app's stack, which a test may give a transport of its own; otherwise
+// it leaves the choice to the environment, as both apps do.
+const app = vi.hoisted((): { stack: { email?: EmailTransport } } => ({ stack: {} }));
+vi.mock("@sdmx-surfer/stack", () => app);
+
+import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "@sdmx-surfer/core/internal/magic-link-email";
+import { emailDelivers, sendEmail } from "@sdmx-surfer/core/internal/send-email";
+import { profile } from "@sdmx-surfer/core/profile";
 
 /**
  * Just enough of an SMTP server to take one plain message: no TLS, no
@@ -90,6 +98,7 @@ const MESSAGE = {
 beforeEach(() => {
   mail.resendSend.mockClear();
   mail.resendKeys.length = 0;
+  app.stack = {};
   vi.stubEnv("EMAIL_TRANSPORT", "");
   vi.stubEnv("RESEND_API_KEY", "");
   vi.stubEnv("SMTP_URL", "");
@@ -153,5 +162,29 @@ describe("sendEmail", () => {
     expect(log).not.toHaveBeenCalled();
     vi.stubEnv("EMAIL_TRANSPORT", "log");
     await expect(sendEmail(MESSAGE)).rejects.toThrow("production never prints emails");
+  });
+});
+
+describe("an email transport the app supplies", () => {
+  it("receives the sign-in link from EMAIL_FROM, whatever the environment's transport", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_key");
+    const sent: OutgoingEmail[] = [];
+    app.stack = { email: { name: "postmark", send: async (email) => void sent.push(email) } };
+
+    const verifyUrl = "https://surfer.example.com/login/verify?ref=abc123";
+    await sendEmail({ to: "ana@example.org", subject: MAGIC_LINK_SUBJECT, ...buildMagicLinkBody(profile, verifyUrl) });
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ from: "Surfer <surfer@example.com>", to: "ana@example.org", subject: MAGIC_LINK_SUBJECT });
+    expect(sent[0].text).toContain(verifyUrl);
+    expect(sent[0].html).toContain(verifyUrl);
+    expect(mail.resendSend).not.toHaveBeenCalled();
+    expect(emailDelivers()).toBe(true);
+  });
+
+  it("counts the development log as no delivery, so invitations are not marked emailed", () => {
+    expect(emailDelivers()).toBe(false);
+    vi.stubEnv("SMTP_URL", "smtp://mail.example.org:587");
+    expect(emailDelivers()).toBe(true);
   });
 });

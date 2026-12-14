@@ -1,20 +1,33 @@
-// Vercel BotID: the browser attaches an invisible challenge to these
-// requests (bot-protection-client.ts), and their route handlers classify it
-// with isAutomatedRequest() (bot-protection-server.ts). Both halves read this
+// The requests bot protection guards, and the start of its browser half.
+// The browser half attaches its token to these requests (the stack's
+// browserModule, loaded by the app's instrumentation-client.ts, which
+// `surfer routes sync` writes), and their route handlers classify them with
+// isAutomatedRequest() (bot-protection-server.ts). Both halves read this
 // list. Every request listed must be classified by its handler, and every
 // handler that classifies must be listed, or real users are classified as
 // bots (tests/bot-protection.test.ts).
 //
-// BotID works only on Vercel: off it, checkBotId() throws for want of
-// Vercel's OIDC token. So both halves run only when the deployment stack
-// chooses it (BOT_PROTECTION, default vercel-botid on Vercel, else off).
-// The browser cannot read the server's environment, so withSurfer resolves
-// the choice when the app is built and inlines it as BOT_PROTECTION_BUILD_ENV.
+// Client-safe: the browser bundle loads this module.
 
-export const BOT_PROTECTED_REQUESTS = [
+import type { ProtectRequests, ProtectedRequest } from "./define-stack";
+
+export const BOT_PROTECTED_REQUESTS: readonly ProtectedRequest[] = [
   { path: "/api/auth/signup", method: "POST" },
   { path: "/api/auth/email-proof/start", method: "POST" },
-] as const;
+];
 
-/** The variable withSurfer's Next config sets to the build's bot protection choice. */
-export const BOT_PROTECTION_BUILD_ENV = "SURFER_BOT_PROTECTION";
+/**
+ * The <meta> name the root layout renders on pages whose server classifies
+ * the protected requests. The browser half starts only where it is present:
+ * a deployment that leaves bot protection to the environment loads Vercel
+ * BotID's browser half everywhere, and it must stay idle where the server
+ * runs none (off Vercel, its challenge does not exist and protected requests
+ * would fail).
+ */
+export const BOT_PROTECTION_META = "surfer-bot-protection";
+
+/** Starts the browser half on a page whose server classifies the protected requests. */
+export function startBotProtection(protectRequests: ProtectRequests): void {
+  if (document.querySelector('meta[name="' + BOT_PROTECTION_META + '"]') === null) return;
+  protectRequests(BOT_PROTECTED_REQUESTS);
+}

@@ -56,7 +56,7 @@ copy_app() {
       mkdir -p "$dest"
       rsync -a --exclude .next \
         "$REPO"/{app,profiles,content,public,models} \
-        "$REPO"/{surfer.config.ts,surfer.agent.ts,surfer.routes.ts,next.config.ts,proxy.ts,instrumentation-client.ts} \
+        "$REPO"/{surfer.config.ts,surfer.agent.ts,surfer.stack.ts,surfer.routes.ts,next.config.ts,proxy.ts,instrumentation-client.ts} \
         "$REPO"/{postcss.config.mjs,tsconfig.json,next-env.d.ts,package.json,vercel.json} \
         "$dest/"
       ;;
