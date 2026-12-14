@@ -1,9 +1,13 @@
 // The app's shared MCP client, under this deployment's providers
-// (deployment.ts). Scripts, which load an app's configuration themselves,
-// use mcp-connection.ts with the providers they resolved.
+// (deployment.ts): the agent's tools (sharedMcpTools, for chat.ts and
+// assistant.ts) and the app's own gateway operations (sharedGateway). Scripts,
+// which load an app's configuration themselves, use withGateway
+// (mcp-connection.ts) with the providers they resolved.
 
 import { createMCPClient, type MCPClient } from "@ai-sdk/mcp";
 import { DEPLOYMENT_PROVIDERS } from "./deployment";
+import { gatewayOperations } from "./gateway-operations";
+import type { Gateway } from "./gateway-operations";
 import { executeTool, mcpTransportConfig, type McpTools } from "./mcp-connection";
 
 // ---------------------------------------------------------------------------
@@ -84,17 +88,14 @@ function connect(): SharedEntry {
   return entry;
 }
 
-/** The gateway's tools through this process's shared client. */
+/** The gateway's tools through this process's shared client, for the agent. */
 export function sharedMcpTools(): Promise<McpTools> {
   if (shared && Date.now() - shared.createdAt > SHARED_MAX_AGE_MS) retire(shared);
   shared ??= connect();
   return shared.tools;
 }
 
-/** Call a gateway tool through the shared client and unwrap the response envelope. */
-export async function callSharedMcpTool(
-  toolName: string,
-  args: Record<string, unknown>,
-): Promise<unknown> {
-  return executeTool(DEPLOYMENT_PROVIDERS, await sharedMcpTools(), toolName, args);
-}
+/** The app's own gateway operations, through the shared client. */
+export const sharedGateway: Gateway = gatewayOperations(async (tool, args) =>
+  executeTool(DEPLOYMENT_PROVIDERS, await sharedMcpTools(), tool, args),
+);

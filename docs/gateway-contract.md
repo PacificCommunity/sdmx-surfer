@@ -2,7 +2,7 @@
 
 Data Surfer finds its data through an SDMx MCP gateway: the server at `MCP_GATEWAY_URL`. SPC runs a shared one ([Baffelan/sdmx-mcp-gateway](https://github.com/Baffelan/sdmx-mcp-gateway)), and a deployment can point at any other server that keeps this contract. The contract is what Surfer's code needs from the server: the tools it calls or offers to the agent, the arguments it passes, and the fields it reads in the answers. It was taken from Surfer's code, not from the gateway's documentation.
 
-The contract is data in `packages/core/src/gateway-contract.ts`. This page is the same contract in words. `tests/gateway-contract.test.ts` holds the data to the code: every gateway call in core, the extensions and the scripts must use a tool and arguments the contract lists, every tool and argument it requires must still be called, the agent's default tools must be the ones it marks as offered, and every argument it says the agent is told to pass must appear in the system prompt.
+The contract is data in `packages/core/src/gateway-contract.ts`. This page is the same contract in words. Every gateway call Surfer's own code makes goes through one typed operation per tool (`packages/core/src/gateway-operations.ts`), and `tests/gateway-contract.test.ts` holds the contract to those operations: each sends exactly the arguments the contract says Surfer passes, its smallest request is the contract's request, and it checks exactly the answer fields the contract says Surfer reads. The same test fails when code outside the operations reaches the gateway's tools directly (only the agent's tool exposure in `routes/api/chat.ts` and `assistant.ts` may hold them, and it hands them to the model without calling them), checks that the agent's default tools are the ones the contract marks as offered, and that every argument it says the agent is told to pass appears in the system prompt.
 
 **Derived against:** `sdmx-gateway` 0.3.0 (the version the server reports when a client connects, the same as its `pyproject.toml`), 20 tools, listed on 2026-12-14. `tests/fixtures/gateway-tools.json` is that tool list, and the test suite checks it passes.
 
@@ -18,7 +18,7 @@ A tool's input schema answers two questions, and the contract holds a server to 
 - **What it must accept:** every argument Surfer passes on some call, and every argument the agent is told to pass. Each must be in the tool's input schema with a compatible type.
 - **What it may require:** only the arguments Surfer passes on every call. Surfer often adds an argument only when it has one: `/api/explore` sends `keywords` only for a search, `/api/reference-metadata` sends `key` only for a panel with a data key, and nothing in Surfer's own code sends `agency_id`. A server that required one of those would break the other calls.
 
-For each required tool the contract records its **requests**: the smallest argument sets Surfer's call sites send (`requests` in `gateway-contract.ts`, the "may require" column below). A server may require only arguments that are in every request. `endpoint` is not listed in them because Surfer adds it to every call of a tool that has it, so a server may require it too. The agent reads a tool's schema and passes what it requires, so agent tools have no requests. `tests/gateway-contract.test.ts` derives the requests from the call sites, following conditional spreads such as `...(query ? { keywords: query } : {})` into one request with the argument and one without, and fails when the contract's list differs.
+For each required tool the contract records its **requests**: the smallest argument set its operation sends, which is the operation's required arguments (`requests` in `gateway-contract.ts`, the "may require" column below). A server may require only arguments that are in every request. `endpoint` is not listed in them because Surfer adds it to every call of a tool that has it, so a server may require it too. The agent reads a tool's schema and passes what it requires, so agent tools have no requests. `tests/gateway-contract.test.ts` runs each operation on the smallest and the fullest request its type allows (the test stops type-checking when a request type changes and its fixtures do not) and fails when what is sent differs from the contract.
 
 ## Connecting
 
@@ -29,6 +29,23 @@ For each required tool the contract records its **requests**: the smallest argum
 | `MCP_GATEWAY_HEADERS` | Optional. A JSON object of extra headers, for a server that authenticates another way, e.g. `{"X-Api-Key": "..."}`. Values must be strings on one line; header names must be valid HTTP header names. It may not set `Authorization` while `MCP_AUTH_TOKEN` is set. Surfer never prints the values; `surfer check --env` reports a malformed setting without them. |
 
 The app, the scripts and `surfer check --gateway` all connect the same way (`mcpTransportConfig` in `packages/core/src/mcp-connection.ts`).
+
+## Calling the gateway from a script
+
+`@sdmx-surfer/core/gateway` gives a script or command the same operations the app uses, under the providers of the deployment it loads:
+
+```ts
+import { withGateway } from "@sdmx-surfer/core/gateway";
+import { deploymentProviders } from "@sdmx-surfer/core/deployment/define";
+import { profile } from "./surfer.config";
+
+const providers = deploymentProviders(profile.data);
+const page = await withGateway(providers, (gateway) => gateway.listDataflows({ limit: 50, offset: 0 }));
+```
+
+`withGateway` opens a connection of its own and closes it when the function completes, so the process can exit. A call that fails in transport is retried once on a fresh connection, since a long sweep can lose its session; a call the deployment refuses (a provider it does not use, a data URL outside its providers) is not. There is one operation per required tool below, named after it (`list_dataflows` is `listDataflows`), taking the tool's own argument names. `endpoint` names the provider for that call; left out, it is the provider of the call's data URL, or the deployment's default.
+
+Each operation checks the answer before returning it: a field Surfer reads that is missing where Surfer needs it, or of the wrong kind (a list given as a string), throws `GatewayAnswerError` naming the tool and the field. Fields Surfer does not read come through unchecked. There is no way to call a tool without an operation: such a call would be outside the contract, so `surfer check --gateway` could not tell when a server breaks it.
 
 ## Checking a server
 
@@ -65,7 +82,7 @@ Every provider-scoped tool takes an `endpoint` argument, and Surfer treats it as
 | `get_structure_diagram` | `/api/explore/[id]` (the structure diagram) | `structure_type`, `structure_id`, `endpoint` | `structure_type`, `structure_id` | | `mermaid_diagram`, `interpretation` | |
 | `get_reference_metadata` | `/api/reference-metadata` (the provenance panel), `provenance-coverage` | `dataflow_id`, `key` (when there is a data key), `endpoint` | `dataflow_id` | | `metadata_attributes[].id`, `.label`, `.status`, `.value`, `.value_kind`, `.scope`, `.language`; `notes`, `channels`, `coverage` | |
 | `get_metadata_attribute` | `/api/reference-metadata`, for attributes set below the dataflow | `dataflow_id`, `attribute_id`, `key` (when there is a data key), `endpoint` | `dataflow_id`, `attribute_id` | | `status` (`values`, `declared_empty`, `unknown_attribute`; anything else reads as unestablished), `values[].value`, `values[].language`, `distinct_values`, `value_kind` | |
-| `probe_data_url` | `scripts/augment-country-snapshot-types.ts`, the agent (every panel is probed) | `data_url`, `timeout_ms` (integer), `endpoint` | `data_url`, `timeout_ms` | `dataflow_id`, `filters` (object of dimension id to code), `start_period`, `end_period`, `agency_id` | `status` (exactly `nonempty`, `empty`, `error`), `observation_count`, `series_count` | `data_url`, `attributes`, `has_time_dimension`, `time_period_count`, `geo_dimension_id`, `notes` |
+| `probe_data_url` | `scripts/augment-country-snapshot-types.ts`, the agent (every panel is probed) | `data_url`, `timeout_ms` (integer, optional), `endpoint` | `data_url` | `dataflow_id`, `filters` (object of dimension id to code), `start_period`, `end_period`, `agency_id` | `status` (exactly `nonempty`, `empty`, `error`), `observation_count`, `series_count` | `data_url`, `attributes`, `has_time_dimension`, `time_period_count`, `geo_dimension_id`, `notes` |
 | `list_available_endpoints` | `surfer check --gateway` | | nothing | | `endpoints[].key`, `endpoints[].base_url` | |
 
 All arguments are strings unless the table says otherwise.
@@ -84,11 +101,11 @@ The agent is offered `list_dataflows`, `get_dataflow_structure`, `get_dimension_
 
 These are part of the contract too, but no tool listing reveals them; `--probe` covers the first.
 
-- **Answers are JSON text.** Surfer reads each answer as JSON from the first text item of the tool result (`content[0].text`). A failure comes back as an MCP error result, not a dropped connection: the app replaces its shared client when a call throws.
+- **Answers are JSON text.** Surfer reads each answer as JSON from the first text item of the tool result (`content[0].text`). A failure comes back as an MCP error result, not a dropped connection: the app replaces its shared client when a call throws, and a script retries the call once on a fresh connection.
 - **Providers' keys are the registry's keys.** `endpoint` takes the provider keys of Surfer's registry (`SPC`, `ECB`, `OECD`, ...), and `list_available_endpoints` names them the same way.
 - **Data URLs Surfer can use.** The data URLs the agent puts in dashboards come from `probe_data_url`'s `data_url`, `build_data_url`'s `url` or a suggestion's `suggested_data_url`. Each must be a plain `https://` URL on the provider's registered host, with no port and no credentials, or Surfer refuses it. Its path names the flow as `/data/AGENCY,FLOW,VERSION/KEY` or `/data/FLOW/KEY` (`packages/core/src/sdmx-data-url.ts`), which the data source table and Data Explorer links depend on.
 - **Agency for sub-agency flows.** For providers whose flows belong to several agencies (OECD), `list_dataflows` names a flow's agency in `agency` when it knows it, and a call that omits `agency_id` still finds the flow.
 
 ## When the contract changes
 
-Change `gateway-contract.ts` together with the code that calls the gateway; the test fails until the two agree. Update this page in the same change, and refresh `tests/fixtures/gateway-tools.json` from a server that meets the new contract.
+Change `gateway-contract.ts` together with the operation in `gateway-operations.ts`: its request type for the arguments, its answer schema for the fields read. The test fails until the two agree. Update this page in the same change, and refresh `tests/fixtures/gateway-tools.json` from a server that meets the new contract.

@@ -36,10 +36,10 @@ config({ path: ".env.local" });
 
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { createMCPClient } from "@ai-sdk/mcp";
-import { executeTool, mcpTransportConfig } from "@sdmx-surfer/core/gateway";
-import type { McpTools } from "@sdmx-surfer/core/gateway";
-import { deploymentProviders } from "@sdmx-surfer/core/deployment/providers";
+import { withGateway } from "@sdmx-surfer/core/gateway";
+import type { DataflowStructureAnswer } from "@sdmx-surfer/core/gateway";
+import { mcpTransportConfig } from "@sdmx-surfer/core/internal/mcp-connection";
+import { deploymentProviders } from "@sdmx-surfer/core/deployment/define";
 
 // The app's configuration, by path: the profile alias resolves only in Next,
 // vitest and tsc. Its providers decide which gateway calls may be made.
@@ -63,7 +63,8 @@ interface PreviousIndex {
     id: string;
     richText: string;
     embedding?: number[];
-    structure?: unknown;
+    /** What this script stored from the gateway's structure answer. */
+    structure?: DataflowStructureAnswer["structure"] | null;
   }>;
 }
 
@@ -391,131 +392,69 @@ interface Dataflow {
   description?: string;
 }
 
-interface Dimension {
-  id: string;
-  position: number;
-  type: string;
-  codelist: string | null;
-}
-
-interface Attribute {
-  id: string;
-  assignment_status: string;
-}
-
-interface StructureDetail {
-  id: string;
-  key_template: string;
-  key_example?: string;
-  dimensions: Dimension[];
-  attributes: Attribute[];
-  measure: string;
-}
-
-interface StructureResponse {
-  dataflow?: { id: string; name: string; description?: string; version?: string };
-  structure?: StructureDetail;
-}
-
 async function main() {
   console.log("Building dataflow semantic search index...\n");
 
-  // Connect to MCP gateway, as the app does (MCP_GATEWAY_URL, with its
+  // The gateway, as the app reaches it (MCP_GATEWAY_URL, with its
   // credentials).
   //
   // The token matters: without it the gateway is reachable but the sweep does
   // not survive 127 calls. A run that omitted it produced structures for 40
-  // dataflows and nulls for the rest, silently.
+  // dataflows and nulls for the rest, silently. withGateway also retries a
+  // call once on a fresh session, since a long sweep loses its session.
   const transport = mcpTransportConfig();
-  console.log("Connecting to MCP gateway at " + transport.url + "...");
-
-  async function connect() {
-    const c = await createMCPClient({ transport });
-    return { c, t: await c.tools() };
-  }
-
-  let { c: client, t: tools } = await connect();
   console.log(
-    "Connected. " + String(Object.keys(tools).length) + " tools available" +
+    "MCP gateway at " + transport.url +
     (transport.headers ? " (authenticated)" : " (NO TOKEN — sweeps may be cut short)") + ".\n",
   );
 
-  /**
-   * Run one gateway call (executeTool) on the current client's tools.
-   *
-   * Retries once on a fresh session. A single long-lived session gets dropped
-   * part way through a 127-dataflow sweep, and every later call then fails; the
-   * result was an index that lost two thirds of its structures without saying
-   * so.
-   */
-  async function retrying(call: (tools: McpTools) => Promise<unknown>): Promise<unknown> {
-    for (let attempt = 0; attempt < 2; attempt++) {
+  const structureFailures: string[] = [];
+  const { allDataflows, structures } = await withGateway(providers, async (gateway) => {
+    // 1. Fetch all dataflows
+    console.log("1. Fetching dataflows...");
+    const allDataflows: Dataflow[] = [];
+    let offset = 0;
+    let hasMore = true;
+
+    while (hasMore) {
+      const result = await gateway.listDataflows({ limit: 50, offset, endpoint: INDEX_ENDPOINT });
+      for (const { id, name, description } of result.dataflows) {
+        allDataflows.push({ id, name, description: typeof description === "string" ? description : undefined });
+      }
+      hasMore = result.pagination.has_more;
+      offset += 50;
+      process.stdout.write("\r  Fetched " + String(allDataflows.length) + " dataflows...");
+    }
+    console.log("\n  Found " + String(allDataflows.length) + " dataflows\n");
+
+    // 2. Fetch structures
+    console.log("2. Fetching structures...");
+    const structures = new Map<string, DataflowStructureAnswer | null>();
+    for (let i = 0; i < allDataflows.length; i++) {
+      const df = allDataflows[i];
+      process.stdout.write(
+        "\r  [" +
+          String(i + 1) +
+          "/" +
+          String(allDataflows.length) +
+          "] " +
+          df.id +
+          "                    ",
+      );
       try {
-        return await call(tools);
-      } catch (err) {
-        if (attempt === 1) throw err;
-        await client.close().catch(() => {});
-        ({ c: client, t: tools } = await connect());
+        structures.set(df.id, await gateway.getDataflowStructure({ dataflow_id: df.id, endpoint: INDEX_ENDPOINT }));
+      } catch {
+        // Keep whatever the committed index already knows. A transient gateway
+        // failure must never be able to delete a structure, because the loss is
+        // invisible downstream: richText simply comes out shorter, everything
+        // re-embeds, and the entry quietly stops describing its own dimensions.
+        structureFailures.push(df.id);
+        structures.set(df.id, null);
       }
     }
-    throw new Error("unreachable");
-  }
-
-  // 1. Fetch all dataflows
-  console.log("1. Fetching dataflows...");
-  const allDataflows: Dataflow[] = [];
-  let offset = 0;
-  let hasMore = true;
-
-  while (hasMore) {
-    const result = (await retrying((t) => executeTool(providers, t, "list_dataflows", {
-      limit: 50,
-      offset,
-      endpoint: INDEX_ENDPOINT,
-    }))) as { dataflows: Dataflow[]; pagination: { has_more: boolean } };
-
-    allDataflows.push(...result.dataflows);
-    hasMore = result.pagination.has_more;
-    offset += 50;
-    process.stdout.write("\r  Fetched " + String(allDataflows.length) + " dataflows...");
-  }
-  console.log("\n  Found " + String(allDataflows.length) + " dataflows\n");
-
-  // 1b. Enrich descriptions from .Stat REST API (list_dataflows truncates them)
-  // Full names and descriptions, replacing the truncated summaries.
-  const dataflowText = await fetchDataflowText();
-
-  // 2. Fetch structures
-  console.log("2. Fetching structures...");
-  const structures = new Map<string, StructureResponse | null>();
-  const structureFailures: string[] = [];
-  for (let i = 0; i < allDataflows.length; i++) {
-    const df = allDataflows[i];
-    process.stdout.write(
-      "\r  [" +
-        String(i + 1) +
-        "/" +
-        String(allDataflows.length) +
-        "] " +
-        df.id +
-        "                    ",
-    );
-    try {
-      const s = (await retrying((t) => executeTool(providers, t, "get_dataflow_structure", {
-        dataflow_id: df.id,
-        endpoint: INDEX_ENDPOINT,
-      }))) as StructureResponse;
-      structures.set(df.id, s);
-    } catch {
-      // Keep whatever the committed index already knows. A transient gateway
-      // failure must never be able to delete a structure, because the loss is
-      // invisible downstream: richText simply comes out shorter, everything
-      // re-embeds, and the entry quietly stops describing its own dimensions.
-      structureFailures.push(df.id);
-      structures.set(df.id, null);
-    }
-  }
-  console.log("\n");
+    console.log("\n");
+    return { allDataflows, structures };
+  });
   if (structureFailures.length) {
     console.warn(
       "  " + String(structureFailures.length) + " structure fetches failed: " +
@@ -523,6 +462,10 @@ async function main() {
       (structureFailures.length > 10 ? ", ..." : ""),
     );
   }
+
+  // 1b. Enrich descriptions from .Stat REST API (list_dataflows truncates them)
+  // Full names and descriptions, replacing the truncated summaries.
+  const dataflowText = await fetchDataflowText();
 
   // 3. Fetch categories from .Stat REST API
   console.log("3. Fetching categories from .Stat...");
@@ -561,15 +504,14 @@ async function main() {
   // 5. Build rich texts + persist structure metadata
   console.log("5. Building rich text descriptions...");
   const priorIndex = loadPreviousIndex();
-  const previousStructures = new Map<string, unknown>(
-    (priorIndex?.entries ?? []).map((e) => [e.id, (e as { structure?: unknown }).structure]),
+  const previousStructures = new Map<string, DataflowStructureAnswer["structure"] | null>(
+    (priorIndex?.entries ?? []).map((e) => [e.id, e.structure ?? null]),
   );
   const entries = allDataflows.map((df) => {
-    const resp = structures.get(df.id) || null;
     // A failed fetch falls back to what the committed index already holds, so
     // a transient outage degrades nothing.
     const struct =
-      resp?.structure || previousStructures.get(df.id) || null;
+      structures.get(df.id)?.structure ?? previousStructures.get(df.id) ?? null;
     // Prefer .Stat's full text; the MCP summary truncates descriptions.
     const text = dataflowText.get(df.id);
     const name = text?.name || df.name;
@@ -580,17 +522,15 @@ async function main() {
       parts.push(description);
     }
 
-    if (struct?.dimensions) {
+    if (struct) {
       const dimNames = struct.dimensions.map((d) => d.id);
       parts.push("Dimensions: " + dimNames.join(", "));
 
-      const codelists = struct.dimensions
-        .filter((d) => d.codelist)
-        .map((d) => {
-          const clName =
-            (d.codelist || "").split(":").pop()?.split("(")[0] || "";
-          return d.id + " (" + clName + ")";
-        });
+      const codelists = struct.dimensions.flatMap(({ id, codelist }) =>
+        typeof codelist === "string" && codelist
+          ? [id + " (" + (codelist.split(":").pop()?.split("(")[0] || "") + ")"]
+          : [],
+      );
       if (codelists.length > 0) {
         parts.push("Codelists: " + codelists.join(", "));
       }
@@ -641,7 +581,6 @@ async function main() {
         "The gateway did not answer for " + String(structureFailures.length) +
         " dataflows. Nothing was changed; re-run when it is healthy.",
       );
-      await client.close().catch(() => {});
       process.exit(1);
     }
   }
@@ -701,9 +640,6 @@ async function main() {
   if (unchanged) {
     console.log("  No change. Index left untouched (built " +
       previous.createdAt + ").\n");
-    // Same teardown as the success path: an open MCP client would hang the
-    // scheduled job on the very runs that are meant to be cheapest.
-    await client.close();
     console.log("Done! Nothing to update.");
     process.exit(0);
   }
@@ -727,8 +663,6 @@ async function main() {
       " entries)\n",
   );
 
-  // Cleanup
-  await client.close();
   console.log("Done! Semantic search is ready.");
   process.exit(0);
 }

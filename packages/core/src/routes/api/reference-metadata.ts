@@ -1,7 +1,7 @@
 import { auth } from "../../auth";
 import { DEPLOYMENT_PROVIDERS } from "../../deployment";
 import { endpointArgumentRefusal } from "../../deployment-providers";
-import { callSharedMcpTool } from "../../mcp-client";
+import { sharedGateway } from "../../mcp-client";
 import {
   normaliseReferenceMetadata,
   resolveDrillDown,
@@ -62,12 +62,12 @@ async function fetchProvenance(
   endpoint: string,
   dataKey: string,
 ): Promise<DataflowProvenance> {
-  const raw = await callSharedMcpTool("get_reference_metadata", {
+  const answer = await sharedGateway.getReferenceMetadata({
     dataflow_id: dataflowId,
-    ...(dataKey ? { key: dataKey } : {}),
-    ...(endpoint ? { endpoint } : {}),
+    key: dataKey || undefined,
+    endpoint: endpoint || undefined,
   });
-  const summary = normaliseReferenceMetadata(dataflowId, raw, dataKey);
+  const summary = normaliseReferenceMetadata(dataflowId, answer, dataKey);
 
   // Attributes attached below the dataflow report themselves populated
   // with no value; their text lives behind get_metadata_attribute. These
@@ -80,11 +80,11 @@ async function fetchProvenance(
   const resolved = await Promise.all(
     pending.map(async (attribute): Promise<DrillDownOutcome> => {
       try {
-        const detail = await callSharedMcpTool("get_metadata_attribute", {
+        const detail = await sharedGateway.getMetadataAttribute({
           dataflow_id: dataflowId,
           attribute_id: attribute.id,
-          ...(dataKey ? { key: dataKey } : {}),
-          ...(endpoint ? { endpoint } : {}),
+          key: dataKey || undefined,
+          endpoint: endpoint || undefined,
         });
         return resolveDrillDown(attribute, detail);
       } catch {

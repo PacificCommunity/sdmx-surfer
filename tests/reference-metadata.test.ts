@@ -208,12 +208,10 @@ describe("normaliseReferenceMetadata", () => {
     expect(p.note).toContain("did not produce a usable result");
   });
 
-  it("survives a malformed or empty response", () => {
-    expect(normaliseReferenceMetadata("X", null).available).toBe(false);
+  // A malformed answer never gets here: getReferenceMetadata rejects it
+  // (tests/gateway-contract.test.ts).
+  it("reads an empty answer as having no fields", () => {
     expect(normaliseReferenceMetadata("X", {}).fields).toEqual([]);
-    expect(
-      normaliseReferenceMetadata("X", { metadata_attributes: "nope" }).fields,
-    ).toEqual([]);
   });
 });
 

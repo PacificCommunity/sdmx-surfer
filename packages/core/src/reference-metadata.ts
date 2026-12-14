@@ -42,6 +42,8 @@
  *    order-dependent and marked only one of the four.
  */
 
+import type { MetadataAttributeAnswer, ReferenceMetadataAnswer } from "./gateway-operations";
+
 /** What a provenance field describes, from most to least specific. */
 export type ProvenanceScope = "figure" | "series" | "query" | "dataset";
 
@@ -145,25 +147,6 @@ const SCOPE_RANK: Record<ProvenanceScope, number> = {
   dataset: 3,
 };
 
-interface RawAttribute {
-  id?: string;
-  label?: string | null;
-  status?: string;
-  scope?: string | null;
-  value_kind?: string;
-  value?: string | null;
-  language?: string | null;
-  distinct_values?: number;
-  drill_down?: boolean;
-}
-
-interface RawResult {
-  metadata_attributes?: RawAttribute[];
-  coverage?: { declared: number; populated: number; empty: number } | null;
-  channels?: Record<string, string>;
-  notes?: unknown;
-}
-
 const UNESTABLISHED_NOTE =
   "The provider could not be reached for source details, so this is unknown rather than absent.";
 const NOTHING_PUBLISHED_NOTE =
@@ -205,9 +188,9 @@ function sortByScope(fields: ProvenanceField[]) {
  * channel reporting back means the question is unresolved rather than answered
  * in the negative.
  */
-function explainEmpty(r: RawResult): string {
-  const notes = Array.isArray(r.notes) ? r.notes : [];
-  if (typeof notes[0] === "string" && notes[0]) return notes[0];
+function explainEmpty(r: ReferenceMetadataAnswer): string {
+  const note = r.notes?.[0];
+  if (note) return note;
 
   const channels = Object.values(r.channels ?? {});
   const readAnything = channels.some((c) => c === "found" || c === "empty");
@@ -218,7 +201,7 @@ function explainEmpty(r: RawResult): string {
 }
 
 /**
- * Normalise a raw `get_reference_metadata` response for display.
+ * Normalise a `get_reference_metadata` answer for display.
  *
  * `dataKey` is recorded rather than used to filter: the gateway has already
  * scoped the answer to that key, and the caller needs to know which query a
@@ -226,20 +209,17 @@ function explainEmpty(r: RawResult): string {
  */
 export function normaliseReferenceMetadata(
   dataflowId: string,
-  raw: unknown,
+  r: ReferenceMetadataAnswer,
   dataKey?: string,
 ): DataflowProvenance {
-  const r = (raw ?? {}) as RawResult;
-  const attrs = Array.isArray(r.metadata_attributes)
-    ? r.metadata_attributes.filter((a) => a && typeof a === "object")
-    : [];
+  const attrs = r.metadata_attributes ?? [];
 
   const fields: ProvenanceField[] = [];
   const pending: PendingAttribute[] = [];
   const declaredEmpty: string[] = [];
 
   for (const spec of DISPLAY_ORDER) {
-    const matches = attrs.filter((a) => a?.id === spec.id);
+    const matches = attrs.filter((a) => a.id === spec.id);
     if (matches.length === 0) continue;
     // Providers may publish the same attribute per language.
     const hit =
@@ -290,15 +270,6 @@ export function normaliseReferenceMetadata(
   };
 }
 
-interface DrillDownResult {
-  status?: string;
-  values?: Array<{ value?: string | null; language?: string | null }>;
-  total?: number;
-  distinct_values?: number;
-  truncated?: boolean;
-  value_kind?: string;
-}
-
 /**
  * What a `get_metadata_attribute` call established.
  *
@@ -315,7 +286,7 @@ export type DrillDownOutcome =
   | { kind: "unknown_attribute" };
 
 /**
- * Interpret a `get_metadata_attribute` response for a pending attribute.
+ * Interpret a `get_metadata_attribute` answer for a pending attribute.
  *
  * Branches on `status` (PR #23). The deprecated `"Error: "` note prefix is
  * deliberately not consulted: it was order-dependent, and it only ever marked
@@ -323,10 +294,8 @@ export type DrillDownOutcome =
  */
 export function resolveDrillDown(
   attribute: PendingAttribute,
-  raw: unknown,
+  d: MetadataAttributeAnswer,
 ): DrillDownOutcome {
-  const d = (raw ?? {}) as DrillDownResult;
-
   if (d.status === "declared_empty") {
     return { kind: "declared_empty", label: attribute.label };
   }
@@ -335,7 +304,7 @@ export function resolveDrillDown(
   if (d.status === "unknown_attribute") return { kind: "unknown_attribute" };
   if (d.status && d.status !== "values") return { kind: "unestablished" };
 
-  const values = Array.isArray(d.values) ? d.values : [];
+  const values = d.values ?? [];
   const preferred =
     values.find((v) => (v.language ?? "en").toLowerCase().startsWith("en")) ??
     values[0];

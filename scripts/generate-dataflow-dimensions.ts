@@ -15,24 +15,18 @@
 import { config } from "dotenv";
 import { writeFileSync } from "node:fs";
 import { catalogue } from "../content/country-snapshots/catalogue.generated";
-import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/gateway";
+import { withGateway } from "@sdmx-surfer/core/gateway";
 
 // The app's configuration, by path: the profile alias resolves only in Next,
 // vitest and tsc. Its providers decide which gateway calls may be made.
 import { profile } from "../surfer.config";
-import { deploymentProviders } from "@sdmx-surfer/core/deployment/providers";
+import { deploymentProviders } from "@sdmx-surfer/core/deployment/define";
 
 config({ path: ".env.local" });
 
 const providers = deploymentProviders(profile.data);
 
 const OUT_PATH = "content/country-snapshots/dataflow-dimensions.json";
-
-type StructureResult = {
-  structure?: {
-    dimensions?: Array<{ id?: string; type?: string }>;
-  };
-};
 
 async function main() {
   const dataflows = Array.from(
@@ -48,16 +42,14 @@ async function main() {
   const out: Record<string, string[]> = {};
   const failures: string[] = [];
 
-  await withMCPClient(async (client) => {
+  await withGateway(providers, async (gateway) => {
     for (const df of dataflows) {
       try {
-        const res = (await callMcpTool(client, providers, "get_dataflow_structure", {
-          dataflow_id: df,
-        })) as StructureResult;
-        const dims = (res.structure?.dimensions ?? [])
+        const res = await gateway.getDataflowStructure({ dataflow_id: df });
+        const dims = res.structure.dimensions
           .filter((d) => d.type !== "TimeDimension")
           .map((d) => d.id)
-          .filter((id): id is string => Boolean(id));
+          .filter(Boolean);
         if (dims.length === 0) {
           failures.push(`${df}: structure returned no dimensions`);
           continue;

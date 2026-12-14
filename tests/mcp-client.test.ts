@@ -37,6 +37,8 @@ async function freshModule() {
   return import("@sdmx-surfer/core/internal/mcp-client");
 }
 
+const PROBE = { data_url: "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ" };
+
 describe("shared MCP client", () => {
   beforeEach(() => {
     created.length = 0;
@@ -49,24 +51,20 @@ describe("shared MCP client", () => {
   });
 
   it("connects and lists tools once for every request in the process", async () => {
-    const { callSharedMcpTool, sharedMcpTools } = await freshModule();
-    await Promise.all([
-      callSharedMcpTool("probe_data_url", {}),
-      callSharedMcpTool("probe_data_url", {}),
-      sharedMcpTools(),
-    ]);
-    expect(await callSharedMcpTool("probe_data_url", {})).toEqual({ status: "nonempty", client: 1 });
+    const { sharedGateway, sharedMcpTools } = await freshModule();
+    await Promise.all([sharedGateway.probeDataUrl(PROBE), sharedGateway.probeDataUrl(PROBE), sharedMcpTools()]);
+    expect(await sharedGateway.probeDataUrl(PROBE)).toEqual({ status: "nonempty", client: 1 });
     expect(created).toHaveLength(1);
     expect(created[0].tools).toHaveBeenCalledTimes(1);
   });
 
   it("reconnects after a call fails, and closes the failed client later", async () => {
-    const { callSharedMcpTool } = await freshModule();
-    await callSharedMcpTool("probe_data_url", {});
+    const { sharedGateway } = await freshModule();
+    await sharedGateway.probeDataUrl(PROBE);
     failNextCall = true;
-    await expect(callSharedMcpTool("probe_data_url", {})).rejects.toThrow("HTTP 502");
+    await expect(sharedGateway.probeDataUrl(PROBE)).rejects.toThrow("HTTP 502");
 
-    expect(await callSharedMcpTool("probe_data_url", {})).toEqual({ status: "nonempty", client: 2 });
+    expect(await sharedGateway.probeDataUrl(PROBE)).toEqual({ status: "nonempty", client: 2 });
     // In-flight turns may still hold the old client: it closes after a grace period.
     expect(created[0].close).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
@@ -75,11 +73,44 @@ describe("shared MCP client", () => {
   });
 
   it("replaces the client after ten minutes so a redeployed gateway's tools are seen", async () => {
-    const { callSharedMcpTool } = await freshModule();
-    await callSharedMcpTool("probe_data_url", {});
+    const { sharedGateway } = await freshModule();
+    await sharedGateway.probeDataUrl(PROBE);
     await vi.advanceTimersByTimeAsync(9 * 60 * 1000);
-    expect(await callSharedMcpTool("probe_data_url", {})).toMatchObject({ client: 1 });
+    expect(await sharedGateway.probeDataUrl(PROBE)).toMatchObject({ client: 1 });
     await vi.advanceTimersByTimeAsync(2 * 60 * 1000);
-    expect(await callSharedMcpTool("probe_data_url", {})).toMatchObject({ client: 2 });
+    expect(await sharedGateway.probeDataUrl(PROBE)).toMatchObject({ client: 2 });
+  });
+});
+
+describe("withGateway", () => {
+  beforeEach(() => {
+    created.length = 0;
+    failNextCall = false;
+  });
+
+  async function scriptGateway() {
+    vi.resetModules();
+    const { withGateway } = await import("@sdmx-surfer/core/gateway");
+    const { deploymentProviders } = await import("@sdmx-surfer/core/internal/deployment-providers");
+    return { withGateway, providers: deploymentProviders({ defaultEndpoint: "SPC", endpoints: ["SPC"] }) };
+  }
+
+  it("survives a dropped session by retrying the call once on a fresh one, and closes both", async () => {
+    const { withGateway, providers } = await scriptGateway();
+    const answers = await withGateway(providers, async (gateway) => {
+      const first = await gateway.probeDataUrl(PROBE);
+      failNextCall = true;
+      return [first, await gateway.probeDataUrl(PROBE), await gateway.probeDataUrl(PROBE)];
+    });
+    expect(answers.map((answer) => answer.client)).toEqual([1, 2, 2]);
+    expect(created.map((client) => client.close.mock.calls.length)).toEqual([1, 1]);
+  });
+
+  it("does not retry a call the deployment refuses", async () => {
+    const { withGateway, providers } = await scriptGateway();
+    await expect(
+      withGateway(providers, (gateway) => gateway.probeDataUrl({ data_url: "https://stats.bis.org/api/v1/data/X" })),
+    ).rejects.toThrow("refused");
+    expect(created).toHaveLength(1);
   });
 });

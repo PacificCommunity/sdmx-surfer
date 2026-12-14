@@ -1,4 +1,5 @@
-import { callSharedMcpTool } from "../../mcp-client";
+import { sharedGateway } from "../../mcp-client";
+import type { DataflowSummary } from "../../gateway-operations";
 import { loadIndex, semanticSearch } from "../../embeddings";
 import { loadCoverage } from "../../coverage/load";
 import { formatFlowSummary, summarizeFlow } from "../../coverage/query";
@@ -73,7 +74,7 @@ export async function GET(req: Request) {
 
     // Country filter — needs MCP (index doesn't have per-country availability)
     if (country) {
-      const result = await callSharedMcpTool("find_code_usage_across_dataflows", {
+      const result = await sharedGateway.findCodeUsageAcrossDataflows({
         code: country.toUpperCase(),
         dimension_id: profile.data.geoDimension,
       });
@@ -96,19 +97,12 @@ export async function GET(req: Request) {
     }
 
     // No index: list (or keyword-search) the default endpoint through the gateway.
-    const allDataflows: unknown[] = [];
+    const allDataflows: DataflowSummary[] = [];
     let offset = 0;
     const limit = 50;
     let hasMore = true;
     while (hasMore) {
-      const result = (await callSharedMcpTool("list_dataflows", {
-        limit,
-        offset,
-        ...(query ? { keywords: query } : {}),
-      })) as {
-        dataflows: unknown[];
-        pagination: { has_more: boolean };
-      };
+      const result = await sharedGateway.listDataflows({ limit, offset, keywords: query || undefined });
       allDataflows.push(...result.dataflows);
       hasMore = result.pagination.has_more;
       offset += limit;

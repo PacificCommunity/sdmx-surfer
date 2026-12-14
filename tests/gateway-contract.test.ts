@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { GATEWAY_CONTRACT } from "@sdmx-surfer/core/internal/gateway-contract";
 import {
   compareWithContract,
@@ -9,9 +10,12 @@ import {
   providerFindings,
   type ListedGatewayTool,
 } from "@sdmx-surfer/core/internal/gateway-check";
+import { GATEWAY_ANSWERS, GatewayAnswerError, gatewayOperations } from "@sdmx-surfer/core/internal/gateway-operations";
+import type { Gateway } from "@sdmx-surfer/core/internal/gateway-operations";
 import { DEFAULT_MODEL_FACING_MCP_TOOLS } from "@sdmx-surfer/core/internal/mcp-tool-policy";
-import { ENDPOINT_ARGUMENTS, deploymentProviders } from "@sdmx-surfer/core/deployment/providers";
-import { gatewayHeaders } from "@sdmx-surfer/core/gateway";
+import { ENDPOINT_ARGUMENTS, deploymentProviders } from "@sdmx-surfer/core/internal/deployment-providers";
+import { gatewayHeaders } from "@sdmx-surfer/core/internal/mcp-connection";
+import { resolveImport } from "./helpers/module-resolution";
 
 const ROOT = process.cwd();
 
@@ -22,159 +26,279 @@ const LISTED: { tools: ListedGatewayTool[] } = JSON.parse(
 );
 
 // ---------------------------------------------------------------------------
-// The contract against the code: every gateway call site, read with the
-// TypeScript parser as the binding-rule test reads imports.
+// The contract against the code. Every gateway call of Surfer's own goes
+// through gateway-operations.ts (the canonical-access tests below hold the
+// code to that), so the operations are what the contract is compared with:
+// what each sends, run on requests its type allows, and what each decodes.
 // ---------------------------------------------------------------------------
 
-/** The functions every gateway call goes through (mcp-connection.ts, mcp-client.ts). */
-const CALLERS = new Set(["executeTool", "callMcpTool", "callSharedMcpTool"]);
+type Tool = keyof typeof GATEWAY_ANSWERS;
+type Run = (gateway: Gateway, which: "smallest" | "fullest") => Promise<unknown>;
+type Schema = Readonly<Record<string, unknown>>;
 
-/** The callers themselves, which forward a name they are given. */
-const FORWARDERS = new Set(["packages/core/src/mcp-connection.ts", "packages/core/src/mcp-client.ts"]);
-
-const SCANNED = ["packages/core/src", "packages/ui/src", "packages/country-snapshots/src", "scripts", "app", "apps"];
-
-interface CallSite {
-  where: string;
-  tool: string | null;
-  /** The argument sets the call can send, one per branch; null when the scan cannot read them. */
-  args: string[][] | null;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    if (name.startsWith(".") || name === "node_modules") return [];
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) return sourceFiles(full);
-    return /\.(ts|tsx|mts)$/.test(name) && !name.endsWith(".d.ts") ? [full] : [];
+type RequiredKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? never : K }[keyof T];
+type OptionalKeys<T> = Exclude<keyof T, RequiredKeys<T>>;
+
+/**
+ * An operation and two requests for it. The types make `smallest` set exactly
+ * the request type's required arguments and `fullest` every argument the type
+ * has, so this file stops type-checking when a request type changes and the
+ * fixtures below do not.
+ */
+function operation<R extends object>(
+  method: (gateway: Gateway) => (request: R) => Promise<unknown>,
+  smallest: NoInfer<R & { readonly [K in OptionalKeys<R>]?: never }>,
+  fullest: NoInfer<Required<R>>,
+): Run {
+  return (gateway, which) => method(gateway)(which === "smallest" ? smallest : fullest);
+}
+
+const SPC_DATA_URL = "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ.MIDYEARPOPEST";
+
+const OPERATIONS: Record<Tool, Run> = {
+  list_dataflows: operation((g) => g.listDataflows, { limit: 50, offset: 0 }, { limit: 50, offset: 0, keywords: "rates", endpoint: "SPC" }),
+  get_dataflow_structure: operation((g) => g.getDataflowStructure, { dataflow_id: "DF_POP" }, { dataflow_id: "DF_POP", endpoint: "SPC" }),
+  get_dimension_codes: operation(
+    (g) => g.getDimensionCodes,
+    { dataflow_id: "DF_POP", dimension_id: "GEO_PICT" },
+    { dataflow_id: "DF_POP", dimension_id: "GEO_PICT", endpoint: "SPC" },
+  ),
+  get_data_availability: operation((g) => g.getDataAvailability, { dataflow_id: "DF_POP" }, { dataflow_id: "DF_POP", endpoint: "SPC" }),
+  find_code_usage_across_dataflows: operation(
+    (g) => g.findCodeUsageAcrossDataflows,
+    { code: "FJ", dimension_id: "GEO_PICT" },
+    { code: "FJ", dimension_id: "GEO_PICT", endpoint: "SPC" },
+  ),
+  get_structure_diagram: operation(
+    (g) => g.getStructureDiagram,
+    { structure_type: "dataflow", structure_id: "DF_POP" },
+    { structure_type: "dataflow", structure_id: "DF_POP", endpoint: "SPC" },
+  ),
+  get_reference_metadata: operation(
+    (g) => g.getReferenceMetadata,
+    { dataflow_id: "DF_POP" },
+    { dataflow_id: "DF_POP", key: "A.FJ", endpoint: "SPC" },
+  ),
+  get_metadata_attribute: operation(
+    (g) => g.getMetadataAttribute,
+    { dataflow_id: "DF_POP", attribute_id: "DATA_SOURCE" },
+    { dataflow_id: "DF_POP", attribute_id: "DATA_SOURCE", key: "A.FJ", endpoint: "SPC" },
+  ),
+  probe_data_url: operation(
+    (g) => g.probeDataUrl,
+    { data_url: SPC_DATA_URL },
+    { data_url: SPC_DATA_URL, timeout_ms: 15000, endpoint: "SPC" },
+  ),
+  list_available_endpoints: operation((g) => g.listAvailableEndpoints, {}, {}),
+};
+
+// An answer per tool with every field the contract says Surfer reads, each
+// list holding one entry, and a field Surfer does not read.
+const ANSWERS: Record<Tool, unknown> = {
+  list_dataflows: { dataflows: [{ id: "DF_POP", name: "Population", agency: "SPC" }], pagination: { has_more: false } },
+  get_dataflow_structure: {
+    dataflow: { id: "DF_POP", name: "Population" },
+    structure: {
+      id: "DSD_POP",
+      key_template: "{FREQ}.{GEO_PICT}",
+      dimensions: [{ id: "GEO_PICT", type: "Dimension", codelist: "CL_GEO" }],
+      attributes: [{ id: "UNIT_MEASURE" }],
+      measure: "OBS_VALUE",
+    },
+  },
+  get_dimension_codes: { codes: [{ id: "FJ", name: "Fiji" }] },
+  get_data_availability: { dataflow_id: "DF_POP", has_constraint: true },
+  find_code_usage_across_dataflows: { dataflows_with_data: [{ dataflow_id: "DF_POP" }] },
+  get_structure_diagram: { mermaid_diagram: "graph TD", interpretation: ["A dataflow"] },
+  get_reference_metadata: {
+    metadata_attributes: [
+      { id: "DATA_SOURCE", label: "Source", status: "populated", value: "Census", value_kind: "prose", scope: "dataset", language: "en" },
+    ],
+    notes: ["Read from msd_v2."],
+    channels: { msd_v2: "found" },
+    coverage: { declared: 1, populated: 1, empty: 0 },
+  },
+  get_metadata_attribute: { status: "values", values: [{ value: "UNSD", language: "en" }], distinct_values: 1, value_kind: "prose" },
+  probe_data_url: { status: "nonempty", observation_count: 12, series_count: 2 },
+  list_available_endpoints: { endpoints: [{ key: "SPC", base_url: "https://stats-sdmx-disseminate.pacificdata.org/rest" }] },
+};
+
+/** The operations through a gateway that records each call and answers from `answers`. */
+function recording(answers: Readonly<Record<string, unknown>> = ANSWERS) {
+  const calls: { tool: string; args: Readonly<Record<string, unknown>> }[] = [];
+  const gateway = gatewayOperations(async (tool, args) => {
+    calls.push({ tool, args });
+    return answers[tool];
   });
+  return { gateway, calls };
+}
+
+/** What `tool`'s operation sends for one of its requests. */
+async function sent(tool: Tool, which: "smallest" | "fullest"): Promise<string[]> {
+  const { gateway, calls } = recording();
+  await OPERATIONS[tool](gateway, which);
+  expect(calls.map((call) => call.tool)).toEqual([tool]);
+  return Object.keys(calls[0].args).sort();
+}
+
+const REQUIRED_TOOLS = Object.entries(GATEWAY_CONTRACT)
+  .flatMap(([tool, contract]) => (contract.need === "required" ? [tool] : []))
+  .sort();
+
+/** The tools there are operations for; the first test holds them to REQUIRED_TOOLS. */
+const TOOLS = Object.keys(GATEWAY_ANSWERS).filter((name): name is Tool => name in OPERATIONS).sort();
+
+function requiredTool(tool: string) {
+  const contract = GATEWAY_CONTRACT[tool];
+  if (contract?.need !== "required") throw new Error(tool + " is not a required tool");
+  return contract;
+}
+
+/** The alternatives a JSON Schema node stands for, null left out. */
+function alternatives(node: Schema): Schema[] {
+  if (Array.isArray(node.anyOf)) return node.anyOf.filter(isRecord).flatMap(alternatives);
+  return node.type === "null" ? [] : [node];
+}
+
+function hasProperties(node: Schema): node is Schema & { properties: Record<string, unknown> } {
+  return isRecord(node.properties) && Object.keys(node.properties).length > 0;
 }
 
 /**
- * The argument sets an arguments expression can send: one per branch of its
- * conditionals, and of the conditional spreads (`...(query ? { keywords } : {})`)
- * that add an argument only when Surfer has one.
+ * The fields a decoder checks, as the contract writes them (`dataflows[].id`),
+ * with the schema of each: the deepest objects' fields, and lists and objects
+ * it takes as a whole.
  */
-function argumentSets(node: ts.Expression): string[][] | null {
-  let expression = node;
-  while (ts.isParenthesizedExpression(expression)) expression = expression.expression;
-  if (ts.isConditionalExpression(expression)) {
-    const whenTrue = argumentSets(expression.whenTrue);
-    const whenFalse = argumentSets(expression.whenFalse);
-    return whenTrue && whenFalse ? [...whenTrue, ...whenFalse] : null;
-  }
-  if (!ts.isObjectLiteralExpression(expression)) return null;
-  let sets: string[][] = [[]];
-  for (const property of expression.properties) {
-    if (ts.isSpreadAssignment(property)) {
-      const spread = argumentSets(property.expression);
-      if (!spread) return null;
-      sets = sets.flatMap((set) => spread.map((more) => [...set, ...more]));
-    } else if (
-      (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) &&
-      (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))
-    ) {
-      const name = property.name.text;
-      sets = sets.map((set) => [...set, name]);
-    } else {
-      return null;
+function decodedFields(node: Schema, at = ""): Map<string, Schema> {
+  const fields = new Map<string, Schema>();
+  for (const alternative of alternatives(node)) {
+    const items = alternative.items;
+    if (hasProperties(alternative)) {
+      for (const [name, child] of Object.entries(alternative.properties)) {
+        if (!isRecord(child)) continue;
+        for (const [path, schema] of decodedFields(child, at ? at + "." + name : name)) fields.set(path, schema);
+      }
+    } else if (alternative.type === "array" && isRecord(items) && hasProperties(items)) {
+      for (const [path, schema] of decodedFields(items, at + "[]")) fields.set(path, schema);
+    } else if (at) {
+      fields.set(at, alternative);
     }
   }
-  return sets;
+  return fields;
 }
 
-function callSites(file: string): CallSite[] {
-  const path = relative(ROOT, file);
-  const text = readFileSync(file, "utf8");
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  const sites: CallSite[] = [];
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      CALLERS.has(node.expression.text) &&
-      node.arguments.length >= 2
-    ) {
-      const name = node.arguments[node.arguments.length - 2];
-      const args = node.arguments[node.arguments.length - 1];
-      const forwarded = FORWARDERS.has(path) && ts.isIdentifier(name) && name.text === "toolName";
-      if (!forwarded) {
-        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-        sites.push({
-          where: path + ":" + line,
-          tool: ts.isStringLiteral(name) ? name.text : null,
-          args: argumentSets(args),
-        });
+const DECODED = Object.fromEntries(
+  Object.entries(GATEWAY_ANSWERS).map(([tool, schema]) => [tool, decodedFields(z.toJSONSchema(schema))]),
+);
+
+/** `answer` with the field at `path` (the first entry of each list on the way) set to `value`. */
+function withField(answer: unknown, path: string, value: unknown): unknown {
+  const copy: unknown = structuredClone(answer);
+  let node = copy;
+  const segments = path.split(".");
+  for (const [index, segment] of segments.entries()) {
+    const isList = segment.endsWith("[]");
+    const name = isList ? segment.slice(0, -2) : segment;
+    if (!isRecord(node)) throw new Error("the test answer has no object on the way to " + path);
+    if (index === segments.length - 1) {
+      node[name] = value;
+      break;
+    }
+    const next: unknown = node[name];
+    node = isList && Array.isArray(next) ? next[0] : next;
+  }
+  return copy;
+}
+
+describe("the gateway operations against the contract", () => {
+  it("has one operation and one decoder for each tool Surfer's code calls, and no other", () => {
+    expect(TOOLS).toEqual(REQUIRED_TOOLS);
+    expect(Object.keys(GATEWAY_ANSWERS).sort()).toEqual(REQUIRED_TOOLS);
+    expect(Object.keys(recording().gateway)).toHaveLength(REQUIRED_TOOLS.length);
+  });
+
+  it("records each tool's smallest request as what its operation always sends", async () => {
+    for (const tool of TOOLS) {
+      const smallest = (await sent(tool, "smallest")).filter((arg) => !ENDPOINT_ARGUMENTS.includes(arg));
+      expect(requiredTool(tool).requests.map(({ sends }) => [...sends].sort()), tool).toEqual([smallest]);
+    }
+  });
+
+  it("lets each operation send exactly the arguments the contract says Surfer passes, of their types", async () => {
+    for (const tool of TOOLS) {
+      const contract = requiredTool(tool);
+      const passed = Object.entries(contract.arguments)
+        .filter(([, { need }]) => need === "required")
+        .map(([arg]) => arg)
+        .sort();
+      expect(await sent(tool, "fullest"), tool).toEqual(passed);
+
+      const { gateway, calls } = recording();
+      await OPERATIONS[tool](gateway, "fullest");
+      const mistyped = Object.entries(calls[0].args).filter(([arg, value]) => {
+        const type = contract.arguments[arg]?.type;
+        if (type === "integer") return !Number.isInteger(value);
+        return type === "object" ? !isRecord(value) : typeof value !== type;
+      });
+      expect(mistyped, tool).toEqual([]);
+    }
+  });
+
+  it("decodes exactly the fields the contract says Surfer reads", () => {
+    for (const tool of TOOLS) {
+      const read = Object.entries(requiredTool(tool).results)
+        .filter(([, { need }]) => need === "required")
+        .map(([path]) => path)
+        .sort();
+      expect([...(DECODED[tool]?.keys() ?? [])].sort(), tool).toEqual(read);
+    }
+  });
+
+  it("tells apart the values the contract lists for a field, where it limits them", () => {
+    for (const tool of TOOLS) {
+      for (const [path, { values }] of Object.entries(requiredTool(tool).results)) {
+        const decoded = DECODED[tool]?.get(path)?.enum;
+        if (values && Array.isArray(decoded)) expect([...decoded].sort(), tool + " " + path).toEqual([...values].sort());
       }
     }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return sites;
-}
-
-const SITES = SCANNED.flatMap((dir) => sourceFiles(join(ROOT, dir))).flatMap(callSites);
-
-/**
- * The smallest argument sets the code sends to `tool`, each sorted and joined:
- * the most a server may require. Endpoint arguments are left out, as the
- * contract's requests leave them out: gateway-request.ts adds them to every call.
- */
-function smallestRequests(tool: string): string[] {
-  const sets = SITES.filter((site) => site.tool === tool)
-    .flatMap((site) => site.args ?? [])
-    .map((set) => [...new Set(set.filter((arg) => !ENDPOINT_ARGUMENTS.includes(arg)))]);
-  const smallest = sets.filter(
-    (set) => !sets.some((other) => other.length < set.length && other.every((arg) => set.includes(arg))),
-  );
-  return [...new Set(smallest.map((set) => [...set].sort().join(", ")))].sort();
-}
-
-describe("the gateway contract against the code", () => {
-  it("finds the gateway calls", () => {
-    expect(SITES.length).toBeGreaterThan(10);
   });
 
-  it("names every called tool with a literal and passes a readable argument object", () => {
-    const unreadable = SITES.filter((site) => site.tool === null || site.args === null).map((site) => site.where);
-    expect(unreadable).toEqual([]);
+  it("reads each test answer, and passes on the fields it does not read", async () => {
+    for (const tool of TOOLS) await expect(OPERATIONS[tool](recording().gateway, "smallest")).resolves.toBeDefined();
+    const page = await recording().gateway.listDataflows({ limit: 1, offset: 0 });
+    expect(page.dataflows[0]).toEqual({ id: "DF_POP", name: "Population", agency: "SPC" });
   });
 
-  it("has every tool the code calls, as required, with every argument it passes", () => {
-    const offenders = SITES.flatMap((site) => {
-      const { where, tool } = site;
-      const contract = tool === null ? undefined : GATEWAY_CONTRACT[tool];
-      if (!contract || contract.need !== "required") return [where + ": " + tool + " is not a required tool"];
-      return [...new Set((site.args ?? []).flat())]
-        .filter((arg) => contract.arguments[arg]?.need !== "required")
-        .map((arg) => where + ": " + tool + "(" + arg + ") is not a required argument");
+  it("rejects an answer giving a field Surfer reads the wrong kind of value, naming the tool and the field", async () => {
+    for (const tool of TOOLS) {
+      for (const [path, schema] of DECODED[tool] ?? []) {
+        const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+        const wrong = types.includes("string") ? 42 : "not this";
+        const { gateway } = recording({ [tool]: withField(ANSWERS[tool], path, wrong) });
+        const answer = OPERATIONS[tool](gateway, "smallest");
+        await expect(answer, tool + " " + path).rejects.toThrow(GatewayAnswerError);
+        await expect(answer, tool + " " + path).rejects.toThrow(
+          new RegExp("^" + tool + "'s answer .*" + path.replaceAll("[]", "[0]").replace(/[.[\]]/g, "\\$&") + ": "),
+        );
+      }
+    }
+  });
+
+  it("rejects a list declared as a string, and an answer without the list Surfer walks", async () => {
+    const { gateway } = recording({
+      list_dataflows: { dataflows: "DF_POP", pagination: { has_more: false } },
+      list_available_endpoints: { current: "SPC" },
     });
-    expect(offenders).toEqual([]);
-  });
-
-  it("requires only tools and arguments the code still passes", () => {
-    const stale = Object.entries(GATEWAY_CONTRACT)
-      .filter(([, contract]) => contract.need === "required")
-      .flatMap(([tool, contract]) => {
-        const sites = SITES.filter((site) => site.tool === tool);
-        if (sites.length === 0) return [tool];
-        const passed = new Set(sites.flatMap((site) => (site.args ?? []).flat()));
-        return Object.entries(contract.arguments)
-          .filter(([arg, { need }]) => need === "required" && !ENDPOINT_ARGUMENTS.includes(arg) && !passed.has(arg))
-          .map(([arg]) => tool + "(" + arg + ")");
-      });
-    expect(stale).toEqual([]);
-  });
-
-  it("records each required tool's smallest requests as the code makes them", () => {
-    const required = Object.entries(GATEWAY_CONTRACT).flatMap(([tool, contract]) =>
-      contract.need === "required" ? [{ tool, requests: contract.requests }] : [],
+    await expect(gateway.listDataflows({ limit: 50, offset: 0 })).rejects.toThrow(
+      "list_dataflows's answer is not in the shape Surfer reads: dataflows: Invalid input: expected array, received string",
     );
-    const recorded = Object.fromEntries(
-      required.map(({ tool, requests }) => [tool, requests.map(({ sends }) => [...sends].sort().join(", ")).sort()]),
+    await expect(gateway.listAvailableEndpoints()).rejects.toThrow(
+      "list_available_endpoints's answer is not in the shape Surfer reads: endpoints: Invalid input: expected array, received undefined",
     );
-    const made = Object.fromEntries(required.map(({ tool }) => [tool, smallestRequests(tool)]));
-    expect(recorded).toEqual(made);
   });
 
   it("offers the agent exactly the default allowlist", () => {
@@ -193,6 +317,135 @@ describe("the gateway contract against the code", () => {
         .map(([arg]) => tool + "(" + arg + ")"),
     );
     expect(unmentioned).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Canonical access: Surfer's own code reaches the gateway only through the
+// operations. The modules that hold raw MCP access say who may import what
+// from them, checked by where an import lands (TypeScript's resolver) and by
+// the name imported, so neither another spelling of the module nor a renamed
+// import gets past.
+// ---------------------------------------------------------------------------
+
+const CORE = "packages/core/src/";
+
+/** The agent's tool exposure: these hand the gateway's tools to the model, and call none themselves. */
+const AGENT_TOOL_FILES = [CORE + "routes/api/chat.ts", CORE + "assistant.ts"];
+
+/** Who may import each name from the modules with raw MCP access; "anyone" for the operations. */
+const RAW_ACCESS: Readonly<Record<string, Readonly<Record<string, "anyone" | readonly string[]>>>> = {
+  [CORE + "mcp-connection.ts"]: {
+    withGateway: "anyone",
+    executeTool: [CORE + "mcp-client.ts", CORE + "gateway-check.ts"],
+    McpTools: [CORE + "mcp-client.ts"],
+    // Where the gateway is, for connecting and for reporting it; no tool call.
+    mcpTransportConfig: [CORE + "mcp-client.ts", CORE + "gateway-check.ts", "scripts/build-index.ts"],
+    gatewayHeaders: [CORE + "environment-check.ts"],
+  },
+  [CORE + "mcp-client.ts"]: {
+    sharedGateway: "anyone",
+    sharedMcpTools: AGENT_TOOL_FILES,
+  },
+};
+
+/** The MCP SDK: clients, tool lists and tool calls. */
+const MCP_SDK = "@ai-sdk/mcp";
+const MCP_SDK_FILES = [CORE + "mcp-connection.ts", CORE + "mcp-client.ts", CORE + "gateway-check.ts"];
+
+const SCANNED = ["packages/core/src", "packages/ui/src", "packages/country-snapshots/src", "scripts", "app", "apps"];
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    if (name.startsWith(".") || name === "node_modules") return [];
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) return sourceFiles(full);
+    return /\.(ts|tsx|mts)$/.test(name) && !name.endsWith(".d.ts") ? [full] : [];
+  });
+}
+
+/** The names an import or export-from takes, or null when it takes the whole module. */
+function namesTaken(node: ts.ImportDeclaration | ts.ExportDeclaration): string[] | null {
+  if (ts.isImportDeclaration(node)) {
+    const clause = node.importClause;
+    if (!clause) return [];
+    const names = clause.name ? ["default"] : [];
+    const bindings = clause.namedBindings;
+    if (bindings && ts.isNamespaceImport(bindings)) return null;
+    for (const element of bindings?.elements ?? []) names.push((element.propertyName ?? element.name).text);
+    return names;
+  }
+  const clause = node.exportClause;
+  if (!clause || !ts.isNamedExports(clause)) return null;
+  return clause.elements.map((element) => (element.propertyName ?? element.name).text);
+}
+
+/** Raw MCP access in `file` (repository-relative) outside what RAW_ACCESS allows; `text` stands in for its contents. */
+function rawAccess(file: string, text: string = readFileSync(join(ROOT, file), "utf8")): string[] {
+  const absolute = join(ROOT, file);
+  const source = ts.createSourceFile(absolute, text, ts.ScriptTarget.Latest, true);
+  const offences: string[] = [];
+  const target = (specifier: string): string | null => {
+    if (specifier === MCP_SDK || specifier.startsWith(MCP_SDK + "/")) return MCP_SDK;
+    const resolved = resolveImport(absolute, specifier);
+    return resolved === null ? null : relative(ROOT, resolved);
+  };
+  const visit = (node: ts.Node): void => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      const landing = target(node.moduleSpecifier.text);
+      if (landing === MCP_SDK && !MCP_SDK_FILES.includes(file)) offences.push(file + " imports " + MCP_SDK);
+      const allowed = landing === null ? undefined : RAW_ACCESS[landing];
+      if (allowed) {
+        const names = namesTaken(node);
+        if (names === null) offences.push(file + " takes all of " + landing);
+        for (const name of names ?? []) {
+          const who = allowed[name];
+          if (who !== "anyone" && !who?.includes(file)) offences.push(file + " takes " + name + " from " + landing);
+        }
+      }
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments[0] !== undefined &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      const landing = target(node.arguments[0].text);
+      if (landing === MCP_SDK || (landing !== null && landing in RAW_ACCESS)) offences.push(file + " imports " + landing + " dynamically");
+    } else if (
+      AGENT_TOOL_FILES.includes(file) &&
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "execute"
+    ) {
+      offences.push(file + " calls a tool's execute");
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return offences;
+}
+
+describe("canonical gateway access", () => {
+  it("reaches the gateway's raw tools only from the operations and the agent's tool exposure", () => {
+    const files = SCANNED.flatMap((dir) => sourceFiles(join(ROOT, dir))).map((file) => relative(ROOT, file));
+    expect(files).toContain(CORE + "gateway-operations.ts");
+    expect(files.flatMap((file) => rawAccess(file))).toEqual([]);
+  });
+
+  it("catches a raw call outside them, however it is spelled", () => {
+    const script = "scripts/rogue.ts";
+    const route = CORE + "routes/api/rogue.ts";
+    const cases: [string, string][] = [
+      [script, 'import { executeTool as call } from "@sdmx-surfer/core/internal/mcp-connection";'],
+      [route, 'import * as mcp from "../../mcp-client";\nawait mcp.sharedGateway.listAvailableEndpoints();'],
+      [route, 'import { sharedMcpTools } from "../../mcp-client";\nawait (await sharedMcpTools()).list_dataflows.execute({}, {});'],
+      [CORE + "routes/api/chat.ts", 'import { sharedMcpTools } from "../../mcp-client";\nawait (await sharedMcpTools()).list_dataflows.execute({}, {});'],
+      [script, 'import { createMCPClient } from "@ai-sdk/mcp";'],
+      [script, 'const mcp = await import("@sdmx-surfer/core/internal/mcp-client");'],
+      [CORE + "rogue.ts", 'export * from "./mcp-connection";'],
+    ];
+    for (const [file, text] of cases) expect(rawAccess(file, text), text).toHaveLength(1);
+    expect(rawAccess(script, 'import { withGateway } from "@sdmx-surfer/core/gateway";')).toEqual([]);
   });
 });
 
@@ -395,19 +648,26 @@ describe("providerFindings", () => {
     expect(problems).toEqual([expect.stringContaining("reaches ECB at ecb-mirror.example.org")]);
   });
 
-  it("fails an answer that is not a list of endpoints", () => {
-    expect(providerFindings({ current: "SPC" }, providers).problems).toHaveLength(1);
+  it("fails a provider listed without a base_url", () => {
+    const { problems } = providerFindings({ endpoints: [served.endpoints[0], { key: "ECB" }] }, providers);
+    expect(problems).toEqual(["The gateway lists ECB without a base_url."]);
   });
 });
 
+// An answer in the wrong shape never reaches these: the operations reject it
+// ("the gateway operations against the contract" above).
 describe("probeFindings", () => {
   it("passes a listed dataflow", () => {
     const probe = probeFindings("SPC", { dataflows: [{ id: "DF_POP", name: "Population" }], pagination: { has_more: true } });
     expect(probe).toEqual({ problems: [], warnings: [], summary: "SPC  ok (DF_POP)" });
   });
 
-  it("fails an answer without pagination", () => {
-    expect(probeFindings("SPC", { dataflows: [] }).problems).toHaveLength(1);
+  it("warns about a provider that lists no dataflows", () => {
+    expect(probeFindings("SPC", { dataflows: [], pagination: { has_more: false } })).toEqual({
+      problems: [],
+      warnings: ["SPC: list_dataflows found no dataflows."],
+      summary: "SPC  no dataflows",
+    });
   });
 });
 

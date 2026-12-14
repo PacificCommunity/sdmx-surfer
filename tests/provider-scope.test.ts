@@ -4,16 +4,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // it. The app's own gateway client (mcp-client.ts) is a bound service that
 // reads the app's providers, so they are narrowed the same way for it.
 const NARROWED = vi.hoisted(() => ({ defaultEndpoint: "SPC", endpoints: ["SPC", "BIS"] }));
-vi.mock("@sdmx-surfer/core/deployment", async () => {
-  const { deploymentProviders } = await import("@sdmx-surfer/core/deployment/providers");
+vi.mock("@sdmx-surfer/core/internal/deployment", async () => {
+  const { deploymentProviders } = await import("@sdmx-surfer/core/internal/deployment-providers");
   return { DEPLOYMENT_PROVIDERS: deploymentProviders(NARROWED) };
 });
 
 // The gateway's tools as @ai-sdk/mcp lists them, with the input schema
-// properties that matter here; each answers with the arguments it was sent.
+// properties that matter here; each answers with the arguments it was sent,
+// in an answer the app's operations can read.
 const { GATEWAY_TOOLS, sent } = vi.hoisted(() => {
   const sent = vi.fn(async (...call: unknown[]) => ({
-    content: [{ type: "text", text: JSON.stringify(call[0]) }],
+    content: [{ type: "text", text: JSON.stringify({ dataflows: [], pagination: { has_more: false }, status: "empty", sent: call[0] }) }],
   }));
   const gatewayTool = (...properties: string[]) => ({
     inputSchema: { jsonSchema: { properties: Object.fromEntries(properties.map((name) => [name, {}])) } },
@@ -33,15 +34,15 @@ vi.mock("@ai-sdk/mcp", () => ({
   createMCPClient: async () => ({ tools: async () => GATEWAY_TOOLS, close: async () => {} }),
 }));
 
-import { deploymentProviders, endpointArgumentRefusal } from "@sdmx-surfer/core/deployment/providers";
+import { deploymentProviders, endpointArgumentRefusal } from "@sdmx-surfer/core/internal/deployment-providers";
 import { contentSecurityPolicy } from "@sdmx-surfer/core/internal/content-security-policy";
 import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { ENDPOINTS } from "@sdmx-surfer/core/internal/endpoints-registry";
 import { profile as appProfile } from "@sdmx-surfer/core/profile";
 import { agentProfile } from "@sdmx-surfer/core/profile/agent";
-import { disallowedDataHosts } from "@sdmx-surfer/core/dashboard/safety";
+import { disallowedDataHosts } from "@sdmx-surfer/core/internal/dashboard-safety";
 import { dataUrlRefusal } from "@sdmx-surfer/core/internal/gateway-request";
-import { callSharedMcpTool } from "@sdmx-surfer/core/internal/mcp-client";
+import { sharedGateway } from "@sdmx-surfer/core/internal/mcp-client";
 import { filterMcpTools } from "@sdmx-surfer/core/internal/mcp-tool-policy";
 import { proxiedHosts } from "@sdmx-surfer/core/internal/proxied-hosts";
 import { getSystemPrompt } from "@sdmx-surfer/core/internal/system-prompt";
@@ -131,25 +132,20 @@ describe("a deployment narrowed to SPC and BIS", () => {
   });
 
   it("holds the app's own calls to the same rules", async () => {
-    await expect(callSharedMcpTool("list_dataflows", { endpoint: "ECB" })).rejects.toThrow(
+    await expect(sharedGateway.listDataflows({ limit: 50, offset: 0, endpoint: "ECB" })).rejects.toThrow(
       /^MCP call list_dataflows refused: endpoint='ECB'/,
     );
-    await expect(callSharedMcpTool("compare_dataflow_dimensions", { endpoint_a: "OECD" })).rejects.toThrow(
-      /refused: endpoint_a='OECD'/,
-    );
-    await expect(callSharedMcpTool("fetch_series", { data_url: "https://stats.bis.org:8443/api/v1/data/X" })).rejects.toThrow(
+    await expect(sharedGateway.probeDataUrl({ data_url: "https://stats.bis.org:8443/api/v1/data/X" })).rejects.toThrow(
       /refused: data_url: not a plain https URL without a port/,
     );
+    await expect(sharedGateway.probeDataUrl({ data_url: ECB_URL })).rejects.toThrow(/refused: data_url: data-api\.ecb\.europa\.eu belongs to ECB/);
     expect(sent).not.toHaveBeenCalled();
 
-    expect(await callSharedMcpTool("list_dataflows", {})).toEqual({ endpoint: "SPC" });
-    expect(await callSharedMcpTool("compare_dataflow_dimensions", { endpoint_b: "BIS" })).toEqual({
-      endpoint_a: "SPC",
-      endpoint_b: "BIS",
+    expect(await sharedGateway.listDataflows({ limit: 50, offset: 0 })).toMatchObject({
+      sent: { limit: 50, offset: 0, endpoint: "SPC" },
     });
-    expect(await callSharedMcpTool("probe_data_url", { data_url: BIS_URL })).toEqual({
-      data_url: BIS_URL,
-      endpoint: "BIS",
+    expect(await sharedGateway.probeDataUrl({ data_url: BIS_URL })).toMatchObject({
+      sent: { data_url: BIS_URL, endpoint: "BIS" },
     });
   });
 

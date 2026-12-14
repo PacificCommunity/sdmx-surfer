@@ -4,7 +4,8 @@
 // documentation, so any server that meets it can stand in for the shared
 // gateway. `surfer check --gateway` compares a live server with it
 // (gateway-check.ts), and tests/gateway-contract.test.ts compares it with the
-// code: every gateway call site, the agent's tool allowlist and the prompt.
+// code: the gateway operations (gateway-operations.ts), through which all of
+// Surfer's own calls go, the agent's tool allowlist and the prompt.
 // docs/gateway-contract.md is the same contract in words.
 //
 // Two degrees of need:
@@ -15,8 +16,9 @@
 //
 // A server must accept every argument Surfer sends on some call, but may
 // require only the arguments Surfer sends on every call. `arguments` is the
-// first list; a required tool's `requests` give the second, as the smallest
-// argument sets its call sites send. They are kept apart because Surfer often
+// first list: every argument an operation's request type allows. A required
+// tool's `requests` give the second: the arguments its operation always sends,
+// the request type's required ones. They are kept apart because Surfer often
 // adds an argument only when it has one (Explore sends `keywords` only for a
 // search), and a server that demanded it would break the other calls.
 //
@@ -42,7 +44,7 @@ export interface GatewayResultField {
 }
 
 /**
- * One of the smallest argument sets a required tool's call sites send, so the
+ * One of the smallest argument sets a required tool's operation sends, so the
  * most a server may require of that tool. Endpoint arguments are left out:
  * Surfer adds them to every call whose tool has them (gateway-request.ts).
  */
@@ -64,7 +66,7 @@ interface GatewayToolBase {
 
 export interface RequiredGatewayTool extends GatewayToolBase {
   readonly need: "required";
-  /** The smallest requests Surfer's code makes; tests/gateway-contract.test.ts derives them from the call sites. */
+  /** The smallest requests Surfer's code makes: its operation's required arguments (tests/gateway-contract.test.ts). */
   readonly requests: readonly [GatewayRequest, ...GatewayRequest[]];
 }
 
@@ -227,7 +229,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     need: "required",
     offeredToAgent: true,
     usedBy: "augment-country-snapshot-types, the agent (every panel is probed)",
-    requests: [{ sends: ["data_url", "timeout_ms"], by: "augment-country-snapshot-types" }],
+    requests: [{ sends: ["data_url"], by: "probeDataUrl without timeout_ms" }],
     arguments: {
       data_url: { type: "string", need: "required" },
       timeout_ms: { type: "integer", need: "required" },

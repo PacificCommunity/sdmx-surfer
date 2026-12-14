@@ -18,52 +18,33 @@
  *                                                     over snapshot flows)
  */
 import { readFileSync } from "node:fs";
-import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/gateway";
+import { withGateway } from "@sdmx-surfer/core/gateway";
+import type { Gateway } from "@sdmx-surfer/core/gateway";
 import { normaliseReferenceMetadata } from "@sdmx-surfer/core/internal/reference-metadata";
 
 // The app's configuration, by path: the profile alias resolves only in Next,
 // vitest and tsc. Its providers decide which gateway calls may be made.
 import { profile } from "../surfer.config";
-import { deploymentProviders } from "@sdmx-surfer/core/deployment/providers";
+import { deploymentProviders } from "@sdmx-surfer/core/deployment/define";
 
 const providers = deploymentProviders(profile.data);
 
 const BATCH = 6;
 
-async function listDataflows(endpoint: string): Promise<string[]> {
-  return withMCPClient(async (client) => {
-    const out: string[] = [];
-    for (let offset = 0; offset < 1000; offset += 50) {
-      const page = (await callMcpTool(client, providers, "list_dataflows", {
-        limit: 50,
-        offset,
-        ...(endpoint ? { endpoint } : {}),
-      })) as {
-        dataflows?: Array<{ id: string }>;
-        pagination?: { has_more?: boolean };
-      };
-      for (const d of page.dataflows ?? []) out.push(d.id);
-      if (!page.pagination?.has_more) break;
-    }
-    return out;
-  });
+async function listDataflows(gateway: Gateway, endpoint: string): Promise<string[]> {
+  const out: string[] = [];
+  for (let offset = 0; offset < 1000; offset += 50) {
+    const page = await gateway.listDataflows({ limit: 50, offset, endpoint: endpoint || undefined });
+    for (const d of page.dataflows) out.push(d.id);
+    if (!page.pagination.has_more) break;
+  }
+  return out;
 }
 
-/** Run `job` over `items` in small batches, one MCP session per batch. */
-async function inBatches<T>(
-  items: T[],
-  job: (client: unknown, item: T) => Promise<void>,
-) {
+/** Run `job` over `items` a small batch at a time, so the gateway sees a few calls at once. */
+async function inBatches<T>(items: T[], job: (item: T) => Promise<void>) {
   for (let i = 0; i < items.length; i += BATCH) {
-    const batch = items.slice(i, i + BATCH);
-    try {
-      // A single long-lived session gets dropped part way through a sweep.
-      await withMCPClient(async (client) => {
-        await Promise.all(batch.map((item) => job(client, item)));
-      });
-    } catch {
-      /* whole batch unreachable */
-    }
+    await Promise.all(items.slice(i, i + BATCH).map(job));
     process.stderr.write(".");
   }
   process.stderr.write("\n");
@@ -86,17 +67,14 @@ function snapshotKeys(): Array<[string, string]> {
   return [...byFlow];
 }
 
-async function unkeyedSweep(endpoint: string) {
-  const ids = await listDataflows(endpoint);
+async function unkeyedSweep(gateway: Gateway, endpoint: string) {
+  const ids = await listDataflows(gateway, endpoint);
   let withProvenance = 0;
   const blank: string[] = [];
-  await inBatches(ids, async (client, id) => {
+  await inBatches(ids, async (id) => {
     try {
-      const raw = await callMcpTool(client as never, providers, "get_reference_metadata", {
-        dataflow_id: id,
-        ...(endpoint ? { endpoint } : {}),
-      });
-      if (normaliseReferenceMetadata(id, raw).available) withProvenance++;
+      const answer = await gateway.getReferenceMetadata({ dataflow_id: id, endpoint: endpoint || undefined });
+      if (normaliseReferenceMetadata(id, answer).available) withProvenance++;
       else blank.push(id);
     } catch {
       blank.push(id + "(err)");
@@ -107,20 +85,20 @@ async function unkeyedSweep(endpoint: string) {
   console.log("  blank: " + blank.join(", "));
 }
 
-async function keyedComparison(endpoint: string) {
+async function keyedComparison(gateway: Gateway, endpoint: string) {
   const cases = snapshotKeys();
   let keyed = 0;
   let unkeyed = 0;
   const blank: string[] = [];
-  await inBatches(cases, async (client, [flow, key]) => {
+  await inBatches(cases, async ([flow, key]) => {
     const ask = async (withKey: boolean) => {
       try {
-        const raw = await callMcpTool(client as never, providers, "get_reference_metadata", {
+        const answer = await gateway.getReferenceMetadata({
           dataflow_id: flow,
-          ...(withKey ? { key } : {}),
-          ...(endpoint ? { endpoint } : {}),
+          key: withKey ? key : undefined,
+          endpoint: endpoint || undefined,
         });
-        return normaliseReferenceMetadata(flow, raw, withKey ? key : undefined)
+        return normaliseReferenceMetadata(flow, answer, withKey ? key : undefined)
           .available;
       } catch {
         return false;
@@ -140,8 +118,10 @@ async function main() {
   const args = process.argv.slice(2);
   const endpoints = args.filter((a) => !a.startsWith("--"));
   const endpoint = endpoints[0] ?? profile.data.defaultEndpoint;
-  await unkeyedSweep(endpoint);
-  if (args.includes("--keyed")) await keyedComparison(endpoint);
+  await withGateway(providers, async (gateway) => {
+    await unkeyedSweep(gateway, endpoint);
+    if (args.includes("--keyed")) await keyedComparison(gateway, endpoint);
+  });
 }
 
 main().catch((e) => {

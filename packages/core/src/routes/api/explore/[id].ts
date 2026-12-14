@@ -1,4 +1,4 @@
-import { callSharedMcpTool } from "../../../mcp-client";
+import { sharedGateway } from "../../../mcp-client";
 import { getDataflowEntry } from "../../../embeddings";
 import { loadCoverage } from "../../../coverage/load";
 import { indicatorGrid, listIndicators } from "../../../coverage/query";
@@ -61,7 +61,7 @@ export async function GET(
 
     // Dimension codes — always live from MCP
     if (codesFor) {
-      const result = await callSharedMcpTool("get_dimension_codes", {
+      const result = await sharedGateway.getDimensionCodes({
         dataflow_id: dataflowId,
         dimension_id: codesFor,
       });
@@ -70,7 +70,7 @@ export async function GET(
 
     // Data availability — always live from MCP
     if (availability) {
-      const result = await callSharedMcpTool("get_data_availability", {
+      const result = await sharedGateway.getDataAvailability({
         dataflow_id: dataflowId,
       });
       return Response.json(result, { headers: REFERENCE_CACHE });
@@ -80,7 +80,7 @@ export async function GET(
     const entry = getDataflowEntry(dataflowId);
 
     // Diagram always needs MCP (not stored in index)
-    const diagram = await callSharedMcpTool("get_structure_diagram", {
+    const diagram = await sharedGateway.getStructureDiagram({
       structure_type: "dataflow",
       structure_id: dataflowId,
     }).catch(() => null);
@@ -103,7 +103,7 @@ export async function GET(
     }
 
     // Fallback to MCP if entry not in index
-    const structure = await callSharedMcpTool("get_dataflow_structure", {
+    const structure = await sharedGateway.getDataflowStructure({
       dataflow_id: dataflowId,
     });
 

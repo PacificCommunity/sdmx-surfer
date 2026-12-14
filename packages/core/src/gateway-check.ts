@@ -23,6 +23,8 @@ import { ENDPOINT_ARGUMENTS } from "./deployment-providers";
 import { endpointForHost } from "./endpoints-registry";
 import { GATEWAY_CONTRACT } from "./gateway-contract";
 import type { GatewayNeed, GatewayToolContract, RequiredGatewayTool } from "./gateway-contract";
+import { GatewayAnswerError, gatewayOperations } from "./gateway-operations";
+import type { DataflowsAnswer, EndpointsAnswer } from "./gateway-operations";
 import { executeTool, mcpTransportConfig } from "./mcp-connection";
 
 type Schema = Readonly<Record<string, unknown>>;
@@ -366,13 +368,9 @@ export function compareWithContract(tools: readonly ListedGatewayTool[]): Gatewa
  * must be there, served from a host the registry lists for it, or the data
  * URLs the gateway builds would be refused (gateway-request.ts).
  */
-export function providerFindings(answer: unknown, providers: DeploymentProviders): GatewayFindings {
+export function providerFindings(answer: EndpointsAnswer, providers: DeploymentProviders): GatewayFindings {
   const findings: GatewayFindings = { problems: [], warnings: [] };
-  const listed = isSchema(answer) && Array.isArray(answer.endpoints) ? answer.endpoints.filter(isSchema) : null;
-  if (listed === null) {
-    findings.problems.push("list_available_endpoints did not answer with a list of endpoints.");
-    return findings;
-  }
+  const listed = answer.endpoints;
   for (const provider of providers.endpoints) {
     const served = listed.find((endpoint) => endpoint.key === provider.key);
     if (!served) {
@@ -382,7 +380,7 @@ export function providerFindings(answer: unknown, providers: DeploymentProviders
       continue;
     }
     const host =
-      typeof served.base_url === "string" && URL.canParse(served.base_url)
+      served.base_url !== undefined && URL.canParse(served.base_url)
         ? new URL(served.base_url).hostname.toLowerCase()
         : null;
     if (host === null) {
@@ -402,28 +400,21 @@ export interface ProviderProbe extends GatewayFindings {
   readonly summary: string;
 }
 
-/** A one-dataflow list_dataflows answer from one provider, against the fields Surfer reads. */
-export function probeFindings(key: string, answer: unknown): ProviderProbe {
+/** A one-dataflow list_dataflows answer from one provider (decoded, so in the shape Surfer reads). */
+export function probeFindings(key: string, answer: DataflowsAnswer): ProviderProbe {
   const findings: GatewayFindings = { problems: [], warnings: [] };
-  if (!isSchema(answer) || !Array.isArray(answer.dataflows) || !isSchema(answer.pagination) ||
-    typeof answer.pagination.has_more !== "boolean") {
-    findings.problems.push(key + ": list_dataflows answered without dataflows and pagination.has_more.");
-    return { ...findings, summary: key + "  answer not in the contract's shape" };
-  }
-  const first: unknown = answer.dataflows[0];
+  const first = answer.dataflows.at(0);
   if (first === undefined) {
     findings.warnings.push(key + ": list_dataflows found no dataflows.");
     return { ...findings, summary: key + "  no dataflows" };
   }
-  if (!isSchema(first) || typeof first.id !== "string" || typeof first.name !== "string") {
-    findings.problems.push(key + ": list_dataflows answered with a dataflow without a string id and name.");
-    return { ...findings, summary: key + "  dataflow not in the contract's shape" };
-  }
   return { ...findings, summary: key + "  ok (" + first.id + ")" };
 }
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+/** A failed call for the report: an answer in the wrong shape says so itself. */
+function failure(tool: string, error: unknown): string {
+  if (error instanceof GatewayAnswerError) return error.message;
+  return tool + " failed: " + (error instanceof Error ? error.message : String(error));
 }
 
 /** Every tool the gateway lists, following its pages. */
@@ -448,6 +439,7 @@ export async function checkGateway(providers: DeploymentProviders, options: { pr
     const listed = await listTools(client);
     const findings = compareWithContract(listed);
     const tools = client.toolsFromDefinitions({ tools: listed });
+    const gateway = gatewayOperations((tool, args) => executeTool(providers, tools, tool, args));
     const merge = (more: GatewayFindings) => {
       findings.problems.push(...more.problems);
       findings.warnings.push(...more.warnings);
@@ -455,9 +447,9 @@ export async function checkGateway(providers: DeploymentProviders, options: { pr
 
     if (tools.list_available_endpoints) {
       try {
-        merge(providerFindings(await executeTool(providers, tools, "list_available_endpoints", {}), providers));
+        merge(providerFindings(await gateway.listAvailableEndpoints(), providers));
       } catch (error) {
-        findings.problems.push("list_available_endpoints failed: " + message(error));
+        findings.problems.push(failure("list_available_endpoints", error));
       }
     }
 
@@ -465,20 +457,17 @@ export async function checkGateway(providers: DeploymentProviders, options: { pr
     if (options.probe && tools.list_dataflows) {
       for (const { key } of providers.endpoints) {
         try {
-          const probe = probeFindings(
-            key,
-            await executeTool(providers, tools, "list_dataflows", { endpoint: key, limit: 1, offset: 0 }),
-          );
+          const probe = probeFindings(key, await gateway.listDataflows({ endpoint: key, limit: 1, offset: 0 }));
           merge(probe);
           probes.push(probe.summary);
         } catch (error) {
           // Whatever the cause, a provider the gateway cannot list for now is
           // one whose Explore page and index refresh fail, so a required tool
           // failing here fails the check; the error text tells a provider
-          // outage from a gateway fault. Leave out --probe to check the
-          // listing alone.
-          finding(findings, GATEWAY_CONTRACT.list_dataflows.need, "required", key + ": list_dataflows failed: " + message(error));
-          probes.push(key + "  failed");
+          // outage from a gateway fault, or names the field an answer got
+          // wrong. Leave out --probe to check the listing alone.
+          finding(findings, GATEWAY_CONTRACT.list_dataflows.need, "required", key + ": " + failure("list_dataflows", error));
+          probes.push(key + (error instanceof GatewayAnswerError ? "  answer not in the contract's shape" : "  failed"));
         }
       }
     }

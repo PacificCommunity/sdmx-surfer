@@ -4,7 +4,7 @@ import {
   modelFacingMcpTools,
   DEFAULT_MODEL_FACING_MCP_TOOLS,
 } from "@sdmx-surfer/core/internal/mcp-tool-policy";
-import { DEPLOYMENT_PROVIDERS } from "@sdmx-surfer/core/deployment";
+import { DEPLOYMENT_PROVIDERS } from "@sdmx-surfer/core/internal/deployment";
 
 // Stand-in for the live gateway surface (19 tools as of v1.26.0).
 const GATEWAY_TOOLS = Object.fromEntries(
@@ -51,7 +51,7 @@ describe("mcp tool policy", () => {
 
   it("drops tools the app calls itself rather than the model", () => {
     const filtered = filterMcpTools(GATEWAY_TOOLS, DEPLOYMENT_PROVIDERS);
-    // /api/explore calls these directly via callMcpTool.
+    // /api/explore calls these itself, through the gateway operations.
     expect(filtered).not.toHaveProperty("get_structure_diagram");
     expect(filtered).not.toHaveProperty("find_code_usage_across_dataflows");
   });

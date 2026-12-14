@@ -1,12 +1,15 @@
 // A connection to the MCP gateway, and gateway calls under a deployment's
 // provider policy (gateway-request.ts). Pure of the app: the providers come in
 // as an argument, so scripts and commands that load an app's configuration
-// themselves can call the gateway outside Next. The app's own shared client,
-// bound to its deployment, is mcp-client.ts.
+// themselves can call the gateway outside Next (withGateway). The app's own
+// shared client, bound to its deployment, is mcp-client.ts. Surfer's own calls
+// name their tools only in gateway-operations.ts.
 
 import { createMCPClient, type MCPClient } from "@ai-sdk/mcp";
 import type { DeploymentProviders } from "./deployment-providers";
 import { prepareGatewayRequest } from "./gateway-request";
+import { gatewayOperations } from "./gateway-operations";
+import type { Gateway } from "./gateway-operations";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -73,24 +76,6 @@ export function mcpTransportConfig(): { type: "http"; url: string; headers?: Rec
 /** The tool map `MCPClient.tools()` resolves to; @ai-sdk/mcp does not export its type. */
 export type McpTools = Awaited<ReturnType<MCPClient["tools"]>>;
 
-/**
- * Execute a function with a fresh MCP client, closed when it completes.
- * For scripts: a process that must exit cannot keep the shared client open.
- * Route handlers use sharedMcpTools / callSharedMcpTool (mcp-client.ts) instead.
- */
-export async function withMCPClient<T>(
-  fn: (client: MCPClient) => Promise<T>,
-): Promise<T> {
-  const client = await createMCPClient({
-    transport: mcpTransportConfig(),
-  });
-  try {
-    return await fn(client);
-  } finally {
-    await client.close().catch(() => {});
-  }
-}
-
 /** The gateway's JSON from a CallToolResult (`content[0].text`), or the raw result. */
 function unwrapToolResult(raw: unknown): unknown {
   if (raw && typeof raw === "object" && "content" in raw && Array.isArray(raw.content)) {
@@ -105,12 +90,18 @@ function unwrapToolResult(raw: unknown): unknown {
   return raw;
 }
 
-/** Runs one gateway tool as the deployment's providers allow, and unwraps its answer. */
+/**
+ * Runs one gateway tool as the deployment's providers allow, and unwraps its
+ * answer. `onTransportFailure` hears of a throw from the tool itself, which is
+ * a transport or protocol fault: tool failures come back as results, and a
+ * refused or unknown call never reaches the gateway.
+ */
 export async function executeTool(
   providers: DeploymentProviders,
   tools: McpTools,
   toolName: string,
-  args: Record<string, unknown>,
+  args: Readonly<Record<string, unknown>>,
+  onTransportFailure?: () => void,
 ): Promise<unknown> {
   const tool = tools[toolName];
   if (!tool?.execute) {
@@ -120,34 +111,77 @@ export async function executeTool(
   if (!request.ok) {
     throw new Error("MCP call " + toolName + " refused: " + request.refusal);
   }
-  return unwrapToolResult(
-    await tool.execute(request.args, { toolCallId: "mcp-" + Date.now(), messages: [], context: undefined }),
-  );
+  let raw: unknown;
+  try {
+    raw = await tool.execute(request.args, { toolCallId: "mcp-" + Date.now(), messages: [], context: undefined });
+  } catch (error) {
+    onTransportFailure?.();
+    throw error;
+  }
+  return unwrapToolResult(raw);
 }
 
-// Scripts call several tools on one fresh client, so list its tools once.
-const toolMaps = new WeakMap<MCPClient, Promise<McpTools>>();
+/** One connection of withGateway's: a client, its tools listed once, and whether a call through it has thrown. */
+interface ScriptSession {
+  readonly client: Promise<MCPClient>;
+  readonly tools: Promise<McpTools>;
+  broken: boolean;
+}
 
-function toolsOf(client: MCPClient): Promise<McpTools> {
-  let tools = toolMaps.get(client);
-  if (!tools) {
-    tools = client.tools();
-    toolMaps.set(client, tools);
-    // A failed listing must not stick to the client for later calls.
-    tools.catch(() => toolMaps.delete(client));
-  }
-  return tools;
+function openSession(): ScriptSession {
+  const client = createMCPClient({ transport: mcpTransportConfig() });
+  const session: ScriptSession = { client, tools: client.then((c) => c.tools()), broken: false };
+  // Seen by the call that awaits it; this keeps an unawaited failure from being unhandled.
+  session.tools.catch(() => {});
+  return session;
 }
 
 /**
- * Call a single MCP tool on a client from withMCPClient, as `providers` allow,
- * and unwrap the response envelope.
+ * Surfer's gateway operations for a script or command, under `providers`,
+ * through a connection of its own that is closed when `fn` completes: a
+ * process that must exit cannot share the app's client.
+ *
+ * A long sweep loses its session part way through (a 127-dataflow index
+ * refresh lost two thirds of its structures that way, silently), so a call
+ * that fails in transport is retried once on a fresh connection, which later
+ * calls then use. Every operation only reads, so a retry repeats nothing.
  */
-export async function callMcpTool(
-  client: MCPClient,
+export async function withGateway<T>(
   providers: DeploymentProviders,
-  toolName: string,
-  args: Record<string, unknown>,
-): Promise<unknown> {
-  return executeTool(providers, await toolsOf(client), toolName, args);
+  fn: (gateway: Gateway) => Promise<T>,
+): Promise<T> {
+  const sessions: ScriptSession[] = [];
+  const current = (): ScriptSession => {
+    const last = sessions.at(-1);
+    if (last && !last.broken) return last;
+    const session = openSession();
+    sessions.push(session);
+    return session;
+  };
+  const attempt = async (session: ScriptSession, tool: string, args: Readonly<Record<string, unknown>>) => {
+    let tools: McpTools;
+    try {
+      tools = await session.tools;
+    } catch (error) {
+      session.broken = true;
+      throw error;
+    }
+    return executeTool(providers, tools, tool, args, () => {
+      session.broken = true;
+    });
+  };
+  const gateway = gatewayOperations(async (tool, args) => {
+    const session = current();
+    try {
+      return await attempt(session, tool, args);
+    } catch (error) {
+      if (!session.broken) throw error;
+      return attempt(current(), tool, args);
+    }
+  });
+  try {
+    return await fn(gateway);
+  } finally {
+    await Promise.all(sessions.map((session) => session.client.then((client) => client.close()).catch(() => {})));
+  }
 }

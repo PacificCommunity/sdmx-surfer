@@ -44,12 +44,13 @@ import {
   type ChartTypesCache,
   type ChartTypeEntry,
 } from "@sdmx-surfer/country-snapshots/chart-type-rules";
-import { withMCPClient, callMcpTool } from "@sdmx-surfer/core/gateway";
+import { withGateway } from "@sdmx-surfer/core/gateway";
+import type { Gateway } from "@sdmx-surfer/core/gateway";
 
 // The app's configuration, by path: the profile alias resolves only in Next,
 // vitest and tsc. Its providers decide which gateway calls may be made.
 import { profile } from "../surfer.config";
-import { deploymentProviders } from "@sdmx-surfer/core/deployment/providers";
+import { deploymentProviders } from "@sdmx-surfer/core/deployment/define";
 
 config({ path: ".env.local" });
 
@@ -60,20 +61,12 @@ const CACHE_PATH = "content/country-snapshots/chart-types.generated.ts";
 const SPC_HOST = "stats-sdmx-disseminate.pacificdata.org";
 const DIRECT_TIMEOUT_MS = 45_000;
 
-type McpClient = Parameters<typeof callMcpTool>[0];
-
 const today = new Date().toISOString().slice(0, 10);
 
 type Probe = {
   indicatorId: string;
   countryCode: string;
   url: string;
-};
-
-type ProbeResult = {
-  status?: "nonempty" | "empty" | "error" | string;
-  observation_count?: number;
-  series_count?: number;
 };
 
 function buildProbes(only: string | undefined, recheckLocked: boolean): Probe[] {
@@ -126,14 +119,14 @@ function withProbeWindow(url: string): string {
 }
 
 async function probeViaGateway(
-  client: McpClient,
+  gateway: Gateway,
   probe: Probe,
 ): Promise<ChartTypeEntry> {
   try {
-    const result = (await callMcpTool(client, providers, "probe_data_url", {
+    const result = await gateway.probeDataUrl({
       data_url: withProbeWindow(probe.url),
       timeout_ms: 15000,
-    })) as ProbeResult;
+    });
     if (result.status === "error") return ERROR_ENTRY;
     if (result.status === "empty") return entryFor(0);
     const obs = result.observation_count ?? 0;
@@ -296,15 +289,15 @@ async function main() {
   );
 
   let lastReport = Date.now();
-  const probeAll = (client: McpClient | null) =>
+  const probeAll = (gateway: Gateway | null) =>
     runWithConcurrency(
       probes,
       concurrency,
       async (p) => ({
         probe: p,
         entry:
-          client && !isDirect(p)
-            ? await probeViaGateway(client, p)
+          gateway && !isDirect(p)
+            ? await probeViaGateway(gateway, p)
             : await probeDirect(p),
       }),
       (done, total) => {
@@ -319,7 +312,7 @@ async function main() {
   const results =
     directCount === probes.length
       ? await probeAll(null)
-      : await withMCPClient(probeAll);
+      : await withGateway(providers, probeAll);
   process.stderr.write("\n");
 
   const counts = { line: 0, bar: 0, empty: 0, error: 0 };
