@@ -1,16 +1,20 @@
 # Gate every pull request and every push to main on lint, tests and a
 # production build. `npm run dev` (Turbopack) and `npm run build` (webpack) use
 # different bundlers, so a change that works in dev can still fail the build;
-# this is where that gets caught before Vercel deploys it.
+# this is where that gets caught before Vercel deploys it. publish.yml calls
+# this workflow too, so a release passes exactly these checks first.
 name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_call:
 
+# github.workflow is the caller's name when publish.yml calls this, so a
+# release check never cancels, or is cancelled by, CI on the same ref.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -90,8 +94,10 @@ jobs:
           TEST_DATABASE_URL: postgresql://surfer:surfer@localhost:5432/surfer_test
 
       # A step of its own: postgres.integration drops the schemas it starts
-      # from, so the two must not run side by side on one database.
-      - run: npx vitest run tests/user-accounts.test.ts
+      # from, so the two must not run side by side on one database. The
+      # account tests each migrate the database first, so they run one file
+      # at a time.
+      - run: npx vitest run --no-file-parallelism tests/user-accounts.test.ts tests/trainee-accounts.test.ts tests/api-key-rotation.test.ts
         env:
           TEST_DATABASE_URL: postgresql://surfer:surfer@localhost:5432/surfer_test
 

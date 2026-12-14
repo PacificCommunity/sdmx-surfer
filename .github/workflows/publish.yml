@@ -1,0 +1,112 @@
+# Publishes @sdmx-surfer/core, then @sdmx-surfer/ui, to npm from a version tag
+# (docs/manuals/maintaining-data-surfer.md, "Releasing the packages").
+#
+# A pushed tag vX.Y.Z publishes X.Y.Z, after the release check
+# (scripts/release-check.ts: the tag equals both packages' versions, UI pins
+# that exact core, the reference app depends on it, the metadata npm needs)
+# and every check CI runs (ci.yml, called as is: lint, `surfer check`,
+# contrast, tests, the PDH build, the Postgres tests, and the packed install
+# that builds the reference app, PDH and the example consumer from the
+# tarballs). Run by hand, it is a dry run unless told otherwise, and a real
+# publish still needs a tag selected as the ref.
+#
+# Authentication: npm trusted publishing (OIDC) once it is configured for
+# both packages, a token (the NPM_TOKEN secret) until then. npm tries OIDC
+# first and falls back to the token by itself, so the switch needs no change
+# here. A trusted publisher can only be added to a package that already
+# exists on npm, which is why the first publish takes the token.
+name: Publish
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run every check and `npm publish --dry-run`, publishing nothing"
+        type: boolean
+        default: true
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      dist-tag: ${{ steps.check.outputs.dist-tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # The check imports only Node, run with its type stripping: no install.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # A real publish refuses a package still marked "private": true; a dry
+      # run only warns, so it can run before the first publish is decided.
+      - id: check
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          args=(--repository "$GITHUB_REPOSITORY")
+          if [ "$GITHUB_REF_TYPE" = tag ]; then args+=(--tag "$GITHUB_REF_NAME"); fi
+          if [ "$DRY_RUN" != true ]; then args+=(--publish); fi
+          node scripts/release-check.ts "${args[@]}" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: release
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  publish:
+    name: Publish to npm
+    needs: [release, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Protection rules (required reviewers, tags only) can be set on this
+    # environment in the repository settings.
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # OIDC: trusted publishing and provenance
+    steps:
+      - uses: actions/checkout@v4
+
+      # Trusted publishing needs npm 11.5.1 or later, which Node 24 ships;
+      # Node 22's npm is too old. No cache in a release job. The packages
+      # ship their sources, so nothing is installed or built here.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # Core first: UI depends on exactly this core. A rerun after a failed
+      # UI publish skips the core already on npm (asked of the registry
+      # directly, which needs no credentials). Access and provenance come
+      # from each package's publishConfig.
+      - name: Publish core, then UI
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.release.outputs.version }}
+          DIST_TAG: ${{ needs.release.outputs.dist-tag }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          for package in core ui; do
+            name="@sdmx-surfer/$package"
+            if [ "$DRY_RUN" = true ]; then
+              (cd "packages/$package" && npm publish --dry-run --tag "$DIST_TAG")
+            elif curl -sfo /dev/null "https://registry.npmjs.org/@sdmx-surfer%2f$package/$VERSION"; then
+              echo "$name@$VERSION is already on npm: skipped."
+            else
+              (cd "packages/$package" && npm publish --tag "$DIST_TAG")
+            fi
+          done

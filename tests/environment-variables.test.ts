@@ -9,9 +9,10 @@ import { ENVIRONMENT_VARIABLES } from "@sdmx-surfer/core/internal/environment-va
 // here: env.ts's `readEnv` and `Environment` accept only registered names,
 // and the lint rule in eslint.config.mjs forbids `process.env` outside env.ts
 // (its last describe below shows the rule firing). What is left to test: the
-// registry agrees with the published document and .env.example, each entry
-// is still mentioned by the code (or a library reads it for Surfer), and the
-// literal public reads the lint rule allows name registered variables.
+// registry agrees with the published document and the two .env.example files
+// (the root's and the reference app's), each entry is still mentioned by the
+// code (or a library reads it for Surfer), and the literal public reads the
+// lint rule allows name registered variables.
 
 const ROOT = process.cwd();
 
@@ -145,6 +146,24 @@ describe("the environment variable registry", () => {
     const example = readFileSync(join(ROOT, ".env.example"), "utf8");
     const set = [...example.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((match) => match[1]);
     expect(set.filter((name) => !REGISTERED.has(name))).toEqual([]);
+  });
+
+  // An adopter's starting point, copied with the reference app: every
+  // variable a deployment cannot run without is set, and every name it gives,
+  // set or commented out, is a stable one an adopter may rely on, none of
+  // them an extension's the reference app does not have.
+  it("gives adopters, in the reference app's .env.example, every required variable and only stable names", () => {
+    const example = readFileSync(join(ROOT, "apps/reference/.env.example"), "utf8");
+    const set = new Set([...example.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((match) => match[1]));
+    const named = [...example.matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map((match) => match[1]);
+    // "required", "required unless …" and "required (…)"; not the conditional
+    // "required when/on/for …", which depend on the services chosen.
+    const required = ENVIRONMENT_VARIABLES.filter(
+      (variable) => variable.status === "stable" && /^required(?! (when|on|for)\b)/.test(variable.default),
+    ).map((variable) => variable.name);
+    expect(required.filter((name) => !set.has(name))).toEqual([]);
+    expect(named.filter((name) => REGISTERED.get(name)?.status !== "stable")).toEqual([]);
+    expect(named.filter((name) => REGISTERED.get(name)?.group === "country snapshots")).toEqual([]);
   });
 });
 

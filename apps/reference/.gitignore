@@ -1,0 +1,11 @@
+# Dependencies and build output
+node_modules/
+.next/
+next-env.d.ts
+tsconfig.tsbuildinfo
+
+# Local settings and secrets: copy .env.example to .env.local
+.env*.local
+
+# Deployment tooling
+.vercel/

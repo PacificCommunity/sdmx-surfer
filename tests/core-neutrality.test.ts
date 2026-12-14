@@ -16,6 +16,7 @@ const { mapPresets } = profile.data;
 const toolConfigSchema = dashboardToolConfigSchema(mapPresets);
 
 const PDH_SPECIFICS = /Pacific|GEO_PICT|pacificdata|EEZ|EPSG:3832|pacific-eez|Samoa|PICT|Data Surfer/;
+const PACIFIC_PLACES = /fiji|samoa|tonga|vanuatu|kiribati|tuvalu|nauru|palau|melanesia|micronesia|polynesia/i;
 
 const mapDashboard = (map: Record<string, unknown>) =>
   toolConfigSchema.parse({
@@ -138,7 +139,16 @@ describe("the packages", () => {
   // deployment (its profile, its content) or are neutral. The provider
   // registry names its providers, Pacific ones included: that is data.
   it("never use Pacific places as examples", () => {
-    const places = /fiji|samoa|tonga|vanuatu|kiribati|tuvalu|nauru|palau|melanesia|micronesia|polynesia/i;
-    expect(sourceLines(places).filter((hit) => !hit.startsWith("packages/core/src/endpoints-registry.ts:"))).toEqual([]);
+    expect(sourceLines(PACIFIC_PLACES).filter((hit) => !hit.startsWith("packages/core/src/endpoints-registry.ts:"))).toEqual([]);
+  });
+});
+
+// Adopters copy the reference app, this file with it, as their own settings.
+describe("the reference app's .env.example", () => {
+  it("names nothing of PDH, SPC or the Pacific", () => {
+    const hits = readFileSync("apps/reference/.env.example", "utf8")
+      .split("\n")
+      .filter((line) => PDH_SPECIFICS.test(line) || PACIFIC_PLACES.test(line) || /\b(SPC|PDH)\b|sdmxsurfer|Country Snapshots|SNAPSHOT_/i.test(line));
+    expect(hits).toEqual([]);
   });
 });

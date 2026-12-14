@@ -9,8 +9,9 @@
 // `Environment` argument pure functions take by them, and the lint rule in
 // eslint.config.mjs forbids `process.env` outside env.ts, so reading an
 // unregistered name is a type error and a raw read a lint error.
-// tests/environment-variables.test.ts holds this list, the document and
-// .env.example together.
+// tests/environment-variables.test.ts holds this list, the document and the
+// two .env.example files (the root's, and the reference app's for adopters)
+// together.
 
 export const ENVIRONMENT_VARIABLE_GROUPS = [
   "sign-in",

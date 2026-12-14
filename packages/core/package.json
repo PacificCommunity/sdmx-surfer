@@ -3,8 +3,32 @@
   "version": "0.1.0",
   "description": "SDMx Surfer core: agent loop, MCP client, dashboard schema, compiler and safety, auth and admission, database schema, profile and plugin contracts.",
   "license": "PolyForm-Noncommercial-1.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PacificCommunity/sdmx-surfer.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/PacificCommunity/sdmx-surfer/tree/main/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/PacificCommunity/sdmx-surfer/issues"
+  },
+  "keywords": [
+    "sdmx",
+    "official-statistics",
+    "dashboard",
+    "ai-agent",
+    "mcp",
+    "nextjs"
+  ],
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "exports": {
     "./profile": "./src/entries/profile.ts",
     "./profile/agent": "./src/entries/profile/agent.ts",
@@ -62,7 +86,7 @@
     "nodemailer": "^10.6.7",
     "pg": "^8.23.1",
     "resend": "^6.12.4",
-    "sdmx-dashboard-components": "1.0.0-rc.2",
+    "sdmx-dashboard-components": "1.0.0",
     "tsx": "^4.21.0",
     "zod": "^4.6.7"
   },
