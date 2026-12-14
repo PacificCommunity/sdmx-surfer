@@ -18,8 +18,8 @@ export interface SourceFacts {
   useClient: boolean;
 }
 
-export function readSource(file: string): SourceFacts {
-  const text = readFileSync(file, "utf8");
+/** `text` stands in for the file's contents, so a fixture can be read as if it sat at `file`. */
+export function readSource(file: string, text: string = readFileSync(file, "utf8")): SourceFacts {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, scriptKind(file));
   const imports: SourceImport[] = [];
 

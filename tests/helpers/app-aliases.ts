@@ -1,5 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { resolveImport } from "./module-resolution";
 import { readSource } from "./source-imports";
 
 // Which app-supplied modules (the aliases an app maps in next.config.ts,
@@ -16,63 +15,78 @@ export const APP_ALIASES: readonly string[] = [
   "@sdmx-surfer/country-snapshots-copy",
 ];
 
-const ROOT = process.cwd();
+type Edge = { alias: string } | { target: string };
 
-const PACKAGE_SOURCES: Readonly<Record<string, string>> = {
-  "@sdmx-surfer/core": "packages/core/src",
-  "@sdmx-surfer/ui": "packages/ui/src",
-  "@sdmx-surfer/country-snapshots": "packages/country-snapshots/src",
-};
-
-function existingFile(base: string): string | null {
-  for (const candidate of [base + ".ts", base + ".tsx", base + "/index.ts", base]) {
-    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
-  }
-  return null;
+/** A file's value imports (type imports leave nothing at runtime) that name an alias or land on a workspace source. */
+function edges(file: string): Edge[] {
+  return readSource(file).imports.flatMap(({ specifier, typeOnly }): Edge[] => {
+    if (typeOnly) return [];
+    // An alias counts by name, not by the file behind it: what fails outside
+    // Next is resolving the name, so a command may still import the app's
+    // file by path. The walk stops at an alias; past it is the app's own code.
+    if (APP_ALIASES.includes(specifier)) return [{ alias: specifier }];
+    const target = resolveImport(file, specifier);
+    return target === null ? [] : [{ target }];
+  });
 }
 
-// Each package's named exports ("./stack" → "./src/define-stack.ts"): an
-// entry's file need not carry its name.
-const NAMED_EXPORTS: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.fromEntries(
-  Object.entries(PACKAGE_SOURCES).map(([name, dir]) => [
-    name,
-    JSON.parse(readFileSync(join(ROOT, dir, "../package.json"), "utf8")).exports,
-  ]),
-);
-
-/** The workspace file a specifier resolves to, or null for anything else (npm packages, built-ins). */
-function workspaceTarget(from: string, specifier: string): string | null {
-  if (specifier.startsWith(".")) return existingFile(resolve(dirname(from), specifier));
-  for (const [name, dir] of Object.entries(PACKAGE_SOURCES)) {
-    if (!specifier.startsWith(name + "/")) continue;
-    const entry = specifier.slice(name.length + 1);
-    const named = NAMED_EXPORTS[name]["./" + entry];
-    if (named !== undefined) return existingFile(join(ROOT, dir, "..", named));
-    // A package's internal entries (exports "./internal/*") map to the same source tree.
-    return existingFile(join(ROOT, dir, entry.replace(/^internal\//, "")));
-  }
-  return null;
-}
-
+/** Completed answers only: every file here had all it reaches explored. */
 const reached = new Map<string, ReadonlySet<string>>();
 
-/** The app aliases `file` reaches through value imports (type imports leave nothing at runtime). */
-export function appAliasesReached(file: string, visiting: Set<string> = new Set()): ReadonlySet<string> {
-  const known = reached.get(file);
-  if (known) return known;
-  if (visiting.has(file)) return new Set();
-  visiting.add(file);
-  const aliases = new Set<string>();
-  for (const { specifier, typeOnly } of readSource(file).imports) {
-    if (typeOnly) continue;
-    if (APP_ALIASES.includes(specifier)) {
-      aliases.add(specifier);
+interface Walk {
+  next: number;
+  index: Map<string, number>;
+  low: Map<string, number>;
+  stack: string[];
+  onStack: Set<string>;
+  /** What a file on the stack reaches so far, short of the rest of its cycle. */
+  partial: Map<string, Set<string>>;
+}
+
+// Tarjan's strongly connected components. Files on a cycle reach the same
+// aliases, so a file's answer is cached only once its whole component is
+// done, with the union of what every member reaches. Caching a file met
+// mid-cycle would freeze it short of what the rest of the cycle imports.
+function strongConnect(file: string, walk: Walk): void {
+  walk.index.set(file, walk.next);
+  walk.low.set(file, walk.next);
+  walk.next++;
+  walk.stack.push(file);
+  walk.onStack.add(file);
+  const own = new Set<string>();
+  walk.partial.set(file, own);
+
+  for (const edge of edges(file)) {
+    if ("alias" in edge) {
+      own.add(edge.alias);
       continue;
     }
-    const target = workspaceTarget(file, specifier);
-    if (target) appAliasesReached(target, visiting).forEach((alias) => aliases.add(alias));
+    const { target } = edge;
+    if (!reached.has(target) && !walk.index.has(target)) strongConnect(target, walk);
+    const done = reached.get(target);
+    if (done) done.forEach((alias) => own.add(alias));
+    else if (walk.onStack.has(target)) {
+      walk.low.set(file, Math.min(walk.low.get(file)!, walk.low.get(target)!));
+    }
   }
-  visiting.delete(file);
-  reached.set(file, aliases);
-  return aliases;
+
+  if (walk.low.get(file) !== walk.index.get(file)) return;
+  const members: string[] = [];
+  let member: string;
+  do {
+    member = walk.stack.pop()!;
+    walk.onStack.delete(member);
+    members.push(member);
+  } while (member !== file);
+  const aliases = new Set<string>();
+  for (const each of members) walk.partial.get(each)!.forEach((alias) => aliases.add(alias));
+  for (const each of members) reached.set(each, aliases);
+}
+
+/** The app aliases `file` reaches through value imports. */
+export function appAliasesReached(file: string): ReadonlySet<string> {
+  const known = reached.get(file);
+  if (known) return known;
+  strongConnect(file, { next: 0, index: new Map(), low: new Map(), stack: [], onStack: new Set(), partial: new Map() });
+  return reached.get(file)!;
 }

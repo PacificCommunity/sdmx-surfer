@@ -1,6 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { resolveImport } from "./helpers/module-resolution";
 import { readSource } from "./helpers/source-imports";
 
 // Only a few modules may read the deployment's configuration: the bindings
@@ -13,20 +14,19 @@ import { readSource } from "./helpers/source-imports";
 const ROOT = process.cwd();
 const CORE = join(ROOT, "packages/core/src");
 
-/** The binding modules, by file. deployment-stack.ts binds the app's stack (surfer.stack.ts). */
-const BINDINGS = new Set(
-  ["profile/index.ts", "profile/agent.ts", "deployment.ts", "deployment-stack.ts"].map((file) => join(CORE, file)),
-);
-
-/** Specifiers that name a binding from outside core, or the app's aliases behind them. */
-const BINDING_SPECIFIERS = new Set([
-  "@sdmx-surfer/core/profile",
-  "@sdmx-surfer/core/profile/agent",
-  "@sdmx-surfer/core/deployment",
-  "@sdmx-surfer/core/internal/deployment-stack",
-  "@sdmx-surfer/profile",
-  "@sdmx-surfer/agent-profile",
-  "@sdmx-surfer/stack",
+/**
+ * The binding modules, by file: core's bindings (deployment-stack.ts binds
+ * the app's stack), and the app's files behind the aliases they read. Imports
+ * are compared by the file they resolve to, so every spelling counts: an
+ * exports entry, an "internal/*" path, a relative path or an alias.
+ */
+const BINDINGS: ReadonlySet<string> = new Set([
+  ...["profile/index.ts", "profile/agent.ts", "deployment.ts", "deployment-stack.ts"].map((file) => join(CORE, file)),
+  ...["@sdmx-surfer/profile", "@sdmx-surfer/agent-profile", "@sdmx-surfer/stack"].map((alias) => {
+    const target = resolveImport(join(ROOT, "tsconfig.json"), alias);
+    if (target === null) throw new Error(`${alias} resolves to no file through tsconfig.json`);
+    return target;
+  }),
 ]);
 
 const ALLOWED: ReadonlyArray<{ dir: string; readers: RegExp }> = [
@@ -50,21 +50,23 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-function readsBinding(file: string): boolean {
-  return readSource(file).imports.some(({ specifier, typeOnly }) => {
-    if (typeOnly) return false;
-    if (BINDING_SPECIFIERS.has(specifier)) return true;
-    if (!specifier.startsWith(".")) return false;
-    const target = resolve(dirname(file), specifier);
-    return [target + ".ts", join(target, "index.ts")].some((candidate) => BINDINGS.has(candidate));
-  });
+/** `text` reads a fixture as if it sat at `file`. */
+function readsBinding(file: string, text?: string): boolean {
+  return readSource(file, text).imports.some(
+    ({ specifier, typeOnly }) => !typeOnly && BINDINGS.has(resolveImport(file, specifier) ?? ""),
+  );
+}
+
+function allowedReader(file: string): boolean {
+  const area = ALLOWED.find(({ dir }) => !relative(join(ROOT, dir), file).startsWith(".."));
+  return area !== undefined && area.readers.test(relative(join(ROOT, area.dir), file));
 }
 
 describe("the binding rule", () => {
   it.each(ALLOWED)("in $dir, only bindings, adapters and bound services read the configuration", ({ dir, readers }) => {
     const root = join(ROOT, dir);
     const offenders = sourceFiles(root)
-      .filter(readsBinding)
+      .filter((file) => readsBinding(file))
       .map((file) => relative(root, file))
       .filter((file) => !readers.test(file));
     expect(offenders).toEqual([]);
@@ -73,5 +75,35 @@ describe("the binding rule", () => {
   it("notices a module that reads one", () => {
     expect(readsBinding(join(ROOT, "packages/core/src/mcp-client.ts"))).toBe(true);
     expect(readsBinding(join(ROOT, "packages/core/src/dashboard-safety.ts"))).toBe(false);
+  });
+
+  // A scratch module where no reader is allowed, read in memory rather than
+  // written into the source tree.
+  const scratch = join(CORE, "scratch-reader.ts");
+
+  it.each([
+    "@sdmx-surfer/core/deployment",
+    "@sdmx-surfer/core/internal/deployment",
+    "@sdmx-surfer/core/internal/deployment-stack",
+    "@sdmx-surfer/core/internal/profile/index",
+    "@sdmx-surfer/core/profile/agent",
+    "./profile",
+    "./deployment.ts",
+    "@sdmx-surfer/profile",
+    "@sdmx-surfer/stack",
+  ])("catches a disallowed module reading a binding as %s", (specifier) => {
+    expect(allowedReader(scratch)).toBe(false);
+    expect(readsBinding(scratch, `import { binding } from "${specifier}";\nexport const value = binding;\n`)).toBe(true);
+  });
+
+  it("does not count other modules or type-only imports", () => {
+    expect(readsBinding(scratch, `import { check } from "@sdmx-surfer/core/internal/dashboard-safety";\n`)).toBe(false);
+    expect(readsBinding(scratch, `import { check } from "./profile/types";\n`)).toBe(false);
+    expect(readsBinding(scratch, `import type { Deployment } from "@sdmx-surfer/core/internal/deployment";\n`)).toBe(false);
+  });
+
+  it("allows the readers it names", () => {
+    expect(allowedReader(join(CORE, "mcp-client.ts"))).toBe(true);
+    expect(allowedReader(join(ROOT, "packages/ui/src/pages/builder/page.tsx"))).toBe(true);
   });
 });
