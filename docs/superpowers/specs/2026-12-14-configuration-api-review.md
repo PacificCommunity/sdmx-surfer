@@ -24,6 +24,11 @@ move off Vercel and Neon, and to close the adopter gaps below.
 | 7. Models fixed in core | fix (stack) | Fixed: `MODEL_GATEWAY` chooses Vercel AI Gateway, OpenRouter, Cloudflare AI Gateway or the provider's API; `PLATFORM_MODEL` sets the default |
 | 8. Operations assume Vercel | fix (stack) | Fixed: bot protection off unless on Vercel, `surfer retention run`, SMTP transport |
 | 10. Errors surface late | fix | Fixed: `surfer check --env` prints the stack and the missing variables |
+| 7, 8 (extended) | services in code | Settled before 1.0: `surfer.stack.ts` (`defineStack`) supplies a model gateway, email transport or bot protection of the app's own; interfaces in `@sdmx-surfer/core/stack`; parts left out follow the environment. Bot protection's browser half is gated at run time, not at build time |
+| AI SDK | upgrade before 1.0 | Settled: AI SDK 7; plugin API version 2 (`AssistantPrefix.instructions`) |
+| Gateway dependency | write it down | Settled: `docs/gateway-contract.md`, held to the code by a test; `surfer check --gateway [--probe]`; `MCP_GATEWAY_HEADERS` |
+| Entry point names | fix before 1.0 | Settled: the names in the phase C design's "Entry renames before 1.0" |
+| Environment variable names | publish | Settled: `docs/environment-variables.md`, stable within a major; `AUTH_URL`/`AUTH_SECRET` canonical with `NEXTAUTH_*` aliases; `USE_AI_GATEWAY` deprecated; training variables experimental; `surfer check --env` warns |
 
 The adopter manual describes the result; the findings below are as found.
 

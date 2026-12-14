@@ -9,8 +9,9 @@ To get a working copy, follow the README's Quick Start (`.env.example` →
 `.env.local`, `npm run surfer -- db migrate`, a first admin with
 `npm run surfer -- users add <email> --admin`).
 Production is `sdmxsurfer.net` (branch `main`), development is
-`sdmx-surfer.vercel.app` (branch `dev`); the services behind them and the
-production environment variables are in `docs/technical-reference.md` §19.
+`sdmx-surfer.vercel.app` (branch `dev`); the services behind them are in
+`docs/technical-reference.md` §19, and every environment variable, with its
+default and stability, in `docs/environment-variables.md`.
 
 ## 1. The system in one page
 
@@ -51,16 +52,21 @@ decides which services it runs on:
    wildcard, and the rest under `./internal/*`. Apps and extensions may not
    import `internal`; UI, tests and PDH's scripts may
    (`tests/package-interface.test.ts`, whose record must equal the exports).
-4. **The stack is configuration.** `packages/core/src/stack.ts`
-   `resolveStack(env)` decides the database driver (neon-http or a `pg`
-   pool), the email transport (Resend, SMTP or the development log), bot
-   protection (Vercel BotID or off) and the model route (AI Gateway or a
-   provider's API) from `DATABASE_DRIVER`, `EMAIL_TRANSPORT`,
-   `BOT_PROTECTION`, `PLATFORM_MODEL`, or, when unset, from what the
-   environment provides. Production resolves to neon-http, Resend, BotID and
-   the AI Gateway with no extra settings. Code reads these choices through
-   `resolveStack`, never from the variables; nothing else in core may assume
-   Vercel or Neon (`tests/stack.test.ts`, `tests/postgres.integration.test.ts`).
+4. **The stack is the app's, with environment defaults.** Each app's
+   `surfer.stack.ts` exports `defineStack({ models?, email?, botProtection? })`;
+   core reads it through one binding, `deployment-stack.ts`
+   (`deploymentStack()`), which `stack-adapters.ts` resolves: a part the app
+   supplies wins, a part it leaves out is the built-in that
+   `packages/core/src/stack.ts` `resolveStack(env)` chooses from
+   `DATABASE_DRIVER`, `EMAIL_TRANSPORT`, `BOT_PROTECTION`, `MODEL_GATEWAY`,
+   `PLATFORM_MODEL`, or, when unset, from what the environment provides. The
+   interfaces (`ModelGateway`, `EmailTransport`, `BotProtection`) and the
+   built-in factories are public at `@sdmx-surfer/core/stack` and are the 1.0
+   contract. Both apps' stacks are `defineStack({})`, so production resolves
+   to neon-http, Resend, BotID and the AI Gateway with no extra settings.
+   Code reads these choices through the binding, never from the variables;
+   nothing else in core may assume Vercel or Neon (`tests/stack.test.ts`,
+   `tests/postgres.integration.test.ts`).
 
 ## 2. Checks
 
@@ -69,7 +75,7 @@ decides which services it runs on:
 | Types, both apps | `npx tsc --noEmit -p .` and `(cd apps/reference && npx tsc --noEmit)` | every change |
 | Lint | `npm run lint` | every change |
 | Tests | `npm test` (vitest; one file: `npx vitest run tests/<name>.test.ts`) | every change |
-| Configuration and generated files | `npm run surfer -- check`, and the same in `apps/reference`; `-- check --env` also checks the environment and prints the stack | every change to routes, profiles, packages |
+| Configuration and generated files | `npm run surfer -- check`, and the same in `apps/reference`; `-- check --env` also checks the environment, prints the stack and warns on old, deprecated or misspelt variable names | every change to routes, profiles, packages |
 | Plain Postgres | `TEST_DATABASE_URL=postgres://… npx vitest run tests/postgres.integration.test.ts`, then the same for `tests/user-accounts.test.ts`, on a throwaway database (the first drops its schemas; run them one at a time) | changes to the database layer, migrations, accounts |
 | Builds | `npm run build`, `(cd apps/reference && npm run build)` | before calling a branch ready; dev (Turbopack) and build (webpack) differ |
 | Packages as adopters get them | `scripts/packed-install.sh [reference] [pdh]` | changes to exports, dependencies, CSS, the CLI |
@@ -90,6 +96,13 @@ the two database tests on a `postgres:16` service.
 - Does an app or the plugin import a package's `internal` entry, or a new
   entry point? New entry points are a decision: add them to `exports` and to
   the record in `tests/package-interface.test.ts`, with a class and a reason.
+- Does it read a new environment variable? It needs an entry in
+  `packages/core/src/environment-variables.ts` and a row in
+  `docs/environment-variables.md`; `tests/environment-variables.test.ts`
+  fails without both.
+- After 1.0, renaming or removing an entry point or an environment variable
+  is a major release. A variable's old name stays as an alias (registered
+  with `status: "alias"`) until then; an entry point keeps no alias.
 - Does it store, log or send something new about a user? Check the
   invariants in section 7.
 - Does it change what the agent is told or can call? Check
@@ -109,7 +122,7 @@ the caller, an adapter, reads it from the binding. Test it by building a
 deployment, not by mocking modules:
 
 ```ts
-import { createDeployment } from "@sdmx-surfer/core/deployment-config";
+import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { profile } from "@sdmx-surfer/core/profile"; // the PDH profile under vitest
 const deployment = createDeployment(profile);
 ```
@@ -147,10 +160,15 @@ For the reference app's profile, import `../apps/reference/surfer.config`
 3. If signed-out visitors may reach it, a `publicPaths` prefix in that same
    manifest (it must lead to one of the manifest's own files).
 4. If it is a state-changing request a bot might abuse, decide whether it
-   joins BotID's list (`packages/core/src/bot-protection.ts`), and have its
-   handler call `isAutomatedRequest()` (`bot-protection-server.ts`), never
-   `checkBotId()` directly: off Vercel that throws.
-   `tests/bot-protection.test.ts` matches the list with the handlers.
+   joins the protected list (`packages/core/src/bot-protection.ts`), and have
+   its handler call `isAutomatedRequest(request)` (`bot-protection-server.ts`,
+   which asks the stack's bot protection), never `checkBotId()` directly: off
+   Vercel that throws. `tests/bot-protection.test.ts` matches the list with
+   the handlers. The browser half (the stack's `browserModule`, loaded by the
+   generated `instrumentation-client.ts`) starts only on pages carrying the
+   meta the root layout renders when the stack has one
+   (`botProtectionMeta()`), so an app without bot protection never loads a
+   challenge that does not exist.
 5. `npm run surfer -- routes sync` here and in `apps/reference`; commit the
    generated files (the route file and `proxy.ts`, whose matcher carries the
    `publicPaths`). Until then `surfer check` reports the file missing and
@@ -247,6 +265,11 @@ breaking change for adopters once published.
   Vercel AI Gateway and Anthropic directly (needs `AI_GATEWAY_API_KEY` and
   `ANTHROPIC_API_KEY` in `.env.local`; the calls are billed). It does not
   touch the MCP gateway.
+- The AI SDK is version 7. System prompts go to `streamText` as
+  `instructions`, never as system messages in `messages` (v7 refuses them);
+  the prompt-cache marker stays on the stable system message passed there,
+  and `prepareStep` sets the instructions on every step. Extensions see the
+  same through plugin API version 2 (`AssistantPrefix.instructions`).
 - The grounding rule: every figure in a reply or a dashboard comes from a
   data tool.
 
@@ -271,18 +294,28 @@ breaking change for adopters once published.
 ## 5. The gateway
 
 `sdmx-mcp-gateway` is a separate repository (Baffelan), deployed on Railway.
-Surfer depends on its tool names and arguments, on its endpoint keys, and
-since gateway commit 9f231bf (deployed 2026-12-13) on its data URLs naming
-the owning agency (`OWNER,FLOW`). Nothing in CI calls it, and no script
-checks it. After a gateway release, with an MCP client on the gateway:
-`list_available_endpoints` gives the keys of `ENDPOINTS`
-(`endpoints-registry.ts`); the tools include
-`DEFAULT_MODEL_FACING_MCP_TOOLS` (`mcp-tool-policy.ts`) and the two the app
-calls itself, `get_structure_diagram` and
-`find_code_usage_across_dataflows`; `build_data_url` still names the owner
-(an OECD `@` flow comes back as `OECD.…,FLOW`); and `probe_data_url` finds
-data on a flow per provider you rely on. Rotate `MCP_AUTH_TOKEN` on Railway
-and Vercel together.
+What Surfer relies on from it (tools, arguments, result fields, status
+values, and since gateway commit 9f231bf data URLs naming the owning agency,
+`OWNER,FLOW`) is written down in `docs/gateway-contract.md` and held as data
+in `packages/core/src/gateway-contract.ts`. After a gateway release, check
+the deployed server against it:
+
+```bash
+npm run surfer -- check --gateway --probe
+```
+
+It compares the server's tool list and schemas with the contract, checks
+that `list_available_endpoints` serves every provider the deployment uses
+from a registered host, and with `--probe` lists one dataflow per provider.
+Required parts missing fail it; agent-only ones warn.
+
+To change the contract, change `gateway-contract.ts` with the code that
+calls the gateway: `tests/gateway-contract.test.ts` parses every gateway call
+in core, the extensions and the scripts and fails until they agree. Update
+`docs/gateway-contract.md` in the same change and refresh
+`tests/fixtures/gateway-tools.json` from a server that meets the new
+contract. Rotate `MCP_AUTH_TOKEN` on Railway and Vercel together
+(`MCP_GATEWAY_HEADERS` carries any other headers a server needs).
 
 ## 6. Release
 

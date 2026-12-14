@@ -20,6 +20,8 @@ Documentation staleness has bitten this repo before, so the split is explicit.
 - `docs/technical-reference.md`: lower-level internals.
 - `docs/manuals/maintaining-data-surfer.md`: procedures for SPC maintainers (checks, adding a profile field, route, provider or export, release).
 - `docs/manuals/deploying-your-own-surfer.md`: the adopter's guide for another organisation's Surfer, verified end to end with a STATEC app; its open gaps are in `docs/superpowers/specs/2026-12-14-configuration-api-review.md`.
+- `docs/environment-variables.md`: every environment variable Surfer reads, with its default, whether it is a secret, and the stability rule for names.
+- `docs/gateway-contract.md`: what Surfer needs from the SDMx MCP gateway; `npm run surfer -- check --gateway [--probe]` checks a server against it.
 - `docs/pdh-visual-alignment.md`: the visual identity, with page references into the PDH guidelines.
 - `docs/prototype-to-production.md`: the path from alpha to a public service, including the governance questions that gate it.
 - `docs/sdmx-dashboard-components-improvements.md`: the library fixes written up for upstreaming.

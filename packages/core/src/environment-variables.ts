@@ -247,7 +247,7 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     name: "BOT_PROTECTION",
     group: "stack",
     status: "stable",
-    meaning: "Bot check on self-service sign-up: vercel-botid or off; read at build time too.",
+    meaning: "Bot check on self-service sign-up, when the app's stack leaves it to the environment: vercel-botid or off.",
     default: "vercel-botid on Vercel (VERCEL=1), else off",
     secret: false,
   },

@@ -38,11 +38,11 @@ flowchart LR
 |---|---|---|
 | Your SDMx API in Surfer's registry | Surfer fetches, links and allows data only from registered providers | Registered today: SPC, FBOS, SBS, OECD, ESTAT, UNICEF, IMF, ECB, ILO, ABS, STATSNZ, BIS, FSO, STATEC, NBB. Not listed? Ask SPC: the provider has to be added to core and to the gateway. |
 | Your API serves SDMX-JSON with CORS | Charts are drawn in the browser, from your API | Check: `curl -sI -H "Origin: https://example.org" -H "Accept: application/vnd.sdmx.data+json" "<a data URL>"` shows `access-control-allow-origin`. |
-| An SDMx MCP gateway | The agent discovers data through it | Use SPC's shared gateway (ask SPC for its URL and a token) or run your own from `github.com/Baffelan/sdmx-mcp-gateway`. |
+| An SDMx MCP gateway | The agent discovers data through it | Use SPC's shared gateway (ask SPC for its URL and a token) or run your own from `github.com/Baffelan/sdmx-mcp-gateway`. Any server that meets `docs/gateway-contract.md` works; `surfer check --gateway` checks it, and `--probe` also lists one dataflow per provider. |
 | A Postgres database | Sessions, users, usage | Any Postgres 16 or later: your own server, a managed service, or Neon. |
 | A model provider | The agent | An Anthropic, OpenAI (or OpenAI-compatible, e.g. Azure OpenAI), Google or Mistral API key; or a Vercel AI Gateway key. |
 | An email server or an OAuth app | Sign-in | SMTP (any mail server) or Resend for magic links, or Google / Microsoft Entra / GitHub sign-in. Passwords set by an administrator work without either. |
-| A host for Next.js 16 | | Any Node server (`npm start`), or Vercel. Section 11. |
+| A host for Next.js 16 | | Any Node server (`npm start`), or Vercel. Section 12. |
 | Node 22 or later, npm | | |
 
 Surfer picks how it talks to each service from your environment (section 9):
@@ -102,6 +102,7 @@ Then `npm install`. What you have:
 | `app/globals.css` | rarely: the palette goes in the profile (section 7); this file holds only what the profile has no setting for |
 | `app/layout.tsx` | rarely: metadata and global CSS imports |
 | `surfer.routes.ts` | when you add an extension or a public asset (section 8) |
+| `surfer.stack.ts` | rarely: the services in code, when a variable cannot choose them (section 10) |
 | `surfer.config.ts`, `surfer.agent.ts` | no: they hand your profiles to Surfer |
 | `next.config.ts` | rarely: `withSurfer()` adds Surfer's settings to yours |
 | `app/**` route files, `proxy.ts`, `instrumentation-client.ts`, `app/surfer.css`, the `@sdmx-surfer/*` paths in `tsconfig.json` | **no**: written by `npx surfer routes sync` |
@@ -173,7 +174,7 @@ The full types are `SurferProfileInput` and `SurferProfile` in
 `@sdmx-surfer/core/profile/types`.
 
 Keep `catalogueIndex` and `coverageIndex` off: the index and coverage
-builders are SPC's (section 12).
+builders are SPC's (section 13).
 
 ## 6. Your agent profile
 
@@ -193,7 +194,7 @@ probe_data_url(endpoint="STATEC", dataflow_id="DF_B1101", filters={})
 
 ```ts
 import { defineAgentProfile } from "@sdmx-surfer/core/profile/define-agent";
-import type { DashboardAuthoringConfig } from "@sdmx-surfer/core/dashboard-authoring";
+import type { DashboardAuthoringConfig } from "@sdmx-surfer/core/dashboard/authoring";
 
 const STATEC_CONVENTIONS = `## SDMx Conventions for the default provider (STATEC)
 - STATEC's LUSTAT holds about 900 dataflows, all owned by agency LU1, with ids like DF_B1101.
@@ -279,28 +280,40 @@ whose plugin is missing from the profile, a palette token set in CSS, a
 generated file out of date. It needs no secrets, so it can run in CI.
 
 `surfer.routes.ts` exports `ROUTES`: core's and UI's routes (keep them),
-your extensions (section 13), and `publicAssets`, the paths under `public/`
+your extensions (section 14), and `publicAssets`, the paths under `public/`
 that signed-out visitors may load (for example `"brand"` for logos on the
 sign-in page).
 
 ## 9. Environment
 
-Copy what you need into `.env.local` (development) or your host's settings;
-`.env.example` in SPC's repository documents every variable. The `surfer`
-command reads the same files as Next.
+Copy what you need into `.env.local` (development) or your host's settings.
+`docs/environment-variables.md` in SPC's repository is the published list of
+every variable, with its default and whether it is a secret; `.env.example`
+is a commented starting point. The `surfer` command reads the same files as
+Next.
+
+Variable names are part of Surfer's API and follow one rule: a name is
+stable within a major version; a renamed variable's old name and a
+deprecated variable are still read until the next major, and
+`surfer check --env` warns when one is set; a variable marked experimental
+may change in a minor release.
 
 **The minimum:**
 
 | Variable | Value |
 |---|---|
 | `DATABASE_URL` | your Postgres connection string. `POSTGRES_URL_NON_POOLING` and `POSTGRES_URL`, when set, take precedence (Vercel's Neon integration sets them) |
-| `NEXTAUTH_SECRET` | `openssl rand -base64 32` |
-| `NEXTAUTH_URL` | the exact origin users see, port included (`http://localhost:3000` locally); every request from another origin is refused as cross-site |
-| `MCP_GATEWAY_URL`, `MCP_AUTH_TOKEN` | the gateway's `/mcp` URL and its token |
+| `AUTH_SECRET` | `openssl rand -base64 32` |
+| `AUTH_URL` | the exact origin users see, port included (`http://localhost:3000` locally); every request from another origin is refused as cross-site |
+| `MCP_GATEWAY_URL`, `MCP_AUTH_TOKEN` | the gateway's `/mcp` URL and its token, sent as `Authorization: Bearer`. A gateway that authenticates another way takes `MCP_GATEWAY_HEADERS`, a JSON object of extra headers |
 | a model key | e.g. `ANTHROPIC_API_KEY`, or `PLATFORM_MODEL=openai/<model>` with `OPENAI_API_KEY` (below) |
 | `ENCRYPTION_SECRET` | `openssl rand -hex 32` (encrypts users' own model keys) |
 | `SMTP_URL` or `RESEND_API_KEY`, and `EMAIL_FROM` | outgoing email; without either, development prints emails in the server log and production refuses to send |
 | `AUTH_BOOTSTRAP_ADMINS` | your address: always admitted, always an administrator |
+
+`NEXTAUTH_SECRET` and `NEXTAUTH_URL`, the Auth.js v4 names, are still read
+as aliases of `AUTH_SECRET` and `AUTH_URL`; `surfer check --env` warns when
+they are set.
 
 **How Surfer reaches each service.** Each choice can be set; when it is not,
 it follows from what the environment provides:
@@ -309,8 +322,8 @@ it follows from what the environment provides:
 |---|---|---|
 | `DATABASE_DRIVER` | `postgres` (a connection pool, at most 10 connections), `neon-http` (Neon's HTTP API) | `neon-http` for a `*.neon.tech` host, else `postgres` |
 | `EMAIL_TRANSPORT` | `smtp` (`SMTP_URL=smtp://user:pass@host:587`, or `smtps://…:465`), `resend`, `log` | `resend` with `RESEND_API_KEY`, `smtp` with `SMTP_URL`, else `log` |
-| `BOT_PROTECTION` | `vercel-botid`, `off` | `vercel-botid` on Vercel, else `off`; read at build time too, so rebuild after changing it |
-| `MODEL_GATEWAY` | `vercel`, `openrouter`, `cloudflare`, `direct` | `vercel` when `USE_AI_GATEWAY=1` and `AI_GATEWAY_API_KEY` are set, else `direct` |
+| `BOT_PROTECTION` | `vercel-botid`, `off` | `vercel-botid` on Vercel, else `off` |
+| `MODEL_GATEWAY` | `vercel`, `openrouter`, `cloudflare`, `direct` | `vercel` when `USE_AI_GATEWAY=1` (deprecated: set `MODEL_GATEWAY=vercel`) and `AI_GATEWAY_API_KEY` are set, else `direct` |
 | `PLATFORM_MODEL` | `<provider>/<model>`, e.g. `anthropic/claude-sonnet-5-5`, `openai/gpt-6.1-terra` | `openai/gpt-6.1-terra` on vercel and openrouter; `anthropic/claude-sonnet-5-5` on cloudflare and direct |
 
 The platform model (what users without a key of their own get) goes
@@ -339,7 +352,128 @@ Optional groups: OAuth providers (`AUTH_GOOGLE_ID`, …,
 (`AI_CHAT_DISABLED=1`), the gateway tools offered to the agent
 (`MCP_TOOL_ALLOWLIST`), `CRON_SECRET` (only for the retention route, below).
 
-## 10. Database
+## 10. Your stack in code
+
+Variables choose among the services Surfer has built in. For anything else
+(a model proxy, another email API, another bot check) the app's
+`surfer.stack.ts` supplies the service in code:
+
+```ts
+import { defineStack } from "@sdmx-surfer/core/stack";
+
+export const stack = defineStack({});   // models?, email?, botProtection?
+```
+
+Each part you leave out follows the environment exactly as section 9
+describes, so the template's `defineStack({})` is a deployment configured by
+variables alone. The file is server-only: core imports it as
+`@sdmx-surfer/stack` from route handlers and services, never from the
+browser. `surfer check --env` prints which service each part resolved to and
+what it reports missing.
+
+Each part is an object implementing one interface, all three exported, with
+the built-in factories, from `@sdmx-surfer/core/stack`:
+
+| Part | Interface | Members | Built-ins |
+|---|---|---|---|
+| `models` | `ModelGateway` | `id`, `name`, `problems(provider, model)`, `model(provider, model)`; optional `providerOptions`, `reportedCostUsd`, `credits`, `warnings`, `platformDefault` | `vercelGateway`, `openRouterGateway`, `cloudflareGateway`, `directModels` |
+| `email` | `EmailTransport` | `name`, `send(email)`; optional `problems`, `warnings` | `resendEmail`, `smtpEmail`, `logEmail` |
+| `botProtection` | `BotProtection` | `name`, `isAutomated(request)`, `browserModule`; optional `problems`, `warnings` | `vercelBotId`, `noBotProtection` |
+
+The doc comments on the types say what core does when an optional member is
+absent. A model gateway carries only the platform's own model calls: users'
+own keys always go to their provider directly. Its `id` (lowercase letters,
+digits, dashes) names its turns in the usage log as `platform-<id>`.
+
+**An email transport over an HTTP API** (Postmark here; SES or any other
+API is the same shape):
+
+```ts
+import { defineStack, type EmailTransport } from "@sdmx-surfer/core/stack";
+
+const postmarkEmail: EmailTransport = {
+  name: "Postmark",
+  async send(email) {
+    const response = await fetch("https://api.postmarkapp.com/email", {
+      method: "POST",
+      headers: {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "X-Postmark-Server-Token": process.env.POSTMARK_SERVER_TOKEN ?? "",
+      },
+      body: JSON.stringify({
+        From: email.from,
+        To: email.to,
+        Subject: email.subject,
+        HtmlBody: email.html,
+        TextBody: email.text,
+      }),
+    });
+    if (!response.ok) throw new Error("Postmark refused the message: " + response.status);
+  },
+  problems() {
+    return process.env.POSTMARK_SERVER_TOKEN ? [] : ["POSTMARK_SERVER_TOKEN is not set"];
+  },
+};
+
+export const stack = defineStack({ email: postmarkEmail });
+```
+
+`send` throws when the message did not go; `email.from` is `EMAIL_FROM`.
+
+**A model gateway for an OpenAI-compatible proxy** such as LiteLLM. It uses
+`@ai-sdk/openai`, which the reference app does not list: add it to your
+app's dependencies (`npm install @ai-sdk/openai`, the major version core
+uses).
+
+```ts
+import { createOpenAI } from "@ai-sdk/openai";
+import { defineStack, type ModelGateway } from "@sdmx-surfer/core/stack";
+
+const litellm = createOpenAI({
+  baseURL: process.env.LITELLM_URL,   // e.g. https://litellm.internal/v1
+  apiKey: process.env.LITELLM_KEY,
+});
+const SERVED: Record<string, true> = { "anthropic/claude-sonnet-5-5": true, "openai/gpt-6.1-terra": true };
+
+const litellmGateway: ModelGateway = {
+  id: "litellm",
+  name: "LiteLLM (internal)",
+  problems(providerId, modelId) {
+    const problems: string[] = [];
+    if (!process.env.LITELLM_URL) problems.push("LITELLM_URL is not set");
+    if (!SERVED[providerId + "/" + modelId]) problems.push("not configured in LiteLLM");
+    return problems;
+  },
+  model(providerId, modelId) {
+    return litellm.chat(providerId + "/" + modelId);   // the proxy's model names
+  },
+  platformDefault: { provider: "anthropic", model: "claude-sonnet-5-5" },
+};
+
+export const stack = defineStack({ models: litellmGateway });
+```
+
+The model picker offers only models `problems` returns nothing for.
+`PLATFORM_MODEL`, when set, still overrides `platformDefault`. Without
+`reportedCostUsd`, each turn is costed at the model's list price.
+(`POSTMARK_SERVER_TOKEN`, `LITELLM_URL` and `LITELLM_KEY` are the
+examples' own variables, not Surfer's.)
+
+**A bot protection** has two halves. The server half is `isAutomated`,
+called only by the handlers of the protected requests (self-service sign-up
+and the email proof). The browser half is a module named by
+`browserModule` (a package entry or `@/…` path in your app) that exports
+`protectRequests`, a `ProtectRequests` function: it receives the protected
+requests' paths and methods once per page load and attaches its token to
+them. `surfer routes sync` writes the app's `instrumentation-client.ts` to
+load that module (none when `browserModule` is null), so run it after
+changing the stack's bot protection. The browser half starts only on pages
+where the server renders the bot-protection meta tag, which it does when the
+deployment's protection has a browser half; switching `BOT_PROTECTION` needs
+no rebuild.
+
+## 11. Database
 
 Create an empty Postgres database, then apply core's migrations, which ship
 inside the package:
@@ -359,14 +493,14 @@ On a serverless host with a plain Postgres, put a transaction pooler
 (PgBouncer, or your provider's pooled endpoint) in front: each function
 instance keeps its own pool.
 
-## 11. Run, build, deploy
+## 12. Run, build, deploy
 
 ```bash
 npm run dev       # http://localhost:3000
 npm run build     # production build (webpack)
 ```
 
-On another port (`npm run dev -- -p 3001`), set `NEXTAUTH_URL` to match,
+On another port (`npm run dev -- -p 3001`), set `AUTH_URL` to match,
 or every sign-in request is refused as cross-site.
 
 **First administrator.** Either way:
@@ -396,7 +530,8 @@ npx surfer retention run        # e.g. from cron or a systemd timer, in the app'
 ```
 
 (or call `GET /api/cron/retention` with `Authorization: Bearer $CRON_SECRET`).
-Bot protection is off; sign-up still requires an admitted address.
+Bot protection is off unless your stack supplies one; sign-up still
+requires an admitted address.
 
 **On Vercel.** Import the repository, set the environment for Production,
 and deploy. `vercel.json` schedules the retention job and sets the region;
@@ -407,7 +542,7 @@ set `"regions"` to the one nearest your database. BotID protects sign-up.
 provider's dataflows; a question in the builder ("population of Luxembourg
 since 1990") produces a dashboard whose charts load from your API.
 
-## 12. What you get without SPC's tooling
+## 13. What you get without SPC's tooling
 
 - **Explore** lists dataflows live from the gateway. Semantic search and the
   pre-built catalogue (`data.catalogueIndex`) need an index that only SPC's
@@ -416,16 +551,16 @@ since 1990") produces a dashboard whose charts load from your API.
   artifact; without it the agent works from the gateway's availability.
 - **Accounts** are managed in the Admin pages or with `surfer users`.
 
-## 13. Extensions
+## 14. Extensions
 
 An extension adds pages, API routes and, optionally, an assistant to your
 app; Country Snapshots, in SPC's repository, is the complete example. A
 package exports a factory returning a `SurferExtension`
-(`@sdmx-surfer/core/routes/types`):
+(`@sdmx-surfer/core/routes`):
 
 ```ts
 {
-  plugin,   // SurferPlugin: id, name, apiVersion (PLUGIN_API_VERSION), nav links
+  plugin,   // SurferPlugin: id, name, apiVersion (PLUGIN_API_VERSION, today 2), nav links
   routes,   // RouteManifest: its files under app/, their modules, public paths
   modules,  // aliases your app supplies to it: { "<name>": "<path in your app>" }
   styles,   // its stylesheet, e.g. "<package>/styles.css"
@@ -447,26 +582,37 @@ plugins: [MY_EXTENSION.plugin],
 then `npx surfer routes sync`. Inside the extension, import only the
 packages' named entry points (not `…/internal/…`): the profile and
 deployment (`@sdmx-surfer/core/profile`, `/deployment`), requests
-(`/auth`, `/csrf`, `/login-redirect`), dashboards (`/dashboard-schema`,
-`/dashboard-safety`, `/owned-session` to open a dashboard in the builder),
-assistants (`/assistant`: `assistantChatHandler`, `assistantWarmHandler`),
-and UI's components (`@sdmx-surfer/ui/components/…`).
+(`/auth`, `/csrf`, `/login-redirect`), dashboards (`/dashboard/schema`,
+`/dashboard/safety`, `/sessions` to open a dashboard in the builder),
+the plugin types (`/plugin`), assistants (`/assistant`:
+`assistantChatHandler`, `assistantWarmHandler`; `/assistant/availability`),
+and UI's components (`@sdmx-surfer/ui/components/…`, e.g.
+`@sdmx-surfer/ui/components/dashboard`).
 
-## 14. Upgrading
+Plugin API version 2 carries AI SDK 7's types. An assistant's
+`AssistantPrefix` gives its system prompt as `instructions` (version 1's
+`system`); an extension written for version 1 is refused at configuration
+time until it is updated.
+
+## 15. Upgrading
 
 1. Point the dependencies at the new version (or new tarballs) and
    `npm install`.
-2. `npx surfer routes sync`, then `npx surfer check` and `npx tsc --noEmit`.
+2. `npx surfer routes sync` (it also rewrites `instrumentation-client.ts`
+   from your stack), then `npx surfer check` and `npx tsc --noEmit`.
 3. `npx surfer db migrate`.
-4. Read the release notes for new required settings.
+4. `npx surfer check --env`, and act on its warnings: a variable set under
+   an old name or a deprecated one still works, but only until the next
+   major version. Read the release notes for new required settings.
 5. Build and deploy.
 
-## 15. Limits today
+## 16. Limits today
 
 - Providers only from Surfer's registry and the gateway: a new provider is a
   pull request to SPC's repository and the gateway's.
 - Semantic search and coverage need SPC's index builders.
-- Bot protection only with Vercel BotID.
+- Bot protection: Vercel BotID is the only one built in; any other is yours
+  to write as a stack part (section 10).
 - The email proof of address (sign-up by sending an email) needs Resend
   Receiving; sending works with any transport.
 

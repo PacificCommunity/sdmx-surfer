@@ -56,7 +56,7 @@ What the environment chooses of the services a deployment runs on, for each part
 |---|---|---|---|
 | `DATABASE_DRIVER` | `neon-http` (Neon's HTTP API) or `postgres` (a `pg` pool of at most 10 connections). | `neon-http` for a `*.neon.tech` host, else `postgres` | no |
 | `EMAIL_TRANSPORT` | Outgoing email: `resend`, `smtp` or `log`. | `resend` with `RESEND_API_KEY`, `smtp` with `SMTP_URL`, else `log` | no |
-| `BOT_PROTECTION` | Bot check on self-service sign-up: `vercel-botid` or `off`. Read at build time too, so a change needs a rebuild. | `vercel-botid` on Vercel, else `off` | no |
+| `BOT_PROTECTION` | Bot check on self-service sign-up, when the app's `surfer.stack.ts` leaves it to the environment: `vercel-botid` or `off`. Read at run time. | `vercel-botid` on Vercel, else `off` | no |
 | `MODEL_GATEWAY` | How the platform model is reached: `vercel`, `openrouter`, `cloudflare` or `direct`. | `vercel` with `USE_AI_GATEWAY=1` and `AI_GATEWAY_API_KEY`, else `direct` | no |
 | `PLATFORM_MODEL` | The model a user without a key of their own gets, as `<provider>/<model>`. | `openai/gpt-6.1-terra` on `vercel` and `openrouter`, else `anthropic/claude-sonnet-5-5` | no |
 

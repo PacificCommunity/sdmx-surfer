@@ -1060,16 +1060,16 @@ This section matches §2.1 of the SPC IT review (kept outside the public reposit
 
 `vercel.json` holds the function region (`syd1`) and the daily retention cron (`30 3 * * *` UTC → `GET /api/cron/retention`, authenticated with `CRON_SECRET`). `next.config.ts` holds the security headers and bundles the two `models/*.json` indexes into `/api/explore` and `/api/chat` through `outputFileTracingIncludes`.
 
-Production environment variables (see `.env.example` for comments):
+Production environment variables (each is described, with its default and stability, in `docs/environment-variables.md`):
 
 | Group | Variables |
 |-------|-----------|
-| Core | `NEXTAUTH_URL`, `NEXTAUTH_SECRET` (or `AUTH_SECRET`), `DATABASE_URL` (or `POSTGRES_URL*`), `ENCRYPTION_SECRET`, `ENCRYPTION_SECRET_PREVIOUS` (only during a rotation), `CRON_SECRET` |
+| Core | `AUTH_URL`, `AUTH_SECRET` (production still sets them as `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, aliases read until the next major; `surfer check --env` warns), `DATABASE_URL` (or `POSTGRES_URL*`), `ENCRYPTION_SECRET`, `ENCRYPTION_SECRET_PREVIOUS` (only during a rotation), `CRON_SECRET` |
 | MCP and data | `MCP_GATEWAY_URL`, `MCP_AUTH_TOKEN`, `MCP_TOOL_ALLOWLIST`, `SDMX_STATSNZ_KEY` |
-| Models | `USE_AI_GATEWAY`, `AI_GATEWAY_API_KEY` (route vercel), `ANTHROPIC_API_KEY` (direct fallback), `GOOGLE_AI_API_KEY` (embeddings); `MODEL_GATEWAY`, `PLATFORM_MODEL` unset |
+| Models | `MODEL_GATEWAY=vercel` with `AI_GATEWAY_API_KEY` (production still selects the route with the deprecated `USE_AI_GATEWAY=1`), `ANTHROPIC_API_KEY` (direct fallback), `GOOGLE_AI_API_KEY` (embeddings); `PLATFORM_MODEL` unset |
 | Sign-in | `AUTH_GOOGLE_ID`/`_SECRET`, `AUTH_MICROSOFT_ENTRA_ID_ID`/`_SECRET`, `AUTH_GITHUB_ID`/`_SECRET`, `AUTH_BOOTSTRAP_ADMINS`, `AUTH_OPEN_SIGNUP_PROVIDERS`, `UNVERIFIED_SIGNUP_DOMAINS` |
 | Email | `RESEND_API_KEY` (required in production: magic links refuse to fall back to logging), `EMAIL_FROM`, `INBOUND_EMAIL_DOMAIN`, `RESEND_WEBHOOK_SECRET`, `RESEND_RECEIVING_API_KEY` |
-| Caps and features | `OPEN_TIER_DAILY_TURNS`, `OPEN_TIER_MAX_DASHBOARDS`, `AI_BUDGET_CAP_USD`, `AI_BUDGET_EPOCH`, `SNAPSHOT_CHAT_DAILY_TURNS`, `SNAPSHOT_CATALOGUE_MODE`, `TRAINING_MODE`, `TRAINING_ACCESS_CODE` |
+| Caps and features | `OPEN_TIER_DAILY_TURNS`, `OPEN_TIER_MAX_DASHBOARDS`, `AI_BUDGET_CAP_USD`, `AI_BUDGET_EPOCH`, `SNAPSHOT_CHAT_DAILY_TURNS`, `SNAPSHOT_CATALOGUE_MODE`, `TRAINING_MODE`, `TRAINING_ACCESS_CODE` (the training variables are experimental) |
 
 ### Release procedure
 
@@ -1081,13 +1081,13 @@ Production environment variables (see `.env.example` for comments):
 
 ### Running off Vercel and Neon
 
-Nothing in core requires either. `packages/core/src/stack.ts` resolves the services from the environment, and each has a non-Vercel alternative:
+Nothing in core requires either. The services come from the app's `surfer.stack.ts` (`defineStack`; PDH's is `defineStack({})`), and every part it leaves out is the built-in `packages/core/src/stack.ts` resolves from the environment. Each has a non-Vercel alternative, and a service with no built-in (another model proxy, email API or bot check) is a stack part written in code against `@sdmx-surfer/core/stack` (`docs/manuals/deploying-your-own-surfer.md`, "Your stack in code"):
 
 | Service | Production today | Elsewhere | Variable (when unset) |
 |---|---|---|---|
 | Database | Neon over HTTP (`drizzle-orm/neon-http`) | any Postgres through a `pg` pool of 10 (`drizzle-orm/node-postgres`) | `DATABASE_DRIVER` (neon-http for a `*.neon.tech` host) |
 | Email | Resend | SMTP (`SMTP_URL`, nodemailer) | `EMAIL_TRANSPORT` (resend with `RESEND_API_KEY`, smtp with `SMTP_URL`, else the development log) |
-| Bot protection | Vercel BotID | off | `BOT_PROTECTION` (vercel-botid when `VERCEL=1`); the browser half is fixed at build time |
+| Bot protection | Vercel BotID | off, or the stack's own | `BOT_PROTECTION` (vercel-botid when `VERCEL=1`); the browser half starts only where the server's meta says the protection has one, so a change needs no rebuild |
 | Platform model | Vercel AI Gateway | OpenRouter (`OPENROUTER_API_KEY`), Cloudflare AI Gateway (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_GATEWAY_ID`, `CLOUDFLARE_AI_GATEWAY_TOKEN` plus the provider key), or the provider's API with its key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` with optional `OPENAI_BASE_URL`, `GOOGLE_AI_API_KEY`, `MISTRAL_API_KEY`); adapters in `model-gateways.ts` | `MODEL_GATEWAY`, `PLATFORM_MODEL` |
 | Retention cron | `vercel.json` | `npm run surfer -- retention run` once a day | |
 | Hosting | Vercel functions | `npm run build && npm start` behind a proxy with a ≥ 300 s timeout | |
