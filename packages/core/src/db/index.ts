@@ -1,3 +1,4 @@
+import { processEnvironment } from "../env";
 import { databaseChoice } from "../stack";
 import { openDatabase } from "./connection";
 
@@ -34,7 +35,7 @@ import { openDatabase } from "./connection";
 // makes no request and the pg Pool opens no connection until a query actually
 // runs), so construction with a placeholder URL at build time is harmless.
 
-const database = databaseChoice(process.env);
+const database = databaseChoice(processEnvironment());
 
 export const db = openDatabase(
   database.driver,

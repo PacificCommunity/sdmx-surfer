@@ -21,6 +21,7 @@
  *   npx tsx scripts/smoke-gateway.ts
  */
 
+import { readEnv } from "@sdmx-surfer/core/env";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 
@@ -77,7 +78,7 @@ async function runSlugChecks() {
 
 async function runGatewayPath() {
   section("A) Gateway path (USE_AI_GATEWAY=1 equivalent)");
-  if (!process.env.AI_GATEWAY_API_KEY) {
+  if (!readEnv("AI_GATEWAY_API_KEY")) {
     fail("AI_GATEWAY_API_KEY missing in .env.local — skipping");
     return;
   }
@@ -125,7 +126,7 @@ async function runGatewayPath() {
 
 async function runDirectPath() {
   section("B) Direct SDK path (flag off equivalent)");
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!readEnv("ANTHROPIC_API_KEY")) {
     fail("ANTHROPIC_API_KEY missing in .env.local — skipping");
     return;
   }
@@ -145,7 +146,7 @@ async function runDirectPath() {
 
 async function runMultiStepToolChain() {
   section("E) Multi-step tool chain (3 sequential calls, each platform model)");
-  if (!process.env.AI_GATEWAY_API_KEY) {
+  if (!readEnv("AI_GATEWAY_API_KEY")) {
     fail("AI_GATEWAY_API_KEY missing — skipping");
     return;
   }
@@ -249,7 +250,7 @@ async function runMultiStepToolChain() {
 
 async function runStreamingChecks() {
   section("F) Streaming works through the gateway (streamText code path)");
-  if (!process.env.AI_GATEWAY_API_KEY) {
+  if (!readEnv("AI_GATEWAY_API_KEY")) {
     fail("AI_GATEWAY_API_KEY missing — skipping");
     return;
   }
@@ -318,7 +319,7 @@ async function runStreamingChecks() {
 
 async function runToolCallAcrossProviders() {
   section("D) Tool-calling sanity check (each platform model, one turn)");
-  if (!process.env.AI_GATEWAY_API_KEY) {
+  if (!readEnv("AI_GATEWAY_API_KEY")) {
     fail("AI_GATEWAY_API_KEY missing — skipping");
     return;
   }
@@ -372,7 +373,7 @@ async function runToolCallAcrossProviders() {
 
 async function runMistralDiagnostics() {
   section("G) Mistral multi-step diagnostics");
-  if (!process.env.AI_GATEWAY_API_KEY) {
+  if (!readEnv("AI_GATEWAY_API_KEY")) {
     fail("AI_GATEWAY_API_KEY missing — skipping");
     return;
   }

@@ -15,6 +15,7 @@
  * the `email-proof` credentials provider in auth.ts do the I/O.
  */
 
+import { readEnv } from "./env";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import type { EmailProof } from "./db/schema";
 import { normaliseDomain } from "./signup-policy";
@@ -74,11 +75,11 @@ export interface EmailProofConfig {
  * configuring Resend Receiving; without Resend the flow is simply off.
  */
 export function emailProofConfig(): EmailProofConfig | null {
-  const inboundDomain = normaliseDomain(process.env.INBOUND_EMAIL_DOMAIN ?? "");
-  const webhookSecret = process.env.RESEND_WEBHOOK_SECRET?.trim() ?? "";
+  const inboundDomain = normaliseDomain(readEnv("INBOUND_EMAIL_DOMAIN") ?? "");
+  const webhookSecret = readEnv("RESEND_WEBHOOK_SECRET")?.trim() ?? "";
   const receivingApiKey = (
-    process.env.RESEND_RECEIVING_API_KEY ||
-    process.env.RESEND_API_KEY ||
+    readEnv("RESEND_RECEIVING_API_KEY") ||
+    readEnv("RESEND_API_KEY") ||
     ""
   ).trim();
   if (!inboundDomain || !webhookSecret || !receivingApiKey) return null;

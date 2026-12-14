@@ -1,3 +1,4 @@
+import { readEnv } from "@sdmx-surfer/core/env";
 import { tool } from "ai";
 import { z } from "zod";
 import { getSnapshotCatalogue } from "./catalogue";
@@ -14,7 +15,7 @@ function exampleCodes(cat: Catalogue, count: number): string[] {
 export type CatalogueAccessMode = "prompt" | "tool";
 
 export function getMode(): CatalogueAccessMode {
-  return process.env.SNAPSHOT_CATALOGUE_MODE === "tool" ? "tool" : "prompt";
+  return readEnv("SNAPSHOT_CATALOGUE_MODE") === "tool" ? "tool" : "prompt";
 }
 
 /**

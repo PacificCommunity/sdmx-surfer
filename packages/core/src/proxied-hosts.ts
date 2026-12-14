@@ -22,13 +22,14 @@
  * proxied.
  */
 
+import type { EnvironmentVariableName } from "./environment-variables";
 import type { Deployment } from "./deployment-config";
 
 export interface ProxiedHostConfig {
   reason: "key" | "cors";
   allowedPathPattern: RegExp;
   key?: {
-    envVar: string;
+    envVar: EnvironmentVariableName;
     header: string;
   };
 }

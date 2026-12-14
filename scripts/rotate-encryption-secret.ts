@@ -20,6 +20,7 @@
  * Usage:  npx tsx scripts/rotate-encryption-secret.ts           (dry run)
  *         npx tsx scripts/rotate-encryption-secret.ts --apply
  */
+import { readEnv } from "@sdmx-surfer/core/env";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 
@@ -33,11 +34,11 @@ import {
 async function main() {
   const apply = process.argv.includes("--apply");
 
-  if (!process.env.ENCRYPTION_SECRET) {
+  if (!readEnv("ENCRYPTION_SECRET")) {
     console.error("ENCRYPTION_SECRET is not set.");
     process.exit(1);
   }
-  if (!process.env.ENCRYPTION_SECRET_PREVIOUS) {
+  if (!readEnv("ENCRYPTION_SECRET_PREVIOUS")) {
     console.log(
       "ENCRYPTION_SECRET_PREVIOUS is not set: only rows readable with the current secret " +
         "can be checked, and none need re-encrypting.",

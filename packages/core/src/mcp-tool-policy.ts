@@ -25,6 +25,7 @@
  * policy against the full set).
  */
 
+import { readEnv } from "./env";
 import type { DeploymentProviders } from "./deployment-providers";
 import { prepareGatewayRequest } from "./gateway-request";
 
@@ -42,7 +43,7 @@ export const DEFAULT_MODEL_FACING_MCP_TOOLS = [
 
 /** Resolve the configured allowlist, or null when filtering is disabled. */
 export function modelFacingMcpTools(): ReadonlySet<string> | null {
-  const raw = process.env.MCP_TOOL_ALLOWLIST?.trim();
+  const raw = readEnv("MCP_TOOL_ALLOWLIST")?.trim();
   if (raw && raw.toLowerCase() === "off") return null;
   if (raw) {
     const names = raw

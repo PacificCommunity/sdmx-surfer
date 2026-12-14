@@ -87,7 +87,7 @@ decides which services it runs on:
 | Configuration and generated files | `npm run surfer -- check`, and the same in `apps/reference`; `-- check --env` also checks the environment, prints the stack and warns on old, deprecated or misspelt variable names | every change to routes, profiles, packages |
 | Plain Postgres | `TEST_DATABASE_URL=postgres://… npx vitest run tests/postgres.integration.test.ts`, then the same for `tests/user-accounts.test.ts`, on a throwaway database (the first drops its schemas; run them one at a time) | changes to the database layer, migrations, accounts |
 | Builds | `npm run build`, `(cd apps/reference && npm run build)` | before calling a branch ready; dev (Turbopack) and build (webpack) differ |
-| Packages as adopters get them | `scripts/packed-install.sh [reference] [pdh]` | changes to exports, dependencies, CSS, the CLI |
+| Packages as adopters get them | `scripts/packed-install.sh [reference] [pdh] [consumer]` (default: all three) | changes to exports, dependencies, CSS, the CLI, the plugin contract |
 | Contrast | `python3 scripts/audit-contrast.py [app-dir]`, from the repository root; exits 1 on a pair below WCAG AA or when it checked nothing; CI runs it for both apps | colour changes |
 
 Locally, builds and the packed install are memory-hungry: run one at a time,
@@ -95,8 +95,24 @@ under a cap, e.g. `systemd-run --user --scope -q -p MemoryMax=6G npm run build`,
 and give the packed install a disk path (`PACKED_INSTALL_DIR`), not a
 memory-backed `/tmp`. CI (`.github/workflows/ci.yml`, on pull requests and
 pushes to `main`, so not on a direct push to `dev`) runs lint, `surfer check`
-for both apps, tests, the PDH build, the packed install for both apps, and
-the two database tests on a `postgres:16` service.
+for both apps, tests, the PDH build, the packed install for both apps and
+the example consumer, and the two database tests on a `postgres:16` service.
+
+**The example consumer** (`examples/consumer/`) is what an outside adopter
+writes: a neutral app (`surfer.config.ts`, `surfer.agent.ts`,
+`surfer.stack.ts` with `defineStack({})`, `surfer.routes.ts`) and a community
+plugin, `@example/hello` (`examples/consumer/plugin/`), published outside
+the `@sdmx-surfer` scope, with one page and one public API route. Both
+import only supported entries, never `internal/*`. The example holds none of
+its generated files, and the workspace's types, lint and tests leave it out:
+it is only ever built from packed tarballs. `scripts/packed-install.sh
+consumer` packs core, UI and the plugin, installs them into a copy that is
+its own git repository, runs `surfer routes sync` twice and fails unless the
+second run changes nothing, then runs the typecheck, `surfer check`, the
+webpack build and the dev server, where `/hello` must redirect to sign-in
+and `/api/hello` must answer. When a change to the supported entries, the
+route manifests or the plugin contract breaks it, fix the example in the
+same change, the way an adopter would have to.
 
 ## 3. Reviewing a change
 
@@ -105,10 +121,17 @@ the two database tests on a `postgres:16` service.
 - Does an app or the plugin import a package's `internal` entry, or does
   `api-baseline.json` change? A changed baseline is an API decision: an
   added name is a minor release, a removed or changed one a major.
-- Does it read a new environment variable? It needs an entry in
-  `packages/core/src/environment-variables.ts` and a row in
-  `docs/environment-variables.md`; `tests/environment-variables.test.ts`
-  fails without both.
+- Does it read a new environment variable? Code reads variables only
+  through `readEnv(name)` or an `Environment` argument
+  (`packages/core/src/env.ts`), which accept only the names
+  `packages/core/src/environment-variables.ts` lists, so a new name is a
+  type error until it has an entry there; the lint rule refuses
+  `process.env` anywhere else. The entry also needs a row in
+  `docs/environment-variables.md` (and a line in `.env.example` when a
+  deployment sets it); `tests/environment-variables.test.ts` fails without
+  the row. Client code is the exception: Next puts a variable in the
+  browser only when it is written literally as `process.env.NEXT_PUBLIC_…`,
+  which the lint rule allows; such a name still needs its entry.
 - After 1.0, renaming or removing an entry point or an environment variable
   is a major release. A variable's old name stays as an alias (registered
   with `status: "alias"`) until then; an entry point keeps no alias.
@@ -366,6 +389,18 @@ meets the new contract. Rotate `MCP_AUTH_TOKEN` on Railway and Vercel together
 
 The reference app is its own Vercel project, Root Directory
 `apps/reference`, production branch `dev`.
+
+**Release checks.** Run `scripts/packed-install.sh` from a clean checkout of
+the release commit (it packs the working tree, uncommitted changes
+included), for all three targets. Then check the upgrade an adopter makes:
+put the previous release's tarballs (`npm pack @sdmx-surfer/core@<previous>
+@sdmx-surfer/ui@<previous>`, plus that release's `@example/hello` if the
+plugin API changed since) in a directory and run
+`PACKED_INSTALL_FROM=<directory> scripts/packed-install.sh consumer`. It
+installs and syncs the example on the previous release, upgrades it to the
+new tarballs, and syncs twice; the second sync must change nothing. No
+release has been published yet, so the first release has no previous one
+to upgrade from.
 
 **Versions.** `@sdmx-surfer/core` and `@sdmx-surfer/ui` are released
 together at matching versions; UI pins core to that exact version. Semver

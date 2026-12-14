@@ -5,13 +5,13 @@
 // shared client, bound to its deployment, is mcp-client.ts. Surfer's own calls
 // name their tools only in gateway-operations.ts.
 
+import { processEnvironment, readEnv } from "./env";
+import type { Environment } from "./env";
 import { createMCPClient, type MCPClient } from "@ai-sdk/mcp";
 import type { DeploymentProviders } from "./deployment-providers";
 import { prepareGatewayRequest } from "./gateway-request";
 import { gatewayOperations } from "./gateway-operations";
 import type { Gateway } from "./gateway-operations";
-
-type Environment = Readonly<Record<string, string | undefined>>;
 
 // An HTTP header name (RFC 9110 token): anything else would be refused by
 // fetch at the first call, far from the setting that caused it.
@@ -68,8 +68,8 @@ export function gatewayHeaders(env: Environment): Record<string, string> | undef
  * reaches it.
  */
 export function mcpTransportConfig(): { type: "http"; url: string; headers?: Record<string, string> } {
-  const url = process.env.MCP_GATEWAY_URL || "http://localhost:8000/mcp";
-  const headers = gatewayHeaders(process.env);
+  const url = readEnv("MCP_GATEWAY_URL") || "http://localhost:8000/mcp";
+  const headers = gatewayHeaders(processEnvironment());
   return headers ? { type: "http", url, headers } : { type: "http", url };
 }
 

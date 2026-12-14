@@ -1,3 +1,4 @@
+import { readEnv } from "../../env";
 import { NextRequest, NextResponse } from "next/server";
 import { declaresOversizeBody, readCappedBody } from "../../capped-body";
 import { DEPLOYMENT_PROXIED_HOSTS } from "../../deployment";
@@ -127,7 +128,7 @@ export async function GET(req: NextRequest) {
   };
 
   if (config.key) {
-    const keyValue = process.env[config.key.envVar];
+    const keyValue = readEnv(config.key.envVar);
     if (!keyValue) {
       return NextResponse.json(
         { error: "server misconfigured" },

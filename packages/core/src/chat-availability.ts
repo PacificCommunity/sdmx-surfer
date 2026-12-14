@@ -7,12 +7,14 @@
  * imports.
  */
 
+import { readEnv } from "./env";
+
 export const CHAT_DISABLED_ERROR = "chat_disabled";
 export const CHAT_DISABLED_MESSAGE =
   "The AI assistant is temporarily unavailable.";
 
 export function chatDisabled(): boolean {
-  return process.env.AI_CHAT_DISABLED === "1";
+  return readEnv("AI_CHAT_DISABLED") === "1";
 }
 
 export function chatDisabledResponse(): Response {

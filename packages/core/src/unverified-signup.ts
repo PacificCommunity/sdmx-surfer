@@ -15,6 +15,7 @@
  * `unverifiedSignupAllows` check in the browser that the API runs.
  */
 
+import { readEnv } from "./env";
 import {
   domainRuleAdmits,
   domainRuleProblem,
@@ -67,7 +68,7 @@ let warnedFor: string | undefined;
  * environment). Dropped entries are logged once per distinct value.
  */
 export function unverifiedSignupDomains(): string[] {
-  const raw = process.env.UNVERIFIED_SIGNUP_DOMAINS;
+  const raw = readEnv("UNVERIFIED_SIGNUP_DOMAINS");
   const { rules, dropped } = parseUnverifiedSignupDomains(raw);
   if (dropped.length > 0 && warnedFor !== raw) {
     warnedFor = raw;

@@ -30,6 +30,7 @@
  * with backoff, and a per-request timeout.
  */
 
+import { readEnv } from "@sdmx-surfer/core/env";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -369,7 +370,7 @@ async function main() {
         const msg = err instanceof Error ? err.message : String(err);
         console.error("  " + entry.id + " FAILED after " + ((Date.now() - t0) / 1000).toFixed(1) + "s: " + msg +
           (prior ? " (kept previous coverage)" : ""));
-        if (process.env.GITHUB_ACTIONS) console.log("::warning::Coverage failed for " + entry.id + ": " + msg);
+        if (readEnv("GITHUB_ACTIONS")) console.log("::warning::Coverage failed for " + entry.id + ": " + msg);
       }
     }
   };

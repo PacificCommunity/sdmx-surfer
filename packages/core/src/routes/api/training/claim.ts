@@ -1,3 +1,4 @@
+import { readEnv } from "../../../env";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, count, eq, gte, like } from "drizzle-orm";
@@ -86,7 +87,7 @@ export async function POST(req: Request) {
     );
   }
 
-  if (!codeMatches(parsed.data.code, process.env.TRAINING_ACCESS_CODE)) {
+  if (!codeMatches(parsed.data.code, readEnv("TRAINING_ACCESS_CODE"))) {
     await db
       .insert(authEvents)
       .values({ email: "", event_type: TRAINING_CLAIM_DENIED_EVENT, ip })

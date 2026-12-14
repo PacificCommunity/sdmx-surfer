@@ -1,3 +1,4 @@
+import { readEnv } from "@sdmx-surfer/core/env";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 import { defineConfig } from "drizzle-kit";
@@ -7,6 +8,6 @@ export default defineConfig({
   out: "./packages/core/drizzle",
   dialect: "postgresql",
   dbCredentials: {
-    url: process.env.DATABASE_URL!,
+    url: readEnv("DATABASE_URL")!,
   },
 });

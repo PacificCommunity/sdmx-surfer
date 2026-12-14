@@ -18,6 +18,7 @@
 // imports takes the profile as an argument. See "next.config" in
 // docs/superpowers/specs/2026-12-06-phase-c-architecture.md.
 
+import { readEnv } from "../env";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
@@ -98,7 +99,7 @@ export function withSurfer(options: SurferAppOptions, config: NextConfig = {}): 
  * which has no allow-list form and would block the organisation's embeds.
  */
 function surferHeaders(profile: SurferProfile) {
-  const isDevelopment = process.env.NODE_ENV !== "production";
+  const isDevelopment = readEnv("NODE_ENV") !== "production";
   const common = [
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

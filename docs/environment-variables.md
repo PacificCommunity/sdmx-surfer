@@ -10,7 +10,9 @@ These are the environment variables Data Surfer reads: core, the UI package and 
 - **An experimental variable may change or go in a minor release.** It is marked as such where it is listed, and setting one gives no warning.
 - **A name one typo away from one of these** (`SMTP_URI`, `CRON_SECERT`) gets a warning from `surfer check --env` as well, since Surfer would otherwise ignore it without a word. Warnings never change the exit code, and never quote a value.
 
-The list is data in `packages/core/src/environment-variables.ts`. `tests/environment-variables.test.ts` reads every environment read in the packages and the apps' own modules with the TypeScript parser, and fails when the code reads a name the list does not have, when the list has a name nothing reads, or when this page and the list disagree. Variables read only by an organisation's own scripts are not part of the API and are not listed.
+The list is data in `packages/core/src/environment-variables.ts`, and Surfer's code can read only the names on it: it reads them through `readEnv(name)` (`@sdmx-surfer/core/env`), which accepts a listed name and nothing else, and a lint rule forbids reading `process.env` any other way. `tests/environment-variables.test.ts` fails when this page, `.env.example` and the list disagree, or when the list has a name nothing reads. A few variables are read by a library rather than by Surfer's code (Auth.js reads the OAuth client secrets); they are listed, marked as read by that library, because a deployment still sets them by name.
+
+An app's own variables are its own: an organisation that adds a script or a setting of its own reads it however it likes, and `readEnv` does not accept its name, since it is not part of Surfer's API and is not listed here.
 
 **Some settings are fixed when the app builds.** The sign-in page and the root layout are rendered once, during the build, so the variables they read take effect only after a rebuild and redeploy: the OAuth client ids (`AUTH_GOOGLE_ID`, `AUTH_MICROSOFT_ENTRA_ID_ID`, `AUTH_GITHUB_ID`, which decide the sign-in buttons), email-proof sign-up (`INBOUND_EMAIL_DOMAIN`, `RESEND_WEBHOOK_SECRET`, `RESEND_RECEIVING_API_KEY`), `UNVERIFIED_SIGNUP_DOMAINS`, and `BOT_PROTECTION` (the bot-protection meta tag). The server checks behind them read the environment per request, so a deployment changed without a rebuild shows a sign-in page that disagrees with what the server accepts.
 
@@ -147,6 +149,6 @@ Still read until the next major version; `surfer check --env` warns when one is 
 
 ## Set by the host
 
-Surfer also reads two variables a deployment does not set: `NODE_ENV`, which Next.js sets to `production` for a build and for `next start` (turning on HSTS and secure cookies, and making the `log` email transport refuse to send), and `VERCEL`, which Vercel sets to `1` (making BotID the default bot protection). They are listed in the registry with the status `platform`, and are not Surfer's to rename.
+Surfer also reads three variables a deployment does not set: `NODE_ENV`, which Next.js sets to `production` for a build and for `next start` (turning on HSTS and secure cookies, and making the `log` email transport refuse to send), `VERCEL`, which Vercel sets to `1` (making BotID the default bot protection), and `GITHUB_ACTIONS`, which GitHub Actions sets to `true` (the daily index refresh then reports a dataflow whose coverage failed as a workflow warning). They are listed in the registry with the status `platform`, and are not Surfer's to rename.
 
 The test suite reads `TEST_DATABASE_URL`, a throwaway Postgres database the integration tests empty; without it they are skipped. It is not part of a deployment.

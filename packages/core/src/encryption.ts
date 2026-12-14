@@ -1,3 +1,4 @@
+import { readEnv } from "./env";
 import { createCipheriv, createDecipheriv, randomBytes, createHmac } from "node:crypto";
 
 const ALGORITHM = "aes-256-gcm";
@@ -7,7 +8,7 @@ const TAG_LENGTH = 16;
 export type SecretGeneration = "current" | "previous";
 
 function currentSecret(): string {
-  const secret = process.env.ENCRYPTION_SECRET;
+  const secret = readEnv("ENCRYPTION_SECRET");
   if (!secret) {
     throw new Error("ENCRYPTION_SECRET environment variable is not set");
   }
@@ -62,7 +63,7 @@ export function decryptApiKeyWithGeneration(
   try {
     return { plaintext: decryptWithSecret(encrypted, provider, current), generation: "current" };
   } catch (currentError) {
-    const previous = process.env.ENCRYPTION_SECRET_PREVIOUS;
+    const previous = readEnv("ENCRYPTION_SECRET_PREVIOUS");
     if (!previous || previous === current) throw currentError;
     return { plaintext: decryptWithSecret(encrypted, provider, previous), generation: "previous" };
   }

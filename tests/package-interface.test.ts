@@ -42,6 +42,7 @@ const OPERATIONS: Record<string, string> = {
   "@sdmx-surfer/core/internal/coverage/roles": "build-coverage",
   "@sdmx-surfer/core/internal/coverage/types": "build-coverage",
   "@sdmx-surfer/core/internal/embedding-model": "build-index",
+  "@sdmx-surfer/core/internal/env": "send-test-magic-link",
   "@sdmx-surfer/core/internal/encryption": "rotate-encryption-secret",
   "@sdmx-surfer/core/internal/extra-options": "migrate-extra-options",
   "@sdmx-surfer/core/internal/mcp-connection": "build-index",

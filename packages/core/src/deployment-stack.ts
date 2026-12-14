@@ -9,6 +9,7 @@
 // fail on a mistyped MODEL_GATEWAY. Each resolves per call so the
 // environment in force (a test's included) applies.
 
+import { processEnvironment } from "./env";
 import { stack } from "@sdmx-surfer/stack";
 import { stackBotProtection, stackEmail, stackModels } from "./stack-adapters";
 import type { BotProtection, EmailTransport } from "./define-stack";
@@ -16,15 +17,15 @@ import type { StackModels } from "./stack-adapters";
 
 /** The model gateway in force and the platform default. */
 export function deploymentModels(): StackModels {
-  return stackModels(stack, process.env);
+  return stackModels(stack, processEnvironment());
 }
 
 /** The email transport in force. */
 export function deploymentEmail(): EmailTransport {
-  return stackEmail(stack, process.env);
+  return stackEmail(stack, processEnvironment());
 }
 
 /** The bot protection in force. */
 export function deploymentBotProtection(): BotProtection {
-  return stackBotProtection(stack, process.env);
+  return stackBotProtection(stack, processEnvironment());
 }

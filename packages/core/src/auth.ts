@@ -11,6 +11,7 @@
  * token in the email (see below).
  */
 
+import { readEnv } from "./env";
 import { randomBytes } from "node:crypto";
 import NextAuth from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
@@ -100,7 +101,7 @@ const emailProvider = {
   id: "email",
   type: "email" as const,
   name: "Email",
-  from: process.env.EMAIL_FROM ?? "noreply@example.com",
+  from: readEnv("EMAIL_FROM") ?? "noreply@example.com",
   maxAge: MAGIC_LINK_MAX_AGE_SECONDS,
   sendVerificationRequest: sendMagicLink,
   options: {},
@@ -126,11 +127,11 @@ const emailProvider = {
  * name. Adding a provider here means answering the same question for it first.
  */
 const oauthProviders = [
-  process.env.AUTH_GOOGLE_ID &&
+  readEnv("AUTH_GOOGLE_ID") &&
     GoogleProvider({ allowDangerousEmailAccountLinking: true }),
-  process.env.AUTH_MICROSOFT_ENTRA_ID_ID &&
+  readEnv("AUTH_MICROSOFT_ENTRA_ID_ID") &&
     MicrosoftEntraID({ allowDangerousEmailAccountLinking: true }),
-  process.env.AUTH_GITHUB_ID &&
+  readEnv("AUTH_GITHUB_ID") &&
     GitHubProvider({ allowDangerousEmailAccountLinking: true }),
 ].filter(Boolean) as NonNullable<ReturnType<typeof GoogleProvider>>[];
 

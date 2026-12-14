@@ -53,7 +53,8 @@
   "exclude": [
     "node_modules",
     "scripts/**",
-    "apps/**"
+    "apps/**",
+    "examples/**"
   ],
   "surfer": {
     "generatedPaths": {

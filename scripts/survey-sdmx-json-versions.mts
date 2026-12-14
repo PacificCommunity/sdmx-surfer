@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env npx tsx
 // One-off survey: how does each configured SDMX endpoint respond to the
 // format=jsondata URL parameter that sdmx-json-parser hardcodes, versus a
 // clean URL with the SDMX-JSON v2.0 Accept header?
@@ -10,6 +10,7 @@
 // Endpoints that need a subscription key read it from env (STATSNZ).
 
 import fs from "node:fs";
+import { readEnv } from "@sdmx-surfer/core/env";
 
 const ENDPOINTS = [
   ["SPC", "https://stats-sdmx-disseminate.pacificdata.org/rest", "SPC"],
@@ -27,7 +28,7 @@ const ENDPOINTS = [
 ];
 
 // STATSNZ subscription key from .env.local when present
-let statsNzKey = process.env.SDMX_STATSNZ_KEY ?? "";
+let statsNzKey = readEnv("SDMX_STATSNZ_KEY") ?? "";
 if (!statsNzKey) {
   try {
     const env = fs.readFileSync(".env.local", "utf8");

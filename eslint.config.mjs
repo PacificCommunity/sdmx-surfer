@@ -36,6 +36,50 @@ const RE_EXPORT = {
 };
 const ENTRY_FILES = ["packages/*/src/entries/**/*.ts"];
 
+// Environment reads. Surfer's code reads its variables through
+// packages/core/src/env.ts, whose reader and `Environment` type accept only
+// the names the registry (environment-variables.ts) lists; raw `process.env`
+// anywhere else would read a name the registry, the published document and
+// `surfer check --env` know nothing about. The selectors cover member access
+// (`process.env`, `process["env"]`, `globalThis.process.env`, so also
+// `Object.keys(process.env)` and `"X" in process.env`), aliasing `process` or
+// destructuring `env` out of it, `in` checks on `process`, and handing
+// `process` to a function. The one exception is the literal
+// `process.env.NEXT_PUBLIC_<NAME>` or `process.env.NODE_ENV`: Next inlines
+// exactly that expression into browser bundles at build time, where a reader
+// call would find nothing; tests/environment-variables.test.ts checks each
+// such name is registered. Tests read and stub the environment freely.
+const RAW_ENVIRONMENT_MESSAGE =
+  "Read Surfer's variables with readEnv() or take an `Environment` argument (packages/core/src/env.ts); register a new name in environment-variables.ts.";
+const RAW_ENVIRONMENT = [
+  {
+    selector:
+      "MemberExpression:matches([object.name='process'], [object.property.name='process']):matches([property.name='env'], [property.value='env'])" +
+      ":not(MemberExpression[computed=false][property.name=/^(NEXT_PUBLIC_[A-Z0-9_]+|NODE_ENV)$/] > MemberExpression.object)",
+    message: RAW_ENVIRONMENT_MESSAGE,
+  },
+  {
+    selector:
+      "VariableDeclarator:matches([init.name='process'], [init.property.name='process']):matches([id.type='Identifier'], " +
+      ":has(ObjectPattern > Property[key.name='env']), :has(ObjectPattern > RestElement))",
+    message: RAW_ENVIRONMENT_MESSAGE,
+  },
+  {
+    selector: "AssignmentExpression:matches([right.name='process'], [right.property.name='process'])",
+    message: RAW_ENVIRONMENT_MESSAGE,
+  },
+  {
+    selector: "BinaryExpression[operator='in']:matches([right.name='process'], [right.property.name='process'])",
+    message: RAW_ENVIRONMENT_MESSAGE,
+  },
+  {
+    selector: "CallExpression > :matches(Identifier[name='process'], MemberExpression[property.name='process']).arguments",
+    message: RAW_ENVIRONMENT_MESSAGE,
+  },
+];
+/** The reader itself, and the tests, which stub and inspect the environment. */
+const ENVIRONMENT_READERS = ["packages/core/src/env.ts", "tests/**"];
+
 // Node cannot load the packages' TypeScript sources (their imports are
 // extensionless); tsx can, as for vitest.config.ts and the `surfer` CLI.
 const { planRouteFiles } = await tsImport("./packages/core/src/cli/routes.ts", import.meta.url);
@@ -64,6 +108,9 @@ export default [
       // Workspace apps' build output and generated Next types.
       "apps/*/.next/**",
       "apps/*/next-env.d.ts",
+      // The example consumer is built only from the packed packages
+      // (scripts/packed-install.sh consumer), never against the workspace.
+      "examples/**",
     ],
   },
   ...tseslint.configs.recommended,
@@ -138,7 +185,13 @@ export default [
   },
   {
     files: ["**/*.{ts,tsx,mts,mjs}"],
-    ignores: [...ENTRY_FILES, ...GENERATED_FILES],
+    ignores: [...ENTRY_FILES, ...GENERATED_FILES, ...ENVIRONMENT_READERS],
+    rules: {
+      "no-restricted-syntax": ["error", EXPORT_ALL, RE_EXPORT, ...RAW_ENVIRONMENT],
+    },
+  },
+  {
+    files: ENVIRONMENT_READERS,
     rules: {
       "no-restricted-syntax": ["error", EXPORT_ALL, RE_EXPORT],
     },
@@ -146,7 +199,7 @@ export default [
   {
     files: [...ENTRY_FILES, ...GENERATED_FILES],
     rules: {
-      "no-restricted-syntax": ["error", EXPORT_ALL],
+      "no-restricted-syntax": ["error", EXPORT_ALL, ...RAW_ENVIRONMENT],
     },
   },
 ];

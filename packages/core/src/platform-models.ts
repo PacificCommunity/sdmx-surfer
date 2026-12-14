@@ -3,6 +3,8 @@
 // builder UI (to populate the model picker). Keep this file free of server-
 // only imports so the client can pull it in directly.
 
+import type { EnvironmentVariableName } from "./environment-variables";
+
 export interface PlatformModel {
   providerId: string;
   // Canonical id — stored/passed in the direct-SDK form (dashes between
@@ -83,7 +85,7 @@ export function findPlatformModel(
 // gateway. These four are the providers the BYOK settings accept too, so the
 // router builds every kind of model the same way. GOOGLE_AI_API_KEY is the one
 // embeddings already use.
-export const PLATFORM_KEY_VARIABLES: Readonly<Record<string, string>> = {
+export const PLATFORM_KEY_VARIABLES: Readonly<Record<string, EnvironmentVariableName>> = {
   anthropic: "ANTHROPIC_API_KEY",
   openai: "OPENAI_API_KEY",
   google: "GOOGLE_AI_API_KEY",

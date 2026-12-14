@@ -39,6 +39,7 @@
 // so CI can run it; with --env, a missing variable the stack needs fails it
 // and one whose absence only degrades the deployment is a warning.
 
+import { processEnvironment, readEnv } from "../env";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -152,7 +153,7 @@ async function check(appDir: string, withEnvironment: boolean, production: boole
   let failures = problems.length + differences + brand.length;
 
   if (withEnvironment) {
-    const report = checkEnvironment(process.env, stack);
+    const report = checkEnvironment(processEnvironment(), stack);
     printStack(report.stack);
     if (!production && report.stack.email?.delivers === false) {
       console.log(
@@ -189,7 +190,7 @@ async function routesCommand(appDir: string, command: string | undefined): Promi
 
 async function dbCommand(command: string | undefined): Promise<number> {
   if (command !== "status" && command !== "migrate") throw new UsageError();
-  const database = databaseChoice(process.env);
+  const database = databaseChoice(processEnvironment());
   if (database.url === null) throw new Error("No database: set DATABASE_URL (or POSTGRES_URL).");
   console.log("database: " + describeDatabase(database));
   // Imported here, after the environment loads: db binds its connection on load.
@@ -346,7 +347,7 @@ const FLAGS: Readonly<Record<string, readonly string[]>> = {
 
 async function main(args: readonly string[]): Promise<number> {
   const appDir = process.cwd();
-  const production = process.env.NODE_ENV === "production";
+  const production = readEnv("NODE_ENV") === "production";
   // @next/env is a bundled CommonJS module: Node exposes it as a default export only.
   const { loadedEnvFiles } = nextEnv.loadEnvConfig(appDir, !production);
   // On stderr, so a command's own output (a generated password, a user list) stays clean.

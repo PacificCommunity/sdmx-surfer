@@ -4,10 +4,13 @@
 // its old name as an alias until the next major, and a deprecated one is
 // still read until then (`surfer check --env` warns about both when set).
 // Experimental names may change or go in a minor release.
-// docs/environment-variables.md publishes this list;
-// tests/environment-variables.test.ts fails when the code reads a name that
-// is not here, when nothing reads a name that is, and when the document and
-// this list disagree.
+// docs/environment-variables.md publishes this list, and the names here are
+// the only ones Surfer's code can read: env.ts types its reader and the
+// `Environment` argument pure functions take by them, and the lint rule in
+// eslint.config.mjs forbids `process.env` outside env.ts, so reading an
+// unregistered name is a type error and a raw read a lint error.
+// tests/environment-variables.test.ts holds this list, the document and
+// .env.example together.
 
 export const ENVIRONMENT_VARIABLE_GROUPS = [
   "sign-in",
@@ -55,7 +58,7 @@ export type EnvironmentVariable = EnvironmentVariableStatus & {
   readBy?: string;
 };
 
-export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
+const REGISTRY = [
   // Sign-in
   {
     name: "AUTH_URL",
@@ -558,6 +561,14 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     default: "set by Vercel",
     secret: false,
   },
+  {
+    name: "GITHUB_ACTIONS",
+    group: "platform",
+    status: "platform",
+    meaning: "true in GitHub Actions: scripts/build-coverage.ts reports a failed dataflow as a workflow warning.",
+    default: "set by GitHub Actions",
+    secret: false,
+  },
 
   // The test suite
   {
@@ -568,13 +579,22 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     default: "unset: the integration tests are skipped",
     secret: true,
   },
-];
+] as const satisfies readonly EnvironmentVariable[];
+
+export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = REGISTRY;
+
+/**
+ * The names Surfer's code may read: every registered variable but the test
+ * suite's, which only the tests read (and they read `process.env` directly).
+ */
+export type EnvironmentVariableName = Exclude<(typeof REGISTRY)[number], { status: "test" }>["name"];
 
 const NAMES: ReadonlySet<string> = new Set(ENVIRONMENT_VARIABLES.map((variable) => variable.name));
 
-type Environment = Readonly<Record<string, string | undefined>>;
+/** The variables a deployment sets, registered or not: the typo warnings look at every name. */
+type DeploymentVariables = Readonly<Record<string, string | undefined>>;
 
-function isSet(env: Environment, name: string): boolean {
+function isSet(env: DeploymentVariables, name: string): boolean {
   return !!env[name]?.trim();
 }
 
@@ -598,7 +618,7 @@ function withinOneEdit(a: string, b: string): boolean {
  * Surfer reads, which Surfer would silently ignore. Names only: no value is
  * ever quoted.
  */
-export function environmentNameWarnings(env: Environment): string[] {
+export function environmentNameWarnings(env: DeploymentVariables): string[] {
   const warnings: string[] = [];
   for (const variable of ENVIRONMENT_VARIABLES) {
     if (!isSet(env, variable.name)) continue;

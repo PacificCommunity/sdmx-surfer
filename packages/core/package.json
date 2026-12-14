@@ -17,6 +17,7 @@
     "./routes/app-routes": "./src/entries/routes/app-routes.ts",
     "./auth": "./src/entries/auth.ts",
     "./csrf": "./src/entries/csrf.ts",
+    "./env": "./src/entries/env.ts",
     "./login-redirect": "./src/entries/login-redirect.ts",
     "./dashboard/types": "./src/entries/dashboard/types.ts",
     "./dashboard/authoring": "./src/entries/dashboard/authoring.ts",

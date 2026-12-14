@@ -8,6 +8,9 @@
 // Each built-in reads its settings when it is used, not when it is made, so
 // the deployment's environment (or a test's) is the one in force.
 
+import { processEnvironment } from "./env";
+import type { Environment } from "./env";
+import type { EnvironmentVariableName } from "./environment-variables";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGateway, gateway } from "@ai-sdk/gateway";
 import { createGoogle } from "@ai-sdk/google";
@@ -26,8 +29,6 @@ import type { ModelRoute } from "./stack";
  * it: "platform-<id>" for the platform's gateway, "byok" for a user's own key.
  */
 export type KeySource = "byok" | `platform-${string}`;
-
-type Environment = Readonly<Record<string, string | undefined>>;
 
 /** The key source of the platform's turns through a gateway. */
 export function platformKeySource(modelGateway: ModelGateway): KeySource {
@@ -124,7 +125,7 @@ function reportedUsd(value: unknown): number | null {
 }
 
 /** A setting given as an option, else read from its variable; undefined when neither is set. */
-function setting(option: string | undefined, env: Environment, variable: string): string | undefined {
+function setting(option: string | undefined, env: Environment, variable: EnvironmentVariableName): string | undefined {
   return option?.trim() || env[variable]?.trim() || undefined;
 }
 
@@ -193,7 +194,7 @@ function createVercelGateway(env: Environment, options: VercelGatewayOptions): M
 
 /** The Vercel AI Gateway: one key for every provider; cost as Vercel billed it; zero data retention where the model has it. */
 export function vercelGateway(options: VercelGatewayOptions = {}): ModelGateway {
-  return createVercelGateway(process.env, options);
+  return createVercelGateway(processEnvironment(), options);
 }
 
 export interface OpenRouterGatewayOptions {
@@ -252,7 +253,7 @@ function createOpenRouterGateway(env: Environment, options: OpenRouterGatewayOpt
 
 /** OpenRouter: one key for every provider; cost as OpenRouter reports it; no data collection, zero data retention where the model has it. */
 export function openRouterGateway(options: OpenRouterGatewayOptions = {}): ModelGateway {
-  return createOpenRouterGateway(process.env, options);
+  return createOpenRouterGateway(processEnvironment(), options);
 }
 
 export interface CloudflareGatewayOptions {
@@ -314,7 +315,7 @@ function createCloudflareGateway(env: Environment, options: CloudflareGatewayOpt
 
 /** Cloudflare AI Gateway in front of each provider's API, on the platform's provider keys; cost at list price. */
 export function cloudflareGateway(options: CloudflareGatewayOptions = {}): ModelGateway {
-  return createCloudflareGateway(process.env, options);
+  return createCloudflareGateway(processEnvironment(), options);
 }
 
 // Each provider's own SDK and the platform's key for it. Privacy is
@@ -346,7 +347,7 @@ function createDirectModels(env: Environment): ModelGateway {
  * the OpenAI key at an OpenAI-compatible server); cost at list price.
  */
 export function directModels(): ModelGateway {
-  return createDirectModels(process.env);
+  return createDirectModels(processEnvironment());
 }
 
 /** The built-in gateway a route names, reading its settings from `env`. */

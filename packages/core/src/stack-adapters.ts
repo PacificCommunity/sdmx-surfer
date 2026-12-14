@@ -10,13 +10,12 @@
 // choice for its service is not a valid one, even when the app supplies that
 // part: the variable is then a mistake either way.
 
+import type { Environment } from "./env";
 import { builtInBotProtection } from "./bot-protection-adapters";
 import { builtInEmail } from "./email-transport";
 import { builtInGateway } from "./model-gateways";
 import { botProtectionChoice, emailChoice, modelRouteChoice } from "./stack";
 import type { BotProtection, EmailTransport, ModelChoice, ModelGateway, SurferStack } from "./define-stack";
-
-type Environment = Readonly<Record<string, string | undefined>>;
 
 /** The platform default when neither PLATFORM_MODEL nor the gateway names one. */
 const DEFAULT_PLATFORM_MODEL: ModelChoice = { provider: "anthropic", model: "claude-sonnet-5-5" };

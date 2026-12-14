@@ -5,11 +5,12 @@
  * script can embed outside Next.
  */
 
+import { readEnv } from "./env";
 import { embed as aiEmbed, embedMany as aiEmbedMany } from "ai";
 import { createGoogle } from "@ai-sdk/google";
 
 function getEmbeddingModel() {
-  const apiKey = process.env.GOOGLE_AI_API_KEY;
+  const apiKey = readEnv("GOOGLE_AI_API_KEY");
   if (!apiKey) {
     throw new Error("GOOGLE_AI_API_KEY is required for semantic search");
   }

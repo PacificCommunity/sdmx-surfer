@@ -39,6 +39,8 @@
  * directly; `auth.` does the lookups.
  */
 
+import { readEnv } from "./env";
+
 /** Normalise a domain for storage and comparison. */
 export function normaliseDomain(raw: string): string {
   return raw.trim().toLowerCase().replace(/^@/, "").replace(/\.$/, "");
@@ -188,7 +190,7 @@ const OPENABLE_PROVIDERS = new Set(["google", "microsoft-entra-id", "github"]);
  */
 export function openSignupProviders(): Set<string> {
   const open = new Set<string>();
-  for (const entry of (process.env.AUTH_OPEN_SIGNUP_PROVIDERS || "").split(",")) {
+  for (const entry of (readEnv("AUTH_OPEN_SIGNUP_PROVIDERS") || "").split(",")) {
     const id = entry.trim().toLowerCase();
     if (!id) continue;
     if (!OPENABLE_PROVIDERS.has(id)) {
@@ -231,7 +233,7 @@ export function signupIsOpenFor(provider: string | null | undefined): boolean {
  * ownership of the address through a provider that verifies it.
  */
 export function bootstrapAdminEmails(): string[] {
-  return (process.env.AUTH_BOOTSTRAP_ADMINS || "")
+  return (readEnv("AUTH_BOOTSTRAP_ADMINS") || "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter((e) => e.includes("@"));

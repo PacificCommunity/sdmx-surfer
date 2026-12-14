@@ -1,3 +1,5 @@
+import { readEnv } from "@sdmx-surfer/core/env";
+
 const DEFAULT_DAILY_TURNS = 10;
 
 /**
@@ -6,7 +8,7 @@ const DEFAULT_DAILY_TURNS = 10;
  * builder and the snapshot chat alike, so builder use counts against it too.
  */
 export function snapshotDailyTurns(): number {
-  const v = Number(process.env.SNAPSHOT_CHAT_DAILY_TURNS ?? "");
+  const v = Number(readEnv("SNAPSHOT_CHAT_DAILY_TURNS") ?? "");
   if (!Number.isFinite(v) || v <= 0) return DEFAULT_DAILY_TURNS;
   return Math.floor(v);
 }

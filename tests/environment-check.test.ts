@@ -70,7 +70,9 @@ describe("checkEnvironment", () => {
 
   it("warns about a name one typo away from a variable it reads, never quoting the value", () => {
     const { SMTP_URL, ...rest } = COMPLETE;
-    const { warnings } = checkEnvironment({ ...rest, SMTP_URI: SMTP_URL, CRON_SECERT: "c" }, STACK);
+    // Any name, registered or not, as a deployment may set (process.env is assignable to the argument).
+    const env: Readonly<Record<string, string | undefined>> = { ...rest, SMTP_URI: SMTP_URL, CRON_SECERT: "c" };
+    const { warnings } = checkEnvironment(env, STACK);
     expect(warnings).toContain("SMTP_URI is not a variable Surfer reads: did you mean SMTP_URL?");
     expect(warnings).toContain("CRON_SECERT is not a variable Surfer reads: did you mean CRON_SECRET?");
     expect(warnings.join("\n")).not.toContain("mail.example.org");

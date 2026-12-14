@@ -14,6 +14,8 @@
 // loaded and the app's stack, so the rules are testable without touching the
 // process.
 
+import type { Environment } from "./env";
+import type { EnvironmentVariableName } from "./environment-variables";
 import { gatewayHeaders } from "./mcp-connection";
 import { authSecret, configuredAppUrl } from "./auth-env";
 import { databaseChoice } from "./stack";
@@ -23,8 +25,6 @@ import { hasListPrice } from "./model-pricing";
 import type { BotProtection, EmailTransport, SurferStack } from "./define-stack";
 import type { DatabaseChoice } from "./stack";
 import type { StackModels } from "./stack-adapters";
-
-type Environment = Readonly<Record<string, string | undefined>>;
 
 /** The stack's services; each null when its variable names an invalid choice (a problem names it). */
 export interface StackReport {
@@ -42,7 +42,7 @@ export interface EnvironmentReport {
   warnings: string[];
 }
 
-function isSet(env: Environment, name: string): boolean {
+function isSet(env: Environment, name: EnvironmentVariableName): boolean {
   return !!env[name]?.trim();
 }
 

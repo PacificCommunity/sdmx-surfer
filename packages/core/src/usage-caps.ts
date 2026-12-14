@@ -14,6 +14,8 @@
 //
 // See docs/prototype-to-production.md §6.1 / §7.2.
 
+import { readEnv } from "./env";
+import type { EnvironmentVariableName } from "./environment-variables";
 import { db } from "./db";
 import { usageLogs, dashboardSessions } from "./db/schema";
 import { and, eq, gte, isNull, isNotNull, ne, sql } from "drizzle-orm";
@@ -23,14 +25,14 @@ const DEFAULT_DAILY_TURNS = 20;
 const DEFAULT_MAX_DASHBOARDS = 5;
 const DEFAULT_BUDGET_USD = 1000;
 
-function intEnv(name: string, fallback: number): number {
-  const v = Number(process.env[name] ?? "");
+function intEnv(name: EnvironmentVariableName, fallback: number): number {
+  const v = Number(readEnv(name) ?? "");
   if (!Number.isFinite(v) || v <= 0) return fallback;
   return Math.floor(v);
 }
 
-function numEnv(name: string, fallback: number): number {
-  const v = Number(process.env[name] ?? "");
+function numEnv(name: EnvironmentVariableName, fallback: number): number {
+  const v = Number(readEnv(name) ?? "");
   if (!Number.isFinite(v) || v <= 0) return fallback;
   return v;
 }
@@ -52,7 +54,7 @@ export function aiBudgetCapUsd(): number {
 // fresh budget window, e.g. at beta launch, without disturbing the admin
 // analytics epoch.
 function aiBudgetEpoch(): Date {
-  const raw = process.env.AI_BUDGET_EPOCH;
+  const raw = readEnv("AI_BUDGET_EPOCH");
   if (raw) {
     const d = new Date(raw);
     if (!Number.isNaN(d.getTime())) return d;

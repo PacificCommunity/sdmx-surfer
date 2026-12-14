@@ -23,6 +23,8 @@
 // `surfer` command resolve a choice without touching the process.
 
 import type { ModelChoice } from "./define-stack";
+import type { Environment } from "./env";
+import type { EnvironmentVariableName } from "./environment-variables";
 
 export const DATABASE_DRIVERS = ["neon-http", "postgres"] as const;
 export type DatabaseDriver = (typeof DATABASE_DRIVERS)[number];
@@ -52,11 +54,9 @@ export interface ModelRouteChoice {
   platformModel: ModelChoice | null;
 }
 
-type Environment = Readonly<Record<string, string | undefined>>;
-
 function chosen<T extends string>(
   env: Environment,
-  name: string,
+  name: EnvironmentVariableName,
   allowed: readonly T[],
   fallback: T,
 ): T {

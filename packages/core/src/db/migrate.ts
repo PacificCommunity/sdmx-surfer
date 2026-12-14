@@ -1,3 +1,4 @@
+import { processEnvironment } from "../env";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
@@ -55,7 +56,7 @@ export function migrationTags(
 }
 
 function connect(): DatabaseConnection {
-  const database = databaseChoice(process.env);
+  const database = databaseChoice(processEnvironment());
   if (database.url === null) {
     throw new Error("No database to migrate: set DATABASE_URL (or POSTGRES_URL_NON_POOLING / POSTGRES_URL)");
   }

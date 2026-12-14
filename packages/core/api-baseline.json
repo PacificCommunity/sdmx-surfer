@@ -11,6 +11,7 @@
     "./routes/app-routes": "framework",
     "./auth": "supported",
     "./csrf": "supported",
+    "./env": "supported",
     "./login-redirect": "supported",
     "./dashboard/types": "supported",
     "./dashboard/authoring": "supported",
@@ -86,6 +87,9 @@
     },
     "./csrf": {
       "checkCsrf": "function (req: Request, options?: { strict?: boolean; }) => Response | null"
+    },
+    "./env": {
+      "readEnv": "function (name: EnvironmentVariableName) => string | undefined"
     },
     "./login-redirect": {
       "loginPathWithCallback": "function (callbackPath: string) => string"

@@ -18,6 +18,8 @@
  */
 
 import { createHash, timingSafeEqual } from "node:crypto";
+import { processEnvironment } from "./env";
+import type { Environment } from "./env";
 import type { SurferProfile } from "./profile/types";
 
 /** The domain of the deployment's trainee addresses. */
@@ -70,7 +72,7 @@ export function trainingClaimThrottled(failures: {
 
 /** Is training access switched on, with a code to check against? */
 export function trainingEnabled(
-  env: Record<string, string | undefined> = process.env,
+  env: Environment = processEnvironment(),
 ): boolean {
   return env.TRAINING_MODE === "1" && (env.TRAINING_ACCESS_CODE ?? "").trim() !== "";
 }

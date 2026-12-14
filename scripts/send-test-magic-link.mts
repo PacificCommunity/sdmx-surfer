@@ -20,6 +20,7 @@ config({ path: ".env.local" });
 
 import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
+import { processEnvironment } from "@sdmx-surfer/core/internal/env";
 import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "@sdmx-surfer/core/internal/magic-link-email";
 import { stackEmail } from "@sdmx-surfer/core/internal/stack-adapters";
 // The app's configuration and stack, by path: their aliases resolve only in
@@ -35,9 +36,9 @@ const { values } = parseArgs({
   },
 });
 
-if (values.from) process.env.EMAIL_FROM = values.from;
-const transport = stackEmail(stack, process.env);
-const from = process.env.EMAIL_FROM;
+const env = values.from ? { ...processEnvironment(), EMAIL_FROM: values.from } : processEnvironment();
+const transport = stackEmail(stack, env);
+const from = env.EMAIL_FROM;
 if (!values.to?.length || !from) {
   console.error("Need --to and EMAIL_FROM (or --from).");
   process.exit(1);

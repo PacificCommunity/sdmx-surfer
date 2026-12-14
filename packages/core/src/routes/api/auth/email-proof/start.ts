@@ -1,3 +1,4 @@
+import { readEnv } from "../../../../env";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, count, eq, gte, lt } from "drizzle-orm";
@@ -152,7 +153,7 @@ export async function POST(req: Request) {
   });
   res.cookies.set(EMAIL_PROOF_COOKIE, emailProofCookieValue(proof.id, secret), {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: readEnv("NODE_ENV") === "production",
     sameSite: "lax",
     path: EMAIL_PROOF_COOKIE_PATH,
     // Covers the wait for the email plus the completion window after it.

@@ -14,12 +14,12 @@
 // Each transport reads its settings when it sends, not when it is made, so
 // the deployment's environment (or a test's) is the one in force.
 
+import { processEnvironment } from "./env";
+import type { Environment } from "./env";
 import { createTransport } from "nodemailer";
 import { Resend } from "resend";
 import type { EmailTransport } from "./define-stack";
 import type { EmailTransportChoice } from "./stack";
-
-type Environment = Readonly<Record<string, string | undefined>>;
 
 /** The sender when EMAIL_FROM is not set. */
 const FALLBACK_FROM = "noreply@example.com";
@@ -55,7 +55,7 @@ function createResendEmail(env: Environment, options: ResendEmailOptions): Email
 
 /** Email through the Resend API. */
 export function resendEmail(options: ResendEmailOptions = {}): EmailTransport {
-  return createResendEmail(process.env, options);
+  return createResendEmail(processEnvironment(), options);
 }
 
 export interface SmtpEmailOptions {
@@ -79,7 +79,7 @@ function createSmtpEmail(env: Environment, options: SmtpEmailOptions): EmailTran
 
 /** Email through any SMTP server. */
 export function smtpEmail(options: SmtpEmailOptions = {}): EmailTransport {
-  return createSmtpEmail(process.env, options);
+  return createSmtpEmail(processEnvironment(), options);
 }
 
 function createLogEmail(env: Environment): EmailTransport {
@@ -115,7 +115,7 @@ function createLogEmail(env: Environment): EmailTransport {
 
 /** Email printed to the server console, for local development; refuses to send in production. */
 export function logEmail(): EmailTransport {
-  return createLogEmail(process.env);
+  return createLogEmail(processEnvironment());
 }
 
 /** The built-in transport EMAIL_TRANSPORT names, reading its settings from `env`. */

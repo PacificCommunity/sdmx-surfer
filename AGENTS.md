@@ -52,6 +52,7 @@ flowchart LR
 - `packages/country-snapshots/src/`: the plugin's engine, `components/`, `pages/` and `routes/`.
 - `app/`: the PDH app's route files, generated except `layout.tsx`, `globals.css` and `pdh-preview/`. `apps/reference/` is the reference app, laid out the same way.
 - `profiles/pdh/`, `content/country-snapshots/`: PDH's profile and snapshot content.
+- `examples/consumer/`: a neutral app with a community plugin (`@example/hello`) that imports only supported entries; it is outside the workspaces and only ever built from the packed tarballs (`scripts/packed-install.sh consumer`).
 - `models/`: generated JSON indexes (tracked). `models/granite-embedding-small-r2/` is untracked and unused.
 
 ## Development Commands
@@ -66,7 +67,7 @@ npm run build-coverage # incremental models/dataflow-coverage.json (--force, --o
 npm run report:provenance            # read-only diagnostic
 npm run surfer -- routes sync        # rewrite app/ from the route manifests; `routes check` reports drift
 npm run surfer -- check              # the app's configuration, as withSurfer() checks it, its route files and brand stylesheet, outside Next; --env adds the deployment stack and its variables
-scripts/packed-install.sh [reference] [pdh]   # install the packed packages into copies of the apps outside the workspace and check them (~4 GB: set PACKED_INSTALL_DIR to a disk path)
+scripts/packed-install.sh [reference] [pdh] [consumer]   # install the packed packages into copies of the apps (and the example consumer) outside the workspace and check them; default all three (~6 GB: set PACKED_INSTALL_DIR to a disk path)
 (cd apps/reference && npm run build)  # the reference app; dev, build and surfer work the same there
 npx drizzle-kit generate             # new migration from packages/core/src/db/schema.ts (no npm script)
 ```
@@ -102,7 +103,8 @@ Do not run any of these without being asked.
   - Scripts must load dotenv **before** dynamically importing `packages/core/src/db`.
   - `tests/postgres.integration.test.ts` runs on a throwaway Postgres when `TEST_DATABASE_URL` is set (CI's `postgres` job); it drops the database's schemas first.
 - **Logging/usage:** `createRequestLogger(userId, sessionId)` (`packages/core/src/logger.ts`) writes `usage_logs` and swallows its own errors. `session_id` has an FK to `dashboard_sessions`, so snapshot chat passes `"anonymous"`. Caps live in `packages/core/src/usage-caps.ts` and `packages/country-snapshots/src/turn-cap.ts`.
-- **Secrets:** BYOK keys go through `packages/core/src/encryption.ts` (AES-256-GCM, per-provider HMAC key from `ENCRYPTION_SECRET`; decryption also tries `ENCRYPTION_SECRET_PREVIOUS`). An unreadable key logs a warning without key material and falls back to the platform key. The settings keys API flags it `unreadable`, and the builder hides its BYOK models. Read env vars from `process.env`. Never hardcode gateway URLs, and never put secrets in `NEXT_PUBLIC_*`.
+- **Secrets:** BYOK keys go through `packages/core/src/encryption.ts` (AES-256-GCM, per-provider HMAC key from `ENCRYPTION_SECRET`; decryption also tries `ENCRYPTION_SECRET_PREVIOUS`). An unreadable key logs a warning without key material and falls back to the platform key. The settings keys API flags it `unreadable`, and the builder hides its BYOK models. Never hardcode gateway URLs, and never put secrets in `NEXT_PUBLIC_*`.
+- **Environment variables:** read them with `readEnv("NAME")` (`packages/core/src/env.ts`; `@sdmx-surfer/core/env` outside core), or take an `Environment` argument in a pure function (callers pass `processEnvironment()`); both accept only names registered in `packages/core/src/environment-variables.ts`, so a new variable is a type error until registered. `eslint.config.mjs` forbids `process.env` outside `env.ts` and `tests/`. To add one: an entry in the registry (group, status, meaning, default, `secret`; `readBy` when a library reads it rather than our code), a row in `docs/environment-variables.md` (not for `platform`/`test`), a line in `.env.example` when a deployment sets it. Client code is the exception: Next inlines only the literal `process.env.NEXT_PUBLIC_X` / `process.env.NODE_ENV` into the browser (a `readEnv` call there reads nothing), so the lint rule allows exactly those literals and the name still needs its entry. Alias and default rules live in one helper each (`auth-env.ts` for `AUTH_*`/`NEXTAUTH_*`, `databaseChoice` for the database URL order).
 - **AI Gateway options:** `providerOptionsFor` (`packages/core/src/model-router.ts`) sends `zeroDataRetention` for models flagged in `packages/core/src/platform-models.ts` and `disallowPromptTraining` on every gateway request. A new platform model needs its `zeroDataRetention` flag checked live.
 - **Prompt caching:** `cacheControl` must sit on message-level `providerOptions`, because on the `streamText` call it is silently ignored. `packages/country-snapshots/src/chat-assembly.ts` builds the snapshot cache prefix; its stable system message is the same on every page of a mode. The builder's nudge goes after the cached base block (`routes/api/chat.ts`), so nudge steps still read the cache.
 - **Package boundaries:** core imports neither UI nor a plugin, UI imports no plugin, and no package imports an app file (`eslint.config.mjs`, `tests/package-boundaries.test.ts`, which also keeps the snapshot content out of client components). Each package and app declares every package it imports (`tests/package-dependencies.test.ts`): undeclared imports resolve in the workspace but not in a scoped install such as Vercel's.
@@ -119,13 +121,13 @@ Do not run any of these without being asked.
 ## Important Files
 - `packages/core/src/routes/api/chat.ts`: the builder agent loop.
 - `packages/core/src/model-router.ts`: platform, BYOK and AI Gateway model choice.
-- `packages/core/src/mcp-client.ts`: the app's shared MCP client; `packages/core/src/mcp-connection.ts`: gateway calls for scripts and commands, under providers passed in.
+- `packages/core/src/gateway-operations.ts`: every gateway call Surfer's own code makes, typed to the contract with checked answers; reached through `sharedGateway` (`mcp-client.ts`, the app's shared connection) or `withGateway` (`mcp-connection.ts`, scripts and commands, under providers passed in). The agent's tools (`sharedMcpTools`) stay schema-driven; raw tool calls elsewhere fail `tests/gateway-contract.test.ts`.
 - `packages/core/src/mcp-tool-policy.ts`: tool allowlist (`MCP_TOOL_ALLOWLIST`).
 - `packages/core/src/dashboard-authoring.ts`, `packages/core/src/dashboard-schema.ts`, `packages/core/src/dashboard-safety.ts`: config pipeline and safety checks.
 - `packages/core/src/auth.ts`, `packages/core/src/auth.config.ts`, `proxy.ts`, `packages/core/src/admission.ts`, `packages/core/src/csrf.ts`: authentication and access.
 - `packages/core/src/endpoints-registry.ts`, `packages/core/src/proxied-hosts.ts`, `packages/core/src/content-security-policy.ts`, `next.config.ts`: providers, proxying and CSP (`serverExternalPackages: ["@ai-sdk/mcp"]`).
 - `packages/core/src/db/schema.ts`: the Drizzle schema.
-- `docs/environment-variables.md`: every variable read, from the registry `packages/core/src/environment-variables.ts` (`tests/environment-variables.test.ts` holds code, registry, doc and `.env.example` together). `AUTH_URL`/`AUTH_SECRET` are canonical, `NEXTAUTH_*` aliases; `USE_AI_GATEWAY` is deprecated for `MODEL_GATEWAY=vercel`; the training variables are experimental. `.env.example` is the commented starting point. Only `.env*.local` is gitignored, so never create a plain `.env`.
+- `docs/environment-variables.md`: every variable read, from the registry `packages/core/src/environment-variables.ts` (read only through `packages/core/src/env.ts`; `tests/environment-variables.test.ts` holds registry, doc and `.env.example` together and shows the lint rule firing). `AUTH_URL`/`AUTH_SECRET` are canonical, `NEXTAUTH_*` aliases; `USE_AI_GATEWAY` is deprecated for `MODEL_GATEWAY=vercel`; the training variables are experimental. `.env.example` is the commented starting point. Only `.env*.local` is gitignored, so never create a plain `.env`.
 - Docs you can trust:
   - `docs/current-architecture.md`: routes, access, persistence, publication. It does not cover Country Snapshots; for that see `docs/superpowers/specs/2026-06-08-country-snapshots-design.md`.
   - `docs/technical-reference.md`
@@ -159,7 +161,7 @@ Do not run any of these without being asked.
   - No real network, DB or MCP calls.
 - Coverage is mostly core logic, `packages/core/src/coverage`, the snapshot plugin and import scripts, and the structural tests (boundaries, dependencies, route files, the packages' API baseline). A few route handlers are tested by calling the exported handler with mocked `@sdmx-surfer/core/internal/auth` and `@sdmx-surfer/core/internal/db`: `sdmx-proxy`, `cron/retention`, `settings/keys` and `countrysnapshots/fork`. There are no component, DB-integration or e2e tests.
   - When generated-catalogue shapes change, update the inline mocks in `tests/country-snapshots/*`.
-- CI: `.github/workflows/ci.yml` runs lint, tests and the webpack build on pull requests and pushes to `main`, and `scripts/packed-install.sh` for both apps; `refresh-index.yml` refreshes `models/*.json` daily. Before calling work done, run `npm run lint`, `npm test` and `npm run build` yourself. For UI changes, also check the affected route in `npm run dev`: `/`, `/builder`, `/dashboard/[id]`, `/p/[id]`, `/gallery`, `/countrysnapshots`.
+- CI: `.github/workflows/ci.yml` runs lint, tests and the webpack build on pull requests and pushes to `main`, and `scripts/packed-install.sh` for both apps and the example consumer; `refresh-index.yml` refreshes `models/*.json` daily. Before calling work done, run `npm run lint`, `npm test` and `npm run build` yourself. For UI changes, also check the affected route in `npm run dev`: `/`, `/builder`, `/dashboard/[id]`, `/p/[id]`, `/gallery`, `/countrysnapshots`.
 - There is no coverage threshold. Add tests for consumer-visible logic in core, especially auth/admission, safety, caps and config compilation.
 
 <!-- VERCEL BEST PRACTICES START -->

@@ -1,3 +1,4 @@
+import { readEnv } from "../../../env";
 import { NextResponse } from "next/server";
 import { cronAuthorized, runRetention } from "../../../retention";
 
@@ -8,7 +9,7 @@ import { cronAuthorized, runRetention } from "../../../retention";
 // Vercel Cron, not a signed-in browser, so the CRON_SECRET bearer is the gate.
 
 export async function GET(req: Request) {
-  if (!cronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET)) {
+  if (!cronAuthorized(req.headers.get("authorization"), readEnv("CRON_SECRET"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
