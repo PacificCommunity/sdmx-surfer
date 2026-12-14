@@ -6,17 +6,17 @@ export class DashboardErrorBoundary extends Component<
   { children: ReactNode; onError?: (error: string) => void },
   { error: Error | null }
 > {
-  state: { error: Error | null } = { error: null };
+  override state: { error: Error | null } = { error: null };
 
   static getDerivedStateFromError(error: Error) {
     return { error };
   }
 
-  componentDidCatch(error: Error) {
+  override componentDidCatch(error: Error) {
     this.props.onError?.(error.message);
   }
 
-  componentDidUpdate(prevProps: Readonly<{ children: ReactNode }>) {
+  override componentDidUpdate(prevProps: Readonly<{ children: ReactNode }>) {
     // When the preview receives a new dashboard tree after an AI repair or JSON edit,
     // clear the previous render error so the new config gets a chance to mount.
     if (this.state.error && prevProps.children !== this.props.children) {
@@ -24,7 +24,7 @@ export class DashboardErrorBoundary extends Component<
     }
   }
 
-  render() {
+  override render() {
     if (this.state.error) {
       const rawMsg = this.state.error.message;
       const isDataError = rawMsg.includes("toFixed") ||

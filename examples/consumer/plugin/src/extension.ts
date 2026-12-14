@@ -33,7 +33,8 @@ const HELLO_ROUTES: RouteManifest = {
       note: "Answered per request rather than prerendered at build, as an API route that reads the deployment should be.",
     },
   ],
-  // The route does its own work without a user, so the sign-in proxy leaves it alone.
+  // The route does its own work without a user, so the sign-in proxy leaves
+  // it alone once the app approves the path (ROUTES.approvedPublicPaths).
   publicPaths: ["api/hello"],
 };
 

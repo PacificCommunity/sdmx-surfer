@@ -249,7 +249,8 @@ check_app() {
   echo "/login 200, / 307"
   if [ "$app" = consumer ]; then
     # The plugin's page is behind sign-in; its API route is one of its
-    # publicPaths, so the proxy lets it through and the app's module answers.
+    # publicPaths, which the app approves in surfer.routes.ts, so the proxy
+    # lets it through and the app's module answers.
     [ "$hello" = 307 ] || { tail -20 "$dir/dev.log"; fail "consumer: /hello answered $hello, not the sign-in redirect"; }
     grep -qF '"greeting":"Hello from an example statistics office"' <<<"$hello_api" ||
       { tail -20 "$dir/dev.log"; fail "consumer: /api/hello answered $hello_api"; }

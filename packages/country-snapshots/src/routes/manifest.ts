@@ -58,6 +58,7 @@ export const COUNTRY_SNAPSHOTS_ROUTES: RouteManifest = {
   ],
   // Its API routes call auth() themselves and answer fetches with a JSON
   // 401, except the fork POST form, which sends a signed-out user to /login
-  // with the snapshot page they came from as the callback.
+  // with the snapshot page they came from as the callback. The app approves
+  // the path in its ROUTES.approvedPublicPaths before the proxy opens it.
   publicPaths: ["api/countrysnapshots"],
 };

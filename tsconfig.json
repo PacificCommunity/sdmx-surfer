@@ -41,7 +41,13 @@
       "@sdmx-surfer/country-snapshots-copy": [
         "./content/country-snapshots/copy.ts"
       ]
-    }
+    },
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true
   },
   "include": [
     "next-env.d.ts",

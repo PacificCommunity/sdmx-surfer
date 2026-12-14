@@ -27,7 +27,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { botProtectionBrowserModule } from "../bot-protection-adapters";
-import { appModules, appStyles, routeManifests } from "../routes/app-routes";
+import { appModules, appStyles, openedPublicPaths, routeManifests } from "../routes/app-routes";
 import type { SurferStack } from "../define-stack";
 import type { AppRoutes, RouteFile, RouteManifest, SegmentConfig } from "../routes/types";
 
@@ -162,21 +162,15 @@ function checkPublicPaths(manifests: readonly RouteManifest[]): void {
 
 /**
  * The proxy matcher: every path except Next's own files, the app's public
- * assets and the manifests' public paths, each matched on whole segments.
+ * assets, core's and UI's public paths and the extensions' public paths the
+ * app approved (ROUTES.approvedPublicPaths), each matched on whole segments.
  * There is always at least one exception, so the lookahead is never empty
  * (an empty one would match no path and leave the whole app unprotected).
  */
 export function proxyMatcher(routes: AppRoutes): string {
   for (const asset of routes.publicAssets) checkPathPrefix(asset, "Public asset");
-  const manifests = routeManifests(routes);
-  checkPublicPaths(manifests);
-  const exceptions = [
-    ...new Set([
-      ...NEXT_PUBLIC_PATHS,
-      ...routes.publicAssets,
-      ...manifests.flatMap((manifest) => manifest.publicPaths ?? []),
-    ]),
-  ];
+  checkPublicPaths(routeManifests(routes));
+  const exceptions = [...new Set([...NEXT_PUBLIC_PATHS, ...routes.publicAssets, ...openedPublicPaths(routes)])];
   return "/((?!" + exceptions.map((path) => path.replaceAll(".", "\\.") + "(?:/|$)").join("|") + ").*)";
 }
 

@@ -69,7 +69,7 @@
       "SurferPlugin": "export interface SurferPlugin { id: string; name: string; apiVersion: number; nav: readonly NavContribution[]; }"
     },
     "./routes": {
-      "AppRoutes": "export interface AppRoutes { manifests: readonly RouteManifest[]; extensions: readonly SurferExtension[]; publicAssets: readonly string[]; }",
+      "AppRoutes": "export interface AppRoutes { manifests: readonly RouteManifest[]; extensions: readonly SurferExtension[]; publicAssets: readonly string[]; approvedPublicPaths: Readonly<Record<string, Readonly<Record<string, string>>>>; }",
       "RouteFile": "export interface RouteFile { file: string; module: string; exports: readonly string[]; segment?: SegmentConfig; note?: string; }",
       "RouteManifest": "export interface RouteManifest { source: string; plugin?: string; files: readonly RouteFile[]; publicPaths?: readonly string[]; }",
       "SegmentConfig": "export interface SegmentConfig { runtime?: \"nodejs\" | \"edge\"; dynamic?: \"auto\" | \"force-dynamic\" | \"error\" | \"force-static\"; maxDuration?: number; revalidate?: number | false; }",

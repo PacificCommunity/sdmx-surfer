@@ -14,4 +14,9 @@ export const ROUTES: AppRoutes = {
   manifests: [CORE_ROUTES, UI_ROUTES],
   extensions: [HELLO],
   publicAssets: [],
+  approvedPublicPaths: {
+    hello: {
+      "api/hello": "The greeting and the product name, which the app shows to anyone anyway; it reads nothing about the visitor.",
+    },
+  },
 };

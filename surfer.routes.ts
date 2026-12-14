@@ -21,4 +21,12 @@ export const ROUTES: AppRoutes = {
   extensions: [COUNTRY_SNAPSHOTS],
   // The PDH logos and pattern on the sign-in page, before anyone signs in.
   publicAssets: ["brand"],
+  approvedPublicPaths: {
+    countrysnapshots: {
+      "api/countrysnapshots":
+        "The snapshot chat, fork and log APIs. Nothing is served signed out: each handler checks the " +
+        "request's origin and sign-in itself and answers with a JSON 401 (the fork form sends the " +
+        "visitor to /login), where the proxy's sign-in redirect would break the page's fetches.",
+    },
+  },
 };

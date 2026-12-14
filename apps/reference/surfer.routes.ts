@@ -10,4 +10,5 @@ export const ROUTES: AppRoutes = {
   manifests: [CORE_ROUTES, UI_ROUTES],
   extensions: [],
   publicAssets: [],
+  approvedPublicPaths: {},
 };

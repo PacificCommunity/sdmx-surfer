@@ -41,6 +41,33 @@ export function appPackages(routes: AppRoutes): string[] {
   return [...new Set(routeManifests(routes).map((manifest) => manifest.source))];
 }
 
+/**
+ * The access label the app gave a public path of one of its extensions in
+ * ROUTES.approvedPublicPaths; undefined when it gave none, or a blank one,
+ * which approves nothing.
+ */
+export function publicPathApproval(routes: AppRoutes, pluginId: string, path: string): string | undefined {
+  // Own keys only: a path such as "constructor" must not find Object's.
+  const approvals = Object.hasOwn(routes.approvedPublicPaths, pluginId) ? routes.approvedPublicPaths[pluginId] : undefined;
+  const label = approvals !== undefined && Object.hasOwn(approvals, path) ? approvals[path] : undefined;
+  return label === undefined || label.trim() === "" ? undefined : label;
+}
+
+/**
+ * The path prefixes the sign-in proxy leaves alone, besides Next's files and
+ * the public assets: core's and UI's public paths, and each extension's that
+ * the app approved. withSurfer() refuses an unapproved one; leaving it out
+ * here as well means a proxy that `surfer routes sync` writes never opens it.
+ */
+export function openedPublicPaths(routes: AppRoutes): string[] {
+  return [
+    ...routes.manifests.flatMap((manifest) => manifest.publicPaths ?? []),
+    ...routes.extensions.flatMap(({ plugin, routes: manifest }) =>
+      (manifest.publicPaths ?? []).filter((path) => publicPathApproval(routes, plugin.id, path) !== undefined),
+    ),
+  ];
+}
+
 /** A module path relative to the app, with forward slashes and no leading "./"; throws when it leaves the app. */
 function appRelative(file: string, what: string): string {
   const normalized = path.posix.normalize(file.replaceAll("\\", "/"));

@@ -52,6 +52,8 @@ export interface RouteManifest {
    * covers /about and /about/x, not /aboutx). Each must lead to at least one
    * of this manifest's own files and cover no route of another manifest or
    * of the app, so a package can only open routes it provides (cli/routes.ts).
+   * An extension's are opened only once the app approves each in
+   * AppRoutes.approvedPublicPaths.
    */
   publicPaths?: readonly string[];
 }
@@ -89,4 +91,16 @@ export interface AppRoutes {
    * prefixes like publicPaths. Each must exist in public/.
    */
   publicAssets: readonly string[];
+  /**
+   * The public paths of its extensions that the app approves, by plugin id,
+   * then by path as the extension's routes.publicPaths lists it, each with
+   * its access label: what the path exposes to signed-out visitors and why
+   * that may be public, e.g.
+   * { countrysnapshots: { "api/countrysnapshots": "The snapshot chat and fork APIs; each handler checks sign-in itself" } }.
+   * Installing or upgrading a plugin therefore opens no route by itself:
+   * withSurfer() and `surfer check` fail on a public path without an
+   * approval, an approval without a label, and an approval of a path no
+   * extension declares any more, and the proxy opens only approved paths.
+   */
+  approvedPublicPaths: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }

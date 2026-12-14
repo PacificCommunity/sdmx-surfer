@@ -75,10 +75,15 @@ function mapsExtension(overrides: Partial<SurferExtension> = {}, publicPaths?: s
 }
 
 describe("public paths", () => {
+  /** Approvals of the maps extension's paths, each with a label. */
+  const approved = (publicPaths: string[]) => ({
+    maps: Object.fromEntries(publicPaths.map((path) => [path, "Map tiles, which are public data"])),
+  });
   const routes = (publicPaths: string[]): AppRoutes => ({
     manifests: [],
     extensions: [mapsExtension({}, publicPaths)],
     publicAssets: [],
+    approvedPublicPaths: approved(publicPaths),
   });
 
   it("lets an extension open only routes it provides", () => {
@@ -102,6 +107,7 @@ describe("public paths", () => {
         }),
       ],
       publicAssets: [],
+      approvedPublicPaths: approved(publicPaths),
     });
     expect(() => proxyMatcher(withApi(["api"]))).toThrow(
       "@test/maps lists the public path api, which also covers /api/chat from @test/core",
@@ -117,7 +123,7 @@ describe("public paths", () => {
   });
 
   it("still protects the app when no manifest lists a public path", () => {
-    const bare: AppRoutes = { manifests: [{ source: "@test/core", files: [] }], extensions: [], publicAssets: [] };
+    const bare: AppRoutes = { manifests: [{ source: "@test/core", files: [] }], extensions: [], publicAssets: [], approvedPublicPaths: {} };
     expect(signInRequired(bare, "/builder")).toBe(true);
     expect(signInRequired(bare, "/_next/static/a.js")).toBe(false);
   });
@@ -138,6 +144,7 @@ describe("routes sync", () => {
     manifests: [{ source: "@test/pkg", files, publicPaths }],
     extensions: [],
     publicAssets: [],
+    approvedPublicPaths: {},
   });
   const chat = { file: "api/chat/route.ts", module: "@test/pkg/chat", exports: ["POST"], segment: { maxDuration: 300 } };
   const page = { file: "about/page.tsx", module: "@test/pkg/about", exports: ["default", "metadata"] };
@@ -206,9 +213,10 @@ describe("routes sync", () => {
       manifests: [{ source: "@test/pkg", files: [chat] }, { source: "@test/other", files: [chat] }],
       extensions: [],
       publicAssets: [],
+      approvedPublicPaths: {},
     };
     expect(() => planRouteFiles(twice, BARE)).toThrow("app/api/chat/route.ts is listed by both @test/pkg and @test/other");
-    expect(() => checkRoutes(appDir, { manifests: [], extensions: [], publicAssets: ["brand"] }, BARE)).toThrow(
+    expect(() => checkRoutes(appDir, { manifests: [], extensions: [], publicAssets: ["brand"], approvedPublicPaths: {} }, BARE)).toThrow(
       "Public assets not found in public/: brand",
     );
   });
@@ -419,6 +427,56 @@ describe("plugins and their extensions", () => {
       "@sdmx-surfer/profile": "./surfer.config.ts",
       "@sdmx-surfer/country-snapshots-content": "./content/country-snapshots/index.ts",
       "@sdmx-surfer/country-snapshots-copy": "./content/country-snapshots/copy.ts",
+    });
+  });
+
+  describe("public paths, which the app approves one by one", () => {
+    const [snapshots] = PDH_ROUTES.extensions;
+    const snapshotsChat = "/api/countrysnapshots/chat";
+
+    it("refuses a public path the app has not approved, and keeps it behind sign-in", () => {
+      const unapproved: AppRoutes = { ...PDH_ROUTES, approvedPublicPaths: {} };
+      const refusal =
+        "The extension of plugin countrysnapshots makes api/countrysnapshots public (reachable without signing in), " +
+        "which the app has not approved";
+      expect(() => checkPluginRoutes(deployment, unapproved)).toThrow(refusal);
+      expect(() => withSurfer({ appDir: process.cwd(), profile, routes: unapproved })).toThrow(refusal);
+      expect(signInRequired(unapproved, snapshotsChat)).toBe(true);
+    });
+
+    it("accepts an approved one and opens it", () => {
+      expect(() => checkPluginRoutes(deployment, PDH_ROUTES)).not.toThrow();
+      expect(signInRequired(PDH_ROUTES, snapshotsChat)).toBe(false);
+    });
+
+    it("requires an access label", () => {
+      const unlabelled: AppRoutes = { ...PDH_ROUTES, approvedPublicPaths: { countrysnapshots: { "api/countrysnapshots": "  " } } };
+      expect(() => checkPluginRoutes(deployment, unlabelled)).toThrow(
+        "ROUTES.approvedPublicPaths approves api/countrysnapshots for plugin countrysnapshots without an access label",
+      );
+      expect(signInRequired(unlabelled, snapshotsChat)).toBe(true);
+    });
+
+    it("reports an approval that no longer matches what the extension declares", () => {
+      // An upgrade that moves the plugin's public API: the new path needs approving, the old approval goes.
+      const moved: AppRoutes = {
+        ...PDH_ROUTES,
+        extensions: [{ ...snapshots, routes: { ...snapshots.routes, publicPaths: ["api/countrysnapshots/chat"] } }],
+      };
+      expect(() => checkPluginRoutes(deployment, moved)).toThrow(
+        "makes api/countrysnapshots/chat public (reachable without signing in), which the app has not approved",
+      );
+      expect(() => checkPluginRoutes(deployment, moved)).toThrow(
+        "ROUTES.approvedPublicPaths approves api/countrysnapshots for plugin countrysnapshots, " +
+          "whose extension no longer makes it public",
+      );
+      const leftOver: AppRoutes = {
+        ...PDH_ROUTES,
+        approvedPublicPaths: { ...PDH_ROUTES.approvedPublicPaths, maps: { "api/maps": "Map tiles" } },
+      };
+      expect(() => checkPluginRoutes(deployment, leftOver)).toThrow(
+        "ROUTES.approvedPublicPaths approves api/maps for plugin maps, which has no extension in ROUTES.extensions",
+      );
     });
   });
 
