@@ -183,13 +183,16 @@ export const usageLogs = pgTable(
     step_count: integer("step_count"),
     model: text("model"),
     provider: text("provider"),
-    // Which credential path served the request:
-    //   "platform-direct"   — platform API key, direct provider SDK
-    //   "platform-gateway"  — platform traffic routed through Vercel AI Gateway
-    //   "byok"              — user's own API key
+    // Which credential path served the request (KeySource, model-gateways.ts):
+    //   "platform-gateway"     — platform traffic through the Vercel AI Gateway
+    //   "platform-openrouter"  — platform traffic through OpenRouter
+    //   "platform-cloudflare"  — platform provider keys through Cloudflare's AI Gateway
+    //   "platform-direct"      — platform API key, direct provider SDK
+    //   "byok"                 — user's own API key
     key_source: text("key_source"),
-    // Authoritative per-request USD cost from the AI Gateway. Null for
-    // direct-SDK paths (where cost must be estimated from a pricing table).
+    // Per-request USD cost to the platform: as Vercel or OpenRouter reported
+    // it, else at list price (model-pricing.ts). Null for BYOK and for a
+    // model without a price.
     cost_usd: numeric("cost_usd", { precision: 12, scale: 6 }),
     // Per-step timing of the turn (turn-timings.ts): model time and tool
     // time per step. No message text, so retention keeps it with the costs.

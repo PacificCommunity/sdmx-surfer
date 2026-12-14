@@ -405,7 +405,7 @@ export default function UsersPage() {
                                     <span
                                       className={
                                         "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold " +
-                                        (b.keySource === "platform-gateway"
+                                        (b.keySource.startsWith("platform-")
                                           ? "bg-primary/10 text-primary"
                                           : b.keySource === "byok"
                                             ? "bg-surface-high text-on-surface"
@@ -428,10 +428,10 @@ export default function UsersPage() {
                                   className="col-span-2 text-right tabular-nums"
                                   title={
                                     b.costUsd === null
-                                      ? "No authoritative cost — " +
+                                      ? "No cost recorded: " +
                                         (b.keySource === "byok"
-                                          ? "BYOK (user pays provider)"
-                                          : "direct-SDK path (pre-gateway)")
+                                          ? "the user's own key (they pay the provider)"
+                                          : "no list price for this model")
                                       : undefined
                                   }
                                 >

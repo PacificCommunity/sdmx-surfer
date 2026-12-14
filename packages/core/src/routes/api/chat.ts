@@ -1,7 +1,7 @@
 import { streamText, tool, convertToModelMessages, stepCountIs, type UIMessage } from "ai";
 import { sharedMcpTools } from "../../mcp-client";
 import { getModelForUser, STREAM_TIMEOUT } from "../../model-router";
-import { stepCostUsd } from "../../model-pricing";
+import { stepCostUsd } from "../../model-gateways";
 import { auth } from "../../auth";
 import { checkCsrf } from "../../csrf";
 import { checkChatAllowed } from "../../usage-caps";

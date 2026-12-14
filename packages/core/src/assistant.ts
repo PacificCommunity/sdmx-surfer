@@ -45,7 +45,7 @@ import { sharedMcpTools } from "./mcp-client";
 import { filterMcpTools } from "./mcp-tool-policy";
 import { getModelForUser, STREAM_TIMEOUT } from "./model-router";
 import type { ModelConfig } from "./model-router";
-import { stepCostUsd } from "./model-pricing";
+import { stepCostUsd } from "./model-gateways";
 import { saveConversationTurn } from "./owned-session";
 import type { SurferAgentProfile } from "./profile/types";
 import { sanitizeToolInputs } from "./sanitize-messages";

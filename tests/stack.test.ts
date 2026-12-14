@@ -17,8 +17,26 @@ describe("resolveStack", () => {
       database: { driver: "neon-http", url: NEON },
       email: { transport: "resend" },
       botProtection: "vercel-botid",
-      models: { route: "ai-gateway", platformDefault: { provider: "openai", model: "gpt-6.1-terra" } },
+      models: { route: "vercel", platformDefault: { provider: "openai", model: "gpt-6.1-terra" } },
     });
+  });
+
+  it("routes the platform model through the gateway MODEL_GATEWAY names, each with its default", () => {
+    expect(resolveStack({ MODEL_GATEWAY: "openrouter" }).models).toEqual({
+      route: "openrouter",
+      platformDefault: { provider: "openai", model: "gpt-6.1-terra" },
+    });
+    expect(resolveStack({ MODEL_GATEWAY: "cloudflare" }).models).toEqual({
+      route: "cloudflare",
+      platformDefault: { provider: "anthropic", model: "claude-sonnet-5-5" },
+    });
+    // An explicit choice wins over the Vercel settings the environment still carries.
+    expect(
+      resolveStack({ MODEL_GATEWAY: "direct", USE_AI_GATEWAY: "1", AI_GATEWAY_API_KEY: "k" }).models.route,
+    ).toBe("direct");
+    expect(() => resolveStack({ MODEL_GATEWAY: "litellm" })).toThrow(
+      'MODEL_GATEWAY is "litellm"; expected one of vercel, openrouter, cloudflare, direct',
+    );
   });
 
   it("runs elsewhere on what the environment provides", () => {

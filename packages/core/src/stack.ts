@@ -7,7 +7,9 @@
 //   DATABASE_DRIVER   neon-http | postgres     default: neon-http for a *.neon.tech host, else postgres
 //   EMAIL_TRANSPORT   resend | smtp | log      default: resend with RESEND_API_KEY, smtp with SMTP_URL, else log
 //   BOT_PROTECTION    vercel-botid | off       default: vercel-botid on Vercel (VERCEL=1), else off
-//   PLATFORM_MODEL    <provider>/<model>       default: openai/gpt-6.1-terra through the AI Gateway,
+//   MODEL_GATEWAY     vercel | openrouter |    default: vercel with USE_AI_GATEWAY=1 and AI_GATEWAY_API_KEY,
+//                     cloudflare | direct               else direct
+//   PLATFORM_MODEL    <provider>/<model>       default: openai/gpt-6.1-terra through Vercel or OpenRouter,
 //                                              else anthropic/claude-sonnet-5-5
 //
 // Pure of process.env: callers pass the environment, so tests and the
@@ -22,7 +24,12 @@ export type EmailTransport = (typeof EMAIL_TRANSPORTS)[number];
 export const BOT_PROTECTIONS = ["vercel-botid", "off"] as const;
 export type BotProtection = (typeof BOT_PROTECTIONS)[number];
 
-export type ModelRoute = "ai-gateway" | "direct";
+// How the platform's own model calls travel (model-gateways.ts): through a
+// gateway that holds one key for every provider (vercel, openrouter), through
+// Cloudflare's gateway with the providers' own keys, or straight to the
+// provider.
+export const MODEL_ROUTES = ["vercel", "openrouter", "cloudflare", "direct"] as const;
+export type ModelRoute = (typeof MODEL_ROUTES)[number];
 
 export interface DeploymentStack {
   database: {
@@ -67,7 +74,11 @@ function databaseHost(url: string): string | null {
 function platformDefault(env: Environment, route: ModelRoute): { provider: string; model: string } {
   const value = env.PLATFORM_MODEL?.trim();
   if (!value) {
-    return route === "ai-gateway"
+    // One key reaches every provider through Vercel and OpenRouter, so the
+    // default is the cheaper GPT-6.1 Terra; the other routes need the
+    // default provider's own key, and Anthropic's is the one a deployment
+    // most likely holds.
+    return route === "vercel" || route === "openrouter"
       ? { provider: "openai", model: "gpt-6.1-terra" }
       : { provider: "anthropic", model: "claude-sonnet-5-5" };
   }
@@ -85,7 +96,15 @@ export function resolveStack(env: Environment): DeploymentStack {
   const neon = host !== null && host.endsWith(".neon.tech");
 
   const emailFallback: EmailTransport = env.RESEND_API_KEY ? "resend" : env.SMTP_URL ? "smtp" : "log";
-  const route: ModelRoute = env.USE_AI_GATEWAY === "1" && env.AI_GATEWAY_API_KEY ? "ai-gateway" : "direct";
+  // Today's production enables the Vercel gateway this way; it keeps
+  // working with no MODEL_GATEWAY. OpenRouter and Cloudflare are chosen
+  // explicitly.
+  const route = chosen(
+    env,
+    "MODEL_GATEWAY",
+    MODEL_ROUTES,
+    env.USE_AI_GATEWAY === "1" && env.AI_GATEWAY_API_KEY ? "vercel" : "direct",
+  );
 
   return {
     database: {

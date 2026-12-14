@@ -68,7 +68,8 @@ interface OverviewResponse {
     turnsWithoutCost: number;
     byUser: Last24hUserRow[];
   };
-  gatewayCredits: GatewayCredits | null;
+  /** The active model gateway's credit; null on routes without one (no tile). */
+  gatewayCredits: { gateway: string; credits: GatewayCredits | null } | null;
 }
 
 function formatTimeAgo(iso: string | null): string {
@@ -187,7 +188,7 @@ export default function AdminOverviewPage() {
 
   return (
     <div className="space-y-8">
-      {/* Live spend — gateway balance (authoritative) and the last 24 hours */}
+      {/* Live spend — the gateway's balance (authoritative), when it has one, and the last 24 hours */}
       <div>
         <div className="mb-2 flex items-baseline justify-between">
           <h2 className="font-[family-name:var(--font-display)] text-xl font-bold text-on-surface">
@@ -200,30 +201,32 @@ export default function AdminOverviewPage() {
           </span>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div
-            className={
-              "rounded-[var(--radius-lg)] px-4 py-3 shadow-ambient " +
-              creditCardClass(gatewayCredits)
-            }
-          >
-            <div className="type-label-md">AI Gateway credit</div>
-            {gatewayCredits ? (
-              <>
-                <div className="font-[family-name:var(--font-display)] text-2xl font-bold tabular-nums">
-                  {formatUsd(gatewayCredits.balanceUsd)}
-                  <span className="ml-1 text-xs font-semibold">left</span>
+          {gatewayCredits && (
+            <div
+              className={
+                "rounded-[var(--radius-lg)] px-4 py-3 shadow-ambient " +
+                creditCardClass(gatewayCredits.credits)
+              }
+            >
+              <div className="type-label-md">{gatewayCredits.gateway} credit</div>
+              {gatewayCredits.credits ? (
+                <>
+                  <div className="font-[family-name:var(--font-display)] text-2xl font-bold tabular-nums">
+                    {formatUsd(gatewayCredits.credits.balanceUsd)}
+                    <span className="ml-1 text-xs font-semibold">left</span>
+                  </div>
+                  <div className="mt-0.5 text-[10px]">
+                    {formatUsd(gatewayCredits.credits.totalUsedUsd)} used in total ·
+                    the whole {gatewayCredits.gateway} account, not only this deployment
+                  </div>
+                </>
+              ) : (
+                <div className="font-[family-name:var(--font-display)] text-2xl font-bold">
+                  unavailable
                 </div>
-                <div className="mt-0.5 text-[10px]">
-                  {formatUsd(gatewayCredits.totalUsedUsd)} used in total ·
-                  the whole AI Gateway account, not only this deployment
-                </div>
-              </>
-            ) : (
-              <div className="font-[family-name:var(--font-display)] text-2xl font-bold">
-                unavailable
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
           <div className="rounded-[var(--radius-lg)] bg-surface-card px-4 py-3 shadow-ambient">
             <div className="type-label-md text-on-surface-variant">
               Last 24 hours
@@ -387,7 +390,7 @@ export default function AdminOverviewPage() {
                     <span
                       className={
                         "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold " +
-                        (r.keySource === "platform-gateway"
+                        (r.keySource.startsWith("platform-")
                           ? "bg-primary/10 text-primary"
                           : r.keySource === "byok"
                             ? "bg-surface-high text-on-surface"
@@ -410,7 +413,7 @@ export default function AdminOverviewPage() {
                   className="col-span-2 text-right tabular-nums"
                   title={
                     r.costUsd === null
-                      ? "No authoritative cost (direct-SDK or BYOK)"
+                      ? "No cost recorded: a user's own key, or a model without a list price"
                       : undefined
                   }
                 >

@@ -1,5 +1,5 @@
 import { db, usageLogs } from "./db";
-import type { KeySource } from "./model-router";
+import type { KeySource } from "./model-gateways";
 import type { TurnTimings } from "./turn-timings";
 
 export interface ChatLogEntry {

@@ -29,7 +29,7 @@ import { z } from "zod";
 import { gateway } from "@ai-sdk/gateway";
 import { anthropic } from "@ai-sdk/anthropic";
 import { type ProviderOptions } from "@ai-sdk/provider-utils";
-import { toGatewaySlug } from "@sdmx-surfer/core/internal/model-router";
+import { toGatewaySlug } from "@sdmx-surfer/core/internal/model-gateways";
 import { PLATFORM_MODELS } from "@sdmx-surfer/core/internal/platform-models";
 
 const MODEL_ID = "claude-sonnet-4-6"; // canonical (dashed) form used in DB / DEFAULT_MODELS
@@ -184,7 +184,7 @@ async function runMultiStepToolChain() {
     "Reply with only the final integer. Do not compute it yourself.";
 
   // Mirror the per-provider providerOptions the server-side router sets in
-  // @sdmx-surfer/core/model-router platformViaGateway(). Without these, the smoke is
+  // @sdmx-surfer/core/model-gateways (the vercel adapter). Without these, the smoke is
   // testing raw gateway defaults — not what production code actually sends.
   const providerOptionsFor = (providerId: string): ProviderOptions | undefined => {
     if (providerId === "anthropic") {

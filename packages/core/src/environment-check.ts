@@ -5,7 +5,7 @@
 // Pure of process.env, like stack.ts: the caller passes the environment it
 // loaded, so the rules are testable without touching the process.
 
-import { PLATFORM_KEY_VARIABLES } from "./platform-models";
+import { routeProblems, routeWarnings } from "./model-gateways";
 import { resolveStack, type DeploymentStack } from "./stack";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -21,25 +21,6 @@ export interface EnvironmentReport {
 
 function isSet(env: Environment, name: string): boolean {
   return !!env[name]?.trim();
-}
-
-function modelProblems(env: Environment, stack: DeploymentStack): string[] {
-  // The route is ai-gateway only when AI_GATEWAY_API_KEY is set (stack.ts).
-  if (stack.models.route === "ai-gateway") return [];
-  const { provider, model } = stack.models.platformDefault;
-  const variable = PLATFORM_KEY_VARIABLES[provider];
-  if (variable === undefined) {
-    return [
-      "The platform model " + provider + "/" + model + " has no direct route: set USE_AI_GATEWAY=1 " +
-        "and AI_GATEWAY_API_KEY, or PLATFORM_MODEL to one of " +
-        Object.keys(PLATFORM_KEY_VARIABLES).join(", ") + ".",
-    ];
-  }
-  if (isSet(env, variable)) return [];
-  return [
-    variable + " is not set: the platform model " + provider + "/" + model +
-      " needs it (or USE_AI_GATEWAY=1 with AI_GATEWAY_API_KEY).",
-  ];
 }
 
 function emailProblems(env: Environment, stack: DeploymentStack): { problems: string[]; warnings: string[] } {
@@ -95,7 +76,9 @@ export function checkEnvironment(env: Environment): EnvironmentReport {
     problems.push("ENCRYPTION_SECRET is not set: users' own model keys cannot be stored.");
   }
   if (stack !== null) {
-    problems.push(...modelProblems(env, stack));
+    const { route, platformDefault } = stack.models;
+    problems.push(...routeProblems(route, platformDefault.provider, platformDefault.model, env));
+    warnings.push(...routeWarnings(route, env));
     const email = emailProblems(env, stack);
     problems.push(...email.problems);
     warnings.push(...email.warnings);

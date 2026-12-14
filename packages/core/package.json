@@ -56,6 +56,7 @@
     "@neondatabase/serverless": "^1.1.0",
     "@next/env": "^16.4.6",
     "@node-rs/argon2": "^2.0.2",
+    "@openrouter/ai-sdk-provider": "^2.10.0",
     "@types/pg": "^8.23.1",
     "ai": "^6.0.134",
     "botid": "^1.5.12",

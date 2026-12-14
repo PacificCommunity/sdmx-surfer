@@ -1,9 +1,9 @@
-import type { LanguageModelUsage, ProviderMetadata } from "ai";
-import type { KeySource } from "./model-router";
+import type { LanguageModelUsage } from "ai";
 
 /**
  * Model pricing in USD per million tokens, list price. Updated March 2026.
- * Prices direct platform calls, which report no cost of their own.
+ * Prices the platform's calls on routes that report no cost of their own
+ * (model-gateways.ts), by canonical model id.
  */
 
 interface ModelPrice {
@@ -36,34 +36,17 @@ const PRICING: Record<string, ModelPrice> = {
 };
 
 /**
- * What one agent step cost the platform, in USD, for usage_logs.cost_usd and
- * so for AI_BUDGET_CAP_USD; null when it cannot be told.
- *
- * - platform-gateway: the cost the gateway billed, as it reports it.
- * - platform-direct: estimated from the step's tokens at list price, every
- *   input token at the input rate. Cached input bills lower at the provider
- *   (and Anthropic cache writes a little higher), so this overstates a
- *   cache-heavy turn, the safe side for a budget. A model missing from
- *   PRICING has no estimate and counts nothing against the budget.
- * - byok: the user's own key; the platform pays nothing.
+ * A step's cost at list price; null for a model missing from PRICING, which
+ * then counts nothing against AI_BUDGET_CAP_USD. Every input token is charged
+ * at the input rate: cached input bills lower at the provider (and Anthropic
+ * cache writes a little higher), so this overstates a cache-heavy turn, the
+ * safe side for a budget.
  */
-export function stepCostUsd(
-  keySource: KeySource,
-  modelId: string,
-  step: { providerMetadata: ProviderMetadata | undefined; usage: LanguageModelUsage },
-): number | null {
-  if (keySource === "platform-gateway") {
-    const cost = step.providerMetadata?.gateway?.cost;
-    const parsed = typeof cost === "string" || typeof cost === "number" ? Number(cost) : NaN;
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  if (keySource === "platform-direct") {
-    const price: ModelPrice | undefined = PRICING[modelId];
-    if (price === undefined) return null;
-    return (
-      (step.usage.inputTokens ?? 0) / 1_000_000 * price.input +
-      (step.usage.outputTokens ?? 0) / 1_000_000 * price.output
-    );
-  }
-  return null;
+export function listPriceUsd(modelId: string, usage: LanguageModelUsage): number | null {
+  const price: ModelPrice | undefined = PRICING[modelId];
+  if (price === undefined) return null;
+  return (
+    (usage.inputTokens ?? 0) / 1_000_000 * price.input +
+    (usage.outputTokens ?? 0) / 1_000_000 * price.output
+  );
 }

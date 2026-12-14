@@ -23,7 +23,7 @@ import {
 } from "../../../db";
 import { USAGE_EPOCH, COST_TRUSTED_FROM } from "../../../admin-epoch";
 import { hasSignedUp } from "../../../admin-query";
-import { fetchGatewayCredits } from "../../../gateway-credits";
+import { platformGatewayCredits } from "../../../model-gateways";
 import { adminAccountEmail } from "../../../account-deletion";
 
 /**
@@ -84,10 +84,11 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  // Started first so the 5 s external call overlaps the DB queries; it never
-  // rejects (null on any failure).
-  const gatewayCreditsPromise = fetchGatewayCredits();
   try {
+    // Started first so the 5 s external call overlaps the DB queries; the
+    // promise never rejects (no balance on any failure). Null on routes
+    // whose gateway has no credit balance: the page then shows no tile.
+    const gatewayCreditsPromise = platformGatewayCredits(process.env);
     // Structural counts (all-time). Deleted accounts are not users any more;
     // their rows remain only as owners of usage records.
     const [usersRow] = await db

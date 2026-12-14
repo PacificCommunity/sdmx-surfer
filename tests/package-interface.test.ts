@@ -84,7 +84,7 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   // Operations: the deployment's scripts
   "@sdmx-surfer/core/internal/account-deletion": { status: "operations", why: "training-accounts" },
   "@sdmx-surfer/core/internal/db": { status: "operations", why: "migrate-extra-options, rotate-encryption-secret, seed-allowed-domains" },
-  "@sdmx-surfer/core/internal/model-router": { status: "operations", why: "smoke-gateway" },
+  "@sdmx-surfer/core/internal/model-gateways": { status: "operations", why: "smoke-gateway" },
   "@sdmx-surfer/core/internal/coverage/aggregate": { status: "operations", why: "build-coverage" },
   "@sdmx-surfer/core/internal/coverage/csv": { status: "operations", why: "build-coverage" },
   "@sdmx-surfer/core/internal/coverage/roles": { status: "operations", why: "build-coverage" },

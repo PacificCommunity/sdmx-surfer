@@ -44,9 +44,30 @@ describe("checkEnvironment", () => {
     expect(problems.some((p) => p.includes("OPENAI_API_KEY"))).toBe(true);
   });
 
-  it("needs no provider key through the AI Gateway", () => {
+  it("needs no provider key through the Vercel AI Gateway", () => {
     const { problems } = checkEnvironment({ ...COMPLETE, ANTHROPIC_API_KEY: undefined, USE_AI_GATEWAY: "1", AI_GATEWAY_API_KEY: "a" });
     expect(problems).toEqual([]);
+  });
+
+  it("needs OPENROUTER_API_KEY through OpenRouter, and warns without the management key for the credit", () => {
+    const openrouter = { ...COMPLETE, ANTHROPIC_API_KEY: undefined, MODEL_GATEWAY: "openrouter" };
+    expect(checkEnvironment(openrouter).problems.some((p) => p.includes("OPENROUTER_API_KEY"))).toBe(true);
+
+    const report = checkEnvironment({ ...openrouter, OPENROUTER_API_KEY: "o" });
+    expect(report.problems).toEqual([]);
+    expect(report.warnings.some((w) => w.includes("OPENROUTER_MANAGEMENT_KEY"))).toBe(true);
+  });
+
+  it("needs the gateway's ids and the provider key through Cloudflare, and warns without its token", () => {
+    const cloudflare = { ...COMPLETE, MODEL_GATEWAY: "cloudflare", ANTHROPIC_API_KEY: undefined };
+    const text = checkEnvironment(cloudflare).problems.join("\n");
+    for (const name of ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_AI_GATEWAY_ID", "ANTHROPIC_API_KEY"]) {
+      expect(text).toContain(name);
+    }
+
+    const report = checkEnvironment({ ...cloudflare, ANTHROPIC_API_KEY: "k", CLOUDFLARE_ACCOUNT_ID: "a", CLOUDFLARE_AI_GATEWAY_ID: "g" });
+    expect(report.problems).toEqual([]);
+    expect(report.warnings.some((w) => w.includes("CLOUDFLARE_AI_GATEWAY_TOKEN"))).toBe(true);
   });
 
   it("needs the transport's credential when the transport is chosen explicitly", () => {

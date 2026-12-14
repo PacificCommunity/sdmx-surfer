@@ -20,7 +20,8 @@ vi.mock("@sdmx-surfer/core/internal/encryption", () => ({
   }),
 }));
 
-import { getModelForUser, platformModelOptions, toGatewaySlug } from "@sdmx-surfer/core/internal/model-router";
+import { getModelForUser, platformModelOptions } from "@sdmx-surfer/core/internal/model-router";
+import { toGatewaySlug } from "@sdmx-surfer/core/internal/model-gateways";
 import type { ModelConfig } from "@sdmx-surfer/core/internal/model-router";
 import { db } from "@sdmx-surfer/core/internal/db";
 import { PLATFORM_KEY_VARIABLES, PLATFORM_MODELS } from "@sdmx-surfer/core/internal/platform-models";
@@ -63,6 +64,11 @@ beforeEach(() => {
   delete process.env.AI_GATEWAY_API_KEY;
   delete process.env.PLATFORM_MODEL;
   delete process.env.OPENAI_BASE_URL;
+  delete process.env.MODEL_GATEWAY;
+  delete process.env.OPENROUTER_API_KEY;
+  delete process.env.CLOUDFLARE_ACCOUNT_ID;
+  delete process.env.CLOUDFLARE_AI_GATEWAY_ID;
+  delete process.env.CLOUDFLARE_AI_GATEWAY_TOKEN;
 });
 
 /** The URL a model's request goes to, caught by a stubbed fetch: nothing leaves the test. */
@@ -217,7 +223,7 @@ describe("model-router", () => {
       enableGateway();
       mockByokLookup([]);
 
-      for (const m of PLATFORM_MODELS.filter((model) => model.zeroDataRetention)) {
+      for (const m of PLATFORM_MODELS.filter((model) => model.zeroDataRetention.vercel)) {
         const config = await getModelForUser("user-no-keys", {
           provider: m.providerId,
           model: m.modelId,
@@ -252,7 +258,7 @@ describe("model-router", () => {
         modelId: "test-no-zdr",
         label: "Test",
         description: "Test",
-        zeroDataRetention: false,
+        zeroDataRetention: { vercel: false, openrouter: false },
       });
       try {
         const config = await getModelForUser("user-no-keys", {
@@ -435,6 +441,46 @@ describe("model-router", () => {
       expect(config.modelId).toBe("claude-sonnet-5-5");
       expect(config.keySource).toBe("platform-direct");
     });
+
+    it("serves the platform model through OpenRouter, any catalogue model on its one key", async () => {
+      delete process.env.ANTHROPIC_API_KEY;
+      process.env.MODEL_GATEWAY = "openrouter";
+      process.env.OPENROUTER_API_KEY = "test-openrouter-key";
+      mockByokLookup([]);
+
+      const config = await getModelForUser("user-no-keys", { provider: "google", model: "gemini-4-argon" });
+
+      expect(config.providerId).toBe("google");
+      expect(config.keySource).toBe("platform-openrouter");
+      expect(config.providerOptions).toEqual({
+        openrouter: { provider: { data_collection: "deny", zdr: true } },
+      });
+    });
+
+    it("serves the platform default through Cloudflare with its provider key", async () => {
+      process.env.MODEL_GATEWAY = "cloudflare";
+      process.env.CLOUDFLARE_ACCOUNT_ID = "acct";
+      process.env.CLOUDFLARE_AI_GATEWAY_ID = "surfer";
+      mockDbRows([]);
+
+      const config = await getModelForUser("user-no-keys");
+
+      expect(config.modelId).toBe("claude-sonnet-5-5");
+      expect(config.keySource).toBe("platform-cloudflare");
+      expect(await requestedUrl(config)).toBe("https://gateway.ai.cloudflare.com/v1/acct/surfer/anthropic/v1/messages");
+    });
+
+    it("keeps a user's own key off the gateway", async () => {
+      process.env.MODEL_GATEWAY = "cloudflare";
+      process.env.CLOUDFLARE_ACCOUNT_ID = "acct";
+      process.env.CLOUDFLARE_AI_GATEWAY_ID = "surfer";
+      mockDbRows([{ provider: "anthropic", encrypted_key: "fake-encrypted-anthropic-key", model_preference: null }]);
+
+      const config = await getModelForUser("user-with-anthropic");
+
+      expect(config.keySource).toBe("byok");
+      expect(await requestedUrl(config)).toBe("https://api.anthropic.com/v1/messages");
+    });
   });
 
   describe("platformModelOptions", () => {
@@ -472,6 +518,23 @@ describe("model-router", () => {
       delete process.env.ANTHROPIC_API_KEY;
 
       expect(platformModelOptions()).toEqual([]);
+    });
+
+    it("offers the whole catalogue through OpenRouter", () => {
+      delete process.env.ANTHROPIC_API_KEY;
+      process.env.MODEL_GATEWAY = "openrouter";
+      process.env.OPENROUTER_API_KEY = "test-openrouter-key";
+
+      expect(ids()).toEqual(PLATFORM_MODELS.map((m) => m.providerId + "/" + m.modelId));
+    });
+
+    it("offers through Cloudflare only the providers with a key, and nothing without the gateway's ids", () => {
+      process.env.MODEL_GATEWAY = "cloudflare";
+      expect(platformModelOptions()).toEqual([]);
+
+      process.env.CLOUDFLARE_ACCOUNT_ID = "acct";
+      process.env.CLOUDFLARE_AI_GATEWAY_ID = "surfer";
+      expect(ids()).toEqual(["anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5"]);
     });
   });
 });
