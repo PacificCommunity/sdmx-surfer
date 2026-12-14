@@ -487,6 +487,27 @@ renamed (keys only; the files stayed). Names above are as they were then.
 | `core/dataflow-names` | `core/catalogue/names` |
 | `ui/components/surfer-profile` | `ui/profile` |
 
+### Versioning policy (2026-12-14)
+
+Decided before the 1.0 freeze, following the first checkpoint review (§5):
+
+- **Core and UI are released together at matching versions.** UI pins core
+  to its exact version, and an app depends on both at the same version.
+- **Semver over the supported entries**, their exported symbols and
+  signatures, the environment variables' names (stable within a major) and
+  `PLUGIN_API_VERSION`. `internal/*` and the generated framework paths carry
+  no promise.
+- **An AI SDK major is a Surfer major and a `PLUGIN_API_VERSION` bump.** The
+  AI SDK's types are part of the contract where they appear, so moving to its
+  next major breaks every gateway and assistant written against the last
+  one, whatever else changes.
+- **AI SDK types appear at the model and assistant boundaries only:**
+  `ModelGateway` and the types it uses (`CostedStep`, `ModelProviderOptions`)
+  in `core/stack`, and the assistant handlers and their prefix in
+  `core/assistant`. Every other contract (the profile, the plugin
+  declaration, routes, sessions, `EmailTransport`, `BotProtection`) uses
+  Surfer's own types, so an AI SDK major leaves those unchanged.
+
 ## Open questions
 
 - **For C3, answered:** the minimum settings an adopter must give are in

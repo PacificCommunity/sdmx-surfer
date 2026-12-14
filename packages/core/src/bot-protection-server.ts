@@ -4,14 +4,15 @@
 // client bundle.
 
 import { BOT_PROTECTION_META } from "./bot-protection";
-import { deploymentStack } from "./deployment-stack";
+import { deploymentBotProtection } from "./deployment-stack";
 
 /**
  * Whether to refuse this request as automated, by the deployment's bot
- * protection. Every request passes where it is off.
+ * protection. Every request passes where it is off. Called before the
+ * handler reads the body, which the bot protection must leave unread.
  */
 export async function isAutomatedRequest(request: Request): Promise<boolean> {
-  return deploymentStack().botProtection.isAutomated(request);
+  return deploymentBotProtection().isAutomated(request);
 }
 
 /**
@@ -20,6 +21,6 @@ export async function isAutomatedRequest(request: Request): Promise<boolean> {
  * null where it has none.
  */
 export function botProtectionMeta(): { name: string; content: string } | null {
-  const { botProtection } = deploymentStack();
+  const botProtection = deploymentBotProtection();
   return botProtection.browserModule === null ? null : { name: BOT_PROTECTION_META, content: botProtection.name };
 }

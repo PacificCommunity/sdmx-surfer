@@ -1,15 +1,16 @@
 // Outgoing email over the deployment's transport (the stack's `email`,
-// deployment-stack.ts), from EMAIL_FROM.
+// deployment-stack.ts), from EMAIL_FROM. Sent once: core does not retry a
+// message the transport refuses (EmailTransport.send, define-stack.ts).
 
-import { deploymentStack } from "./deployment-stack";
-import { emailFrom, isLogEmail } from "./email-transport";
+import { deploymentEmail } from "./deployment-stack";
+import { emailFrom } from "./email-transport";
 
-/** Send one email, or throw saying why it could not go. */
+/** Send one email, or throw saying why the transport did not accept it. */
 export async function sendEmail(email: { to: string; subject: string; html: string; text: string }): Promise<void> {
-  await deploymentStack().email.send({ from: emailFrom(process.env), ...email });
+  await deploymentEmail().send({ from: emailFrom(process.env), ...email });
 }
 
-/** Whether the deployment delivers email: every transport but the development log. */
+/** Whether the deployment's transport delivers what it accepts (EmailTransport.delivers). */
 export function emailDelivers(): boolean {
-  return !isLogEmail(deploymentStack().email);
+  return deploymentEmail().delivers !== false;
 }

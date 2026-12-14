@@ -8,7 +8,7 @@
 //
 // Each part is an object implementing one interface below. The built-ins are
 // factories exported here; an app may write its own (LiteLLM, Portkey, Azure
-// AI Foundry, Postmark, Cloudflare Turnstile, ...). A part left out follows
+// AI Foundry, Postmark, a server-side bot classifier, ...). A part left out follows
 // the environment exactly as before the stack existed (MODEL_GATEWAY,
 // EMAIL_TRANSPORT, BOT_PROTECTION; stack.ts), so `defineStack({})` is the
 // stack of a deployment configured by variables only.
@@ -128,12 +128,33 @@ export interface OutgoingEmail {
   text: string;
 }
 
-/** How outgoing email leaves: sign-in links, invitations. */
+/**
+ * How outgoing email leaves: sign-in links and invitations. (The email
+ * proof sends nothing: the user mails the deployment.)
+ *
+ * Core sends each message once and does not retry. When `send` throws, a
+ * sign-in link fails the request and the sign-in page tells the user that
+ * something went wrong and to try again; an invitation is still created,
+ * the error is logged, and the admin panel shows it as not emailed. A
+ * transport that should retry does so inside `send`, within the request's
+ * time.
+ */
 export interface EmailTransport {
   /** Its name in `surfer check --env`. */
   name: string;
-  /** Sends one message, or throws saying why it could not go. */
+  /**
+   * Hands one message to the transport. Resolving means the transport
+   * accepted it (an API's success response, an SMTP server's 250), not
+   * that it reached the inbox; throws saying why it was not accepted.
+   */
   send(email: OutgoingEmail): Promise<void>;
+  /**
+   * Whether a message `send` accepts goes to its recipient. False for a
+   * transport that only records messages (logEmail prints them): an
+   * invitation is then created without an email and the admin panel shows
+   * it as not emailed. Absent: true.
+   */
+  readonly delivers?: boolean;
   /** What stops it sending (`surfer check --env`). */
   problems?(): string[];
   /** What works, with less (`surfer check --env`). */
@@ -150,15 +171,35 @@ export interface ProtectedRequest {
  * What a bot protection's browser module exports as `protectRequests`: the
  * app's instrumentation-client.ts calls it once per page load, before
  * hydration, with the requests whose handlers classify them, so it can
- * attach its token to those.
+ * attach its token to those. It runs with no part in the page: it cannot
+ * mount a widget in a form or hold a submission back.
  */
 export type ProtectRequests = (requests: readonly ProtectedRequest[]) => void;
 
-/** How sign-up and the email proof refuse automated requests. */
+/**
+ * How sign-up and the email proof refuse automated requests.
+ *
+ * 1.0 supports non-interactive protection only: a browser half that attaches
+ * a token to the protected requests on its own (Vercel BotID), or none, with
+ * the decision made on the server. Interactive challenges (Turnstile-style
+ * widgets mounted in the form, a readiness state the form waits for before
+ * submitting, retry and token expiry) are not supported: the forms have no
+ * place for a widget and submit as soon as the user does.
+ */
 export interface BotProtection {
-  /** Its name in `surfer check --env`. */
+  /** Its name in `surfer check --env`, and the content of the meta that starts the browser half. */
   name: string;
-  /** Whether to refuse this request as automated. Called by the handlers of the protected requests only. */
+  /**
+   * Whether to refuse this request as automated; a refused request gets a
+   * 403. Called by the handlers of the protected requests only, before they
+   * read the body: the Request is the handler's own, a POST to a path
+   * BOT_PROTECTED_REQUESTS lists, with the browser's headers and cookies
+   * (the browser half's token included) and a JSON body holding the user's
+   * address and chosen password. Leave the body unread: read
+   * `request.clone()` if a body is needed, or the handler finds it consumed;
+   * never log or forward the password. A built-in may read Next's request
+   * context instead (Vercel BotID does).
+   */
   isAutomated(request: Request): Promise<boolean>;
   /**
    * Its browser half: a module specifier, resolved from the app's root as
@@ -215,9 +256,3 @@ function checkOfferedModels(offered: readonly OfferedModel[]): void {
     seen.add(pair);
   }
 }
-
-export { cloudflareGateway, directModels, openRouterGateway, vercelGateway } from "./model-gateways";
-export type { CloudflareGatewayOptions, OpenRouterGatewayOptions, VercelGatewayOptions } from "./model-gateways";
-export { logEmail, resendEmail, smtpEmail } from "./email-transport";
-export type { ResendEmailOptions, SmtpEmailOptions } from "./email-transport";
-export { noBotProtection, vercelBotId } from "./bot-protection-adapters";

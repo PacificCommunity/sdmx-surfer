@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { resolveStack } from "../stack";
+import { databaseChoice } from "../stack";
 import { openDatabase } from "./connection";
 import type { DatabaseConnection, SurferDatabase } from "./connection";
 
@@ -55,7 +55,7 @@ export function migrationTags(
 }
 
 function connect(): DatabaseConnection {
-  const { database } = resolveStack(process.env);
+  const database = databaseChoice(process.env);
   if (database.url === null) {
     throw new Error("No database to migrate: set DATABASE_URL (or POSTGRES_URL_NON_POOLING / POSTGRES_URL)");
   }

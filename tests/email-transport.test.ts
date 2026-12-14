@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PgTable } from "drizzle-orm/pg-core";
 import type { EmailTransport, OutgoingEmail } from "@sdmx-surfer/core/stack";
 
 const mail = vi.hoisted(() => ({
@@ -25,9 +26,34 @@ vi.mock("resend", () => ({
 const app = vi.hoisted((): { stack: { email?: EmailTransport } } => ({ stack: {} }));
 vi.mock("@sdmx-surfer/stack", () => app);
 
+// What the invitation route needs around it: a signed-in admin, and a
+// database that records the allowlist writes.
+const admin = vi.hoisted(() => ({
+  writes: [] as { op: "insert" | "update"; table: string; values: Record<string, unknown> }[],
+}));
+vi.mock("@sdmx-surfer/core/internal/auth", () => ({
+  auth: async () => ({ user: { userId: "admin-1", role: "admin" } }),
+}));
+vi.mock("@sdmx-surfer/core/internal/db", async () => {
+  const schema = await import("@sdmx-surfer/core/internal/db/schema");
+  const { getTableName } = await import("drizzle-orm");
+  const write = (op: "insert" | "update", table: PgTable, values: Record<string, unknown>) =>
+    void admin.writes.push({ op, table: getTableName(table), values });
+  const db = {
+    insert: (table: PgTable) => ({
+      values: (values: Record<string, unknown>) => ({ onConflictDoNothing: async () => write("insert", table, values) }),
+    }),
+    update: (table: PgTable) => ({
+      set: (values: Record<string, unknown>) => ({ where: async () => write("update", table, values) }),
+    }),
+  };
+  return { ...schema, db };
+});
+
 import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "@sdmx-surfer/core/internal/magic-link-email";
 import { emailDelivers, sendEmail } from "@sdmx-surfer/core/internal/send-email";
 import { profile } from "@sdmx-surfer/core/profile";
+import { POST as invite } from "@sdmx-surfer/core/routes/api/admin/invites";
 
 /**
  * Just enough of an SMTP server to take one plain message: no TLS, no
@@ -166,20 +192,74 @@ describe("sendEmail", () => {
 });
 
 describe("an email transport the app supplies", () => {
-  it("receives the sign-in link from EMAIL_FROM, whatever the environment's transport", async () => {
+  const ORIGIN = "https://surfer.example.com";
+
+  // An admin inviting an address, as the admin panel posts it.
+  const inviteRequest = (email: string) =>
+    new Request(ORIGIN + "/api/admin/invites", {
+      method: "POST",
+      headers: { origin: ORIGIN, "content-type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+  const markedEmailed = () =>
+    admin.writes.some((w) => w.op === "update" && w.table === "allowed_emails" && w.values.invite_email_sent === true);
+
+  beforeEach(() => {
+    admin.writes.length = 0;
+    vi.stubEnv("AUTH_URL", ORIGIN);
+  });
+
+  it("carries the sign-in link and the invitation alike, from EMAIL_FROM, whatever the environment's transport", async () => {
     vi.stubEnv("RESEND_API_KEY", "re_key");
     const sent: OutgoingEmail[] = [];
     app.stack = { email: { name: "postmark", send: async (email) => void sent.push(email) } };
 
-    const verifyUrl = "https://surfer.example.com/login/verify?ref=abc123";
+    // The sign-in link, as auth.ts sends it.
+    const verifyUrl = ORIGIN + "/login/verify?ref=abc123";
     await sendEmail({ to: "ana@example.org", subject: MAGIC_LINK_SUBJECT, ...buildMagicLinkBody(profile, verifyUrl) });
+    const response = await invite(inviteRequest("ben@example.org"));
 
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ from: "Surfer <surfer@example.com>", to: "ana@example.org", subject: MAGIC_LINK_SUBJECT });
+    expect(response.status).toBe(201);
+    expect(sent.map(({ from, to }) => ({ from, to }))).toEqual([
+      { from: "Surfer <surfer@example.com>", to: "ana@example.org" },
+      { from: "Surfer <surfer@example.com>", to: "ben@example.org" },
+    ]);
+    expect(sent[0]).toMatchObject({ subject: MAGIC_LINK_SUBJECT });
     expect(sent[0].text).toContain(verifyUrl);
     expect(sent[0].html).toContain(verifyUrl);
+    expect(sent[1].text).toContain(ORIGIN + "/login");
+    expect(markedEmailed()).toBe(true);
     expect(mail.resendSend).not.toHaveBeenCalled();
-    expect(emailDelivers()).toBe(true);
+  });
+
+  it("invites without an email, and without marking it emailed, through a transport that does not deliver", async () => {
+    const sent: OutgoingEmail[] = [];
+    app.stack = { email: { name: "archive", delivers: false, send: async (email) => void sent.push(email) } };
+
+    const response = await invite(inviteRequest("ben@example.org"));
+
+    expect(response.status).toBe(201);
+    expect(admin.writes).toEqual([expect.objectContaining({ op: "insert", table: "allowed_emails" })]);
+    expect(sent).toEqual([]);
+    expect(markedEmailed()).toBe(false);
+  });
+
+  it("keeps an invitation the transport refused, sent once and shown as not emailed", async () => {
+    const send = vi.fn(async () => {
+      throw new Error("Postmark: inactive recipient");
+    });
+    app.stack = { email: { name: "postmark", send } };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await invite(inviteRequest("ben@example.org"));
+
+    expect(response.status).toBe(201);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(markedEmailed()).toBe(false);
+    expect(logged).toHaveBeenCalled();
+    // The sign-in link fails the request instead: the sign-in page asks the user to try again.
+    await expect(sendEmail(MESSAGE)).rejects.toThrow("inactive recipient");
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it("counts the development log as no delivery, so invitations are not marked emailed", () => {

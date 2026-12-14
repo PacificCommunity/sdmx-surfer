@@ -82,16 +82,15 @@ export function smtpEmail(options: SmtpEmailOptions = {}): EmailTransport {
   return createSmtpEmail(process.env, options);
 }
 
-// The log transports made, so core can tell a deployment that cannot send
-// mail (an invitation then goes unsent rather than to the log).
-const LOG_TRANSPORTS = new WeakSet<EmailTransport>();
-
 function createLogEmail(env: Environment): EmailTransport {
   // Sign-in links then go to the server log only: fine on a laptop, a
   // lockout for everyone else in production.
   const unsent = "Email goes to the server log (no RESEND_API_KEY or SMTP_URL): nobody receives sign-in links.";
-  const transport: EmailTransport = {
+  return {
     name: "log",
+    // It prints rather than sends, so an invitation is created without an
+    // email rather than marked as emailed.
+    delivers: false,
     async send(email) {
       // Never in production: server logs are read by more people than the
       // inbox, and a printed sign-in link is a live sign-in for whoever sees it.
@@ -112,18 +111,11 @@ function createLogEmail(env: Environment): EmailTransport {
     problems: () => (env.NODE_ENV === "production" ? [unsent] : []),
     warnings: () => (env.NODE_ENV === "production" ? [] : [unsent]),
   };
-  LOG_TRANSPORTS.add(transport);
-  return transport;
 }
 
 /** Email printed to the server console, for local development; refuses to send in production. */
 export function logEmail(): EmailTransport {
   return createLogEmail(process.env);
-}
-
-/** Whether a transport is the development log, which delivers nothing. */
-export function isLogEmail(transport: EmailTransport): boolean {
-  return LOG_TRANSPORTS.has(transport);
 }
 
 /** The built-in transport EMAIL_TRANSPORT names, reading its settings from `env`. */

@@ -11,8 +11,8 @@ import { checkBotId } from "botid/server";
 import type { BotProtection, SurferStack } from "./define-stack";
 import type { BotProtectionChoice } from "./stack";
 
-/** Vercel BotID's browser half (bot-protection-client.ts), by the name the app imports it under. */
-export const VERCEL_BOTID_BROWSER_MODULE = "@sdmx-surfer/core/bot-protection-client";
+/** Vercel BotID's browser half (vercel-botid-client.ts), by the name the app imports it under. */
+export const VERCEL_BOTID_BROWSER_MODULE = "@sdmx-surfer/core/bot-protection/vercel-botid";
 
 // checkBotId reads the request from Next's request context, not from the
 // Request the handler received.

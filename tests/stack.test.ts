@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { resolveStack } from "@sdmx-surfer/core/internal/stack";
-import { resolveAdapters } from "@sdmx-surfer/core/internal/stack-adapters";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { botProtectionChoice, databaseChoice, emailChoice, modelRouteChoice } from "@sdmx-surfer/core/internal/stack";
+import { stackBotProtection, stackEmail, stackModels } from "@sdmx-surfer/core/internal/stack-adapters";
+import { botProtectionMeta, isAutomatedRequest } from "@sdmx-surfer/core/internal/bot-protection-server";
+import { deploymentModels } from "@sdmx-surfer/core/internal/deployment-stack";
+import { checkEnvironment } from "@sdmx-surfer/core/internal/environment-check";
+import { emailDelivers } from "@sdmx-surfer/core/internal/send-email";
 import { defineStack, directModels, noBotProtection, smtpEmail } from "@sdmx-surfer/core/stack";
 import type { ModelGateway, SurferStack } from "@sdmx-surfer/core/stack";
 import { stack as PDH_STACK } from "../surfer.stack";
@@ -9,7 +13,17 @@ import { stack as REFERENCE_STACK } from "../apps/reference/surfer.stack";
 const NEON = "postgresql://user:pw@ep-cool-name-123.ap-southeast-2.aws.neon.tech/db?sslmode=require";
 const LOCAL = "postgresql://user:pw@db.internal.example.org:5432/surfer";
 
-describe("resolveStack", () => {
+type Environment = Record<string, string | undefined>;
+
+// Every service's choice at once, as the strict preflight makes them.
+const resolveStack = (env: Environment) => ({
+  database: databaseChoice(env),
+  email: { transport: emailChoice(env) },
+  botProtection: botProtectionChoice(env),
+  models: modelRouteChoice(env),
+});
+
+describe("the environment's choices", () => {
   it("keeps today's Vercel + Neon deployment as it is, with no new settings", () => {
     const stack = resolveStack({
       DATABASE_URL: NEON,
@@ -85,8 +99,13 @@ describe("an app's stack", () => {
   const ELSEWHERE_ENV = { DATABASE_URL: LOCAL, SMTP_URL: "smtp://mail.example.org:587", ANTHROPIC_API_KEY: "a" };
 
   const summary = (stack: SurferStack, env: Record<string, string>) => {
-    const { models, platformDefault, email, botProtection } = resolveAdapters(stack, env);
-    return { models: models.id, platformDefault, email: email.name, botProtection: botProtection.name };
+    const { models, platformDefault } = stackModels(stack, env);
+    return {
+      models: models.id,
+      platformDefault,
+      email: stackEmail(stack, env).name,
+      botProtection: stackBotProtection(stack, env).name,
+    };
   };
 
   it.each([
@@ -109,7 +128,7 @@ describe("an app's stack", () => {
   });
 
   it("gives each built-in gateway its platform default, and PLATFORM_MODEL the last word", () => {
-    const platformDefault = (env: Record<string, string>) => resolveAdapters(defineStack({}), env).platformDefault;
+    const platformDefault = (env: Record<string, string>) => stackModels(defineStack({}), env).platformDefault;
     expect(platformDefault({ MODEL_GATEWAY: "openrouter" })).toEqual({ provider: "openai", model: "gpt-6.1-terra" });
     expect(platformDefault({ MODEL_GATEWAY: "cloudflare" })).toEqual({ provider: "anthropic", model: "claude-sonnet-5-5" });
     expect(platformDefault({ MODEL_GATEWAY: "openrouter", PLATFORM_MODEL: "mistral/mistral-large-latest" })).toEqual({
@@ -144,5 +163,58 @@ describe("an app's stack", () => {
     const large = { provider: "openai", model: "local:large", label: "Local large" };
     expect(offering([large, { ...large, label: "Again" }])).toThrow(/offers openai\/local:large twice/);
     expect(offering([{ ...large, label: " " }])).toThrow(/needs a provider, a model and a label/);
+  });
+});
+
+describe("a mistake in one service's variable", () => {
+  // Production's environment, every stack variable stubbed so the process's own cannot leak in.
+  const PRODUCTION: Environment = {
+    POSTGRES_URL_NON_POOLING: "",
+    POSTGRES_URL: "",
+    DATABASE_URL: NEON,
+    DATABASE_DRIVER: "",
+    RESEND_API_KEY: "re_x",
+    SMTP_URL: "",
+    EMAIL_TRANSPORT: "",
+    VERCEL: "1",
+    BOT_PROTECTION: "",
+    MODEL_GATEWAY: "",
+    PLATFORM_MODEL: "",
+    USE_AI_GATEWAY: "",
+  };
+  const stubEnvironment = (env: Environment) => {
+    for (const [name, value] of Object.entries({ ...PRODUCTION, ...env })) vi.stubEnv(name, value ?? "");
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("fails the preflight and model calls on an invalid MODEL_GATEWAY, and leaves the database, email and bot protection working", async () => {
+    stubEnvironment({ MODEL_GATEWAY: "litellm" });
+    const report = checkEnvironment(process.env, PDH_STACK);
+    expect(report.problems).toContain('MODEL_GATEWAY is "litellm"; expected one of vercel, openrouter, cloudflare, direct');
+    expect(report.stack.models).toBeNull();
+    expect(deploymentModels).toThrow("MODEL_GATEWAY");
+
+    expect(report.stack.database?.driver).toBe("neon-http");
+    // The database binds its driver when it loads: loading it again under this environment must work.
+    vi.resetModules();
+    await expect(import("@sdmx-surfer/core/internal/db")).resolves.toHaveProperty("db");
+    expect(emailDelivers()).toBe(true);
+    expect(botProtectionMeta()).toEqual({ name: "surfer-bot-protection", content: "vercel-botid" });
+  });
+
+  it("refuses an invalid BOT_PROTECTION at bot protection only", async () => {
+    stubEnvironment({ BOT_PROTECTION: "turnstile" });
+    expect(botProtectionMeta).toThrow('BOT_PROTECTION is "turnstile"; expected one of vercel-botid, off');
+    const signup = new Request("https://surfer.example.org/api/auth/signup", { method: "POST" });
+    await expect(isAutomatedRequest(signup)).rejects.toThrow("BOT_PROTECTION");
+
+    expect(emailDelivers()).toBe(true);
+    expect(deploymentModels().models.id).toBe("direct");
+    const report = checkEnvironment(process.env, PDH_STACK);
+    expect(report.stack.botProtection).toBeNull();
+    expect(report.stack.email?.name).toBe("resend");
   });
 });

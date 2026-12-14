@@ -3,12 +3,28 @@
 // process's environment. Server code only: the stack holds the platform's
 // model, email and bot protection settings, and no client module may load
 // it (tests/package-boundaries.test.ts).
+//
+// One binding per service, so each consumer resolves only the service it
+// uses (stack-adapters.ts): the root layout's bot protection meta does not
+// fail on a mistyped MODEL_GATEWAY. Each resolves per call so the
+// environment in force (a test's included) applies.
 
 import { stack } from "@sdmx-surfer/stack";
-import { resolveAdapters } from "./stack-adapters";
-import type { StackAdapters } from "./stack-adapters";
+import { stackBotProtection, stackEmail, stackModels } from "./stack-adapters";
+import type { BotProtection, EmailTransport } from "./define-stack";
+import type { StackModels } from "./stack-adapters";
 
-/** The stack in force, resolved per call so the environment in force (a test's included) applies. */
-export function deploymentStack(): StackAdapters {
-  return resolveAdapters(stack, process.env);
+/** The model gateway in force and the platform default. */
+export function deploymentModels(): StackModels {
+  return stackModels(stack, process.env);
+}
+
+/** The email transport in force. */
+export function deploymentEmail(): EmailTransport {
+  return stackEmail(stack, process.env);
+}
+
+/** The bot protection in force. */
+export function deploymentBotProtection(): BotProtection {
+  return stackBotProtection(stack, process.env);
 }

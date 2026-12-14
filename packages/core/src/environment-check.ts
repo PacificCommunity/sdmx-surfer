@@ -5,25 +5,37 @@
 // a part left to the environment, the built-in's. Warnings also name a
 // variable set by an old alias or by a likely typo (environment-variables.ts).
 //
+// The strict preflight: it runs every service's selector (stack.ts,
+// stack-adapters.ts), the same ones the app's consumers call one at a time,
+// so an invalid choice the app would refuse for one service fails here too,
+// and the other services are still checked.
+//
 // Pure of process.env, like stack.ts: the caller passes the environment it
 // loaded and the app's stack, so the rules are testable without touching the
 // process.
 
 import { gatewayHeaders } from "./mcp-connection";
 import { authSecret, configuredAppUrl } from "./auth-env";
-import { resolveStack } from "./stack";
+import { databaseChoice } from "./stack";
 import { environmentNameWarnings } from "./environment-variables";
-import { resolveAdapters } from "./stack-adapters";
+import { stackBotProtection, stackEmail, stackModels } from "./stack-adapters";
 import { hasListPrice } from "./model-pricing";
-import type { SurferStack } from "./define-stack";
-import type { EnvironmentChoices } from "./stack";
-import type { StackAdapters } from "./stack-adapters";
+import type { BotProtection, EmailTransport, SurferStack } from "./define-stack";
+import type { DatabaseChoice } from "./stack";
+import type { StackModels } from "./stack-adapters";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
+/** The stack's services; each null when its variable names an invalid choice (a problem names it). */
+export interface StackReport {
+  database: DatabaseChoice | null;
+  models: StackModels | null;
+  email: EmailTransport | null;
+  botProtection: BotProtection | null;
+}
+
 export interface EnvironmentReport {
-  /** Null when an explicit choice is invalid; the problem names the variable. */
-  stack: { environment: EnvironmentChoices; adapters: StackAdapters } | null;
+  stack: StackReport;
   /** The deployment will not work without these. */
   problems: string[];
   /** It works, with less. */
@@ -34,18 +46,28 @@ function isSet(env: Environment, name: string): boolean {
   return !!env[name]?.trim();
 }
 
+/** The service a selector picks, or null with its refusal recorded as a problem. */
+function selected<T>(select: () => T, problems: string[]): T | null {
+  try {
+    return select();
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message : String(error));
+    return null;
+  }
+}
+
 export function checkEnvironment(env: Environment, appStack: SurferStack): EnvironmentReport {
   const problems: string[] = [];
   const warnings: string[] = [];
 
-  let stack: EnvironmentReport["stack"] = null;
-  try {
-    stack = { environment: resolveStack(env), adapters: resolveAdapters(appStack, env) };
-  } catch (error) {
-    problems.push(error instanceof Error ? error.message : String(error));
-  }
+  const stack: StackReport = {
+    database: selected(() => databaseChoice(env), problems),
+    models: selected(() => stackModels(appStack, env), problems),
+    email: selected(() => stackEmail(appStack, env), problems),
+    botProtection: selected(() => stackBotProtection(appStack, env), problems),
+  };
 
-  if (stack !== null && stack.environment.database.url === null) {
+  if (stack.database !== null && stack.database.url === null) {
     problems.push("No database: set DATABASE_URL (or POSTGRES_URL).");
   }
   if (authSecret(env) === undefined) {
@@ -65,8 +87,8 @@ export function checkEnvironment(env: Environment, appStack: SurferStack): Envir
   if (!isSet(env, "ENCRYPTION_SECRET")) {
     problems.push("ENCRYPTION_SECRET is not set: users' own model keys cannot be stored.");
   }
-  if (stack !== null) {
-    const { models, platformDefault, email, botProtection } = stack.adapters;
+  if (stack.models !== null) {
+    const { models, platformDefault } = stack.models;
     problems.push(...models.problems(platformDefault.provider, platformDefault.model));
     warnings.push(...(models.warnings?.() ?? []));
     // The budget always applies (AI_BUDGET_CAP_USD, else its default), and
@@ -85,10 +107,14 @@ export function checkEnvironment(env: Environment, appStack: SurferStack): Envir
         );
       }
     }
-    problems.push(...(email.problems?.() ?? []));
-    warnings.push(...(email.warnings?.() ?? []));
-    problems.push(...(botProtection.problems?.() ?? []));
-    warnings.push(...(botProtection.warnings?.() ?? []));
+  }
+  if (stack.email !== null) {
+    problems.push(...(stack.email.problems?.() ?? []));
+    warnings.push(...(stack.email.warnings?.() ?? []));
+  }
+  if (stack.botProtection !== null) {
+    problems.push(...(stack.botProtection.problems?.() ?? []));
+    warnings.push(...(stack.botProtection.warnings?.() ?? []));
   }
   if (!isSet(env, "CRON_SECRET")) {
     warnings.push(

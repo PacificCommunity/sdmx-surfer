@@ -24,8 +24,8 @@ describe("checkEnvironment", () => {
     const report = checkEnvironment(COMPLETE, STACK);
     expect(report.problems).toEqual([]);
     expect(report.warnings).toEqual([]);
-    expect(report.stack?.environment.database.driver).toBe("postgres");
-    expect(report.stack?.adapters.email.name).toBe("smtp");
+    expect(report.stack.database?.driver).toBe("postgres");
+    expect(report.stack.email?.name).toBe("smtp");
   });
 
   it("names every variable an empty environment is missing", () => {
@@ -36,11 +36,14 @@ describe("checkEnvironment", () => {
     }
   });
 
-  it("reports an invalid explicit choice and still checks the rest", () => {
-    const { stack, problems } = checkEnvironment({ ...COMPLETE, DATABASE_DRIVER: "mysql", AUTH_SECRET: "" }, STACK);
-    expect(stack).toBeNull();
+  it("reports an invalid explicit choice and still checks the rest, the other services included", () => {
+    const env = { ...COMPLETE, DATABASE_DRIVER: "mysql", AUTH_SECRET: "", EMAIL_TRANSPORT: "resend" };
+    const { stack, problems } = checkEnvironment(env, STACK);
+    expect(stack.database).toBeNull();
+    expect(stack.email?.name).toBe("resend");
     expect(problems.some((p) => p.includes("DATABASE_DRIVER"))).toBe(true);
     expect(problems.some((p) => p.startsWith("AUTH_SECRET is not set"))).toBe(true);
+    expect(problems.some((p) => p.includes("RESEND_API_KEY"))).toBe(true);
   });
 
   it("accepts the old sign-in names, and warns that they are old", () => {
@@ -132,7 +135,7 @@ describe("checkEnvironment", () => {
     const report = checkEnvironment(env, own);
     expect(report.problems).toEqual(["POSTMARK_TOKEN is not set."]);
     expect(report.warnings).toEqual(["LiteLLM keeps logs."]);
-    expect(report.stack?.adapters.models.name).toBe("LiteLLM");
+    expect(report.stack.models?.models.name).toBe("LiteLLM");
   });
 
   it("warns when the budget cannot see a platform model's spend: no list price and no reported cost", () => {

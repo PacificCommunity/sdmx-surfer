@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BOT_PROTECTED_REQUESTS, startBotProtection } from "@sdmx-surfer/core/bot-protection";
-import { protectRequests } from "@sdmx-surfer/core/bot-protection-client";
+import { BOT_PROTECTED_REQUESTS, startBotProtection } from "@sdmx-surfer/core/internal/bot-protection";
+import { protectRequests } from "@sdmx-surfer/core/bot-protection/vercel-botid";
 import { botProtectionMeta } from "@sdmx-surfer/core/internal/bot-protection-server";
-import { routeManifests } from "@sdmx-surfer/core/routes/app-routes";
+import { routeManifests } from "@sdmx-surfer/core/internal/routes/app-routes";
 import type { BotProtection } from "@sdmx-surfer/core/stack";
 import { ROUTES } from "../surfer.routes";
 

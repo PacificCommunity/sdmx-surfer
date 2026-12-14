@@ -7,7 +7,7 @@ import {
   platformKeySource,
   platformModel,
 } from "@sdmx-surfer/core/internal/model-gateways";
-import { resolveAdapters } from "@sdmx-surfer/core/internal/stack-adapters";
+import { stackModels } from "@sdmx-surfer/core/internal/stack-adapters";
 import { defineStack } from "@sdmx-surfer/core/stack";
 import type { RoutedModel } from "@sdmx-surfer/core/internal/model-gateways";
 import type { CostedStep, ModelGateway } from "@sdmx-surfer/core/stack";
@@ -287,7 +287,7 @@ describe("platformGatewayCredits", () => {
   }
 
   /** The admin tile for a deployment configured by variables only. */
-  const tile = (env: Record<string, string>) => platformGatewayCredits(resolveAdapters(defineStack({}), env).models);
+  const tile = (env: Record<string, string>) => platformGatewayCredits(stackModels(defineStack({}), env).models);
 
   it("shows the Vercel balance on today's deployment", async () => {
     const fetchStub = stubCredits({ balance: "36.87718", total_used: "288.12282" });
@@ -336,6 +336,6 @@ describe("platformGatewayCredits", () => {
         credits: () => Promise.reject(new Error("unreachable")),
       },
     });
-    expect(await platformGatewayCredits(resolveAdapters(custom, {}).models)).toEqual({ gateway: "LiteLLM", credits: null });
+    expect(await platformGatewayCredits(stackModels(custom, {}).models)).toEqual({ gateway: "LiteLLM", credits: null });
   });
 });

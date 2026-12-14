@@ -1,13 +1,14 @@
-import { db, userApiKeys } from "./db";
+import { db } from "./db";
+import { userApiKeys } from "./db/schema";
 import { eq, and, desc } from "drizzle-orm";
-import { deploymentStack } from "./deployment-stack";
+import { deploymentModels } from "./deployment-stack";
 import { decryptApiKey } from "./encryption";
 import { ownKeyRoutedModel, platformModel } from "./model-gateways";
 import { ModelUnavailableError, OWN_KEY_PROVIDERS, ownKeyOffers } from "./model-options";
 import { findPlatformModel, PLATFORM_MODELS } from "./platform-models";
 import type { RoutedModel } from "./model-gateways";
 import type { ModelOption, ModelSource } from "./model-options";
-import type { StackAdapters } from "./stack-adapters";
+import type { StackModels } from "./stack-adapters";
 
 /** The model for a turn, with what the request, its usage log and its cost need. */
 export interface ModelConfig extends RoutedModel {
@@ -72,7 +73,7 @@ function byokConfig(providerId: string, modelId: string, apiKey: string): ModelC
 // What the platform offers before asking its gateway: the default first,
 // then the gateway's own list when it has one, else core's catalogue.
 // Routing and the model picker both read this, so they cannot disagree.
-function platformCandidates(stack: StackAdapters): PlatformModelOption[] {
+function platformCandidates(stack: StackModels): PlatformModelOption[] {
   const { provider, model } = stack.platformDefault;
   const { offeredModels } = stack.models;
   const listed: PlatformModelOption[] = offeredModels
@@ -89,7 +90,7 @@ function platformCandidates(stack: StackAdapters): PlatformModelOption[] {
 // candidate its gateway has what it needs for (on Vercel and OpenRouter one
 // key covers every provider; directly and through Cloudflare, each provider
 // needs its own).
-function platformOffers(stack: StackAdapters, providerId: string, modelId: string): boolean {
+function platformOffers(stack: StackModels, providerId: string, modelId: string): boolean {
   return (
     platformCandidates(stack).some((m) => m.providerId === providerId && m.modelId === modelId) &&
     stack.models.problems(providerId, modelId).length === 0
@@ -98,7 +99,7 @@ function platformOffers(stack: StackAdapters, providerId: string, modelId: strin
 
 /** The platform models this deployment can serve, the default first, then its gateway's list or the catalogue in order. */
 export function platformModelOptions(): PlatformModelOption[] {
-  const stack = deploymentStack();
+  const stack = deploymentModels();
   return platformCandidates(stack).filter((m) => stack.models.problems(m.providerId, m.modelId).length === 0);
 }
 
@@ -125,7 +126,7 @@ function modelOption(source: ModelSource, provider: string, model: string, label
   return { id: JSON.stringify([source, provider, model]), source, provider, model, label };
 }
 
-function platformConfig(stack: StackAdapters, providerId: string, modelId: string): ModelConfig {
+function platformConfig(stack: StackModels, providerId: string, modelId: string): ModelConfig {
   return { ...platformModel(stack.models, providerId, modelId), modelId, providerId };
 }
 
@@ -151,7 +152,7 @@ export async function getModelForUser(
   userId: string,
   override?: ModelOverride,
 ): Promise<ModelConfig> {
-  const stack = deploymentStack();
+  const stack = deploymentModels();
 
   if (override && override.provider && override.model) {
     const { provider, model, source } = override;
