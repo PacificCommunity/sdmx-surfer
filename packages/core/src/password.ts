@@ -13,7 +13,8 @@
 
 import { hash, verify } from "@node-rs/argon2";
 import { eq, sql } from "drizzle-orm";
-import { db, authUsers } from "./db";
+import { db } from "./db";
+import { authUsers } from "./db/schema";
 
 const MAX_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000; // 15 minutes

@@ -1,4 +1,5 @@
-import { db, authMagicLinkRefs } from "../../../db";
+import { db } from "../../../db";
+import { authMagicLinkRefs } from "../../../db/schema";
 import { eq, and, gt, isNull } from "drizzle-orm";
 
 /**

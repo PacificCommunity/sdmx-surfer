@@ -18,15 +18,23 @@ const CORE = join(ROOT, "packages/core/src");
  * The binding modules, by file: core's bindings (deployment-stack.ts binds
  * the app's stack), and the app's files behind the aliases they read. Imports
  * are compared by the file they resolve to, so every spelling counts: an
- * exports entry, an "internal/*" path, a relative path or an alias.
+ * exports entry, an "internal/*" path, a relative path or an alias. A public
+ * entry (src/entries/) that re-exports a binding is that binding under its
+ * public name, so it counts as one too.
  */
-const BINDINGS: ReadonlySet<string> = new Set([
+const CORE_BINDINGS: ReadonlySet<string> = new Set([
   ...["profile/index.ts", "profile/agent.ts", "deployment.ts", "deployment-stack.ts"].map((file) => join(CORE, file)),
   ...["@sdmx-surfer/profile", "@sdmx-surfer/agent-profile", "@sdmx-surfer/stack"].map((alias) => {
     const target = resolveImport(join(ROOT, "tsconfig.json"), alias);
     if (target === null) throw new Error(`${alias} resolves to no file through tsconfig.json`);
     return target;
   }),
+]);
+const BINDINGS: ReadonlySet<string> = new Set([
+  ...CORE_BINDINGS,
+  ...sourceFiles(join(CORE, "entries")).filter((entry) =>
+    readSource(entry).imports.some(({ specifier }) => CORE_BINDINGS.has(resolveImport(entry, specifier) ?? "")),
+  ),
 ]);
 
 const ALLOWED: ReadonlyArray<{ dir: string; readers: RegExp }> = [
@@ -66,7 +74,7 @@ describe("the binding rule", () => {
   it.each(ALLOWED)("in $dir, only bindings, adapters and bound services read the configuration", ({ dir, readers }) => {
     const root = join(ROOT, dir);
     const offenders = sourceFiles(root)
-      .filter((file) => readsBinding(file))
+      .filter((file) => !BINDINGS.has(file) && readsBinding(file))
       .map((file) => relative(root, file))
       .filter((file) => !readers.test(file));
     expect(offenders).toEqual([]);

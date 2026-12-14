@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, count, eq, gte } from "drizzle-orm";
-import { db, authUsers, authEvents } from "../../../db";
+import { db } from "../../../db";
+import { authUsers, authEvents } from "../../../db/schema";
 import { isAutomatedRequest } from "../../../bot-protection-server";
 import { checkCsrf } from "../../../csrf";
 import { hashPassword, validatePasswordShape } from "../../../password";

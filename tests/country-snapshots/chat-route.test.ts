@@ -18,7 +18,7 @@ const mock = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("@sdmx-surfer/core/auth", () => ({ auth: vi.fn(async () => ({ user: { userId: "u1" } })) }));
+vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: vi.fn(async () => ({ user: { userId: "u1" } })) }));
 vi.mock("@sdmx-surfer/core/internal/db", () => ({ db: {}, usageLogs: {}, dashboardSessions: {} }));
 vi.mock("@sdmx-surfer/core/internal/usage-caps", async (importOriginal) => ({
   ...(await importOriginal<typeof UsageCaps>()),
@@ -49,7 +49,7 @@ vi.mock("@sdmx-surfer/core/internal/logger", () => ({
     flush: vi.fn(async () => {}),
   }),
 }));
-vi.mock("@sdmx-surfer/core/sessions", () => ({ saveConversationTurn: mock.saveConversationTurn }));
+vi.mock("@sdmx-surfer/core/internal/owned-session", () => ({ saveConversationTurn: mock.saveConversationTurn }));
 vi.mock("ai", async (importOriginal) => ({
   ...(await importOriginal<typeof Ai>()),
   streamText: mock.streamText,

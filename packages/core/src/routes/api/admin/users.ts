@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { count, sum, sql, gte, isNull } from "drizzle-orm";
 import { auth } from "../../../auth";
-import { db, authUsers, usageLogs, dashboardSessions, authEvents } from "../../../db";
+import { db } from "../../../db";
+import { authUsers, usageLogs, dashboardSessions, authEvents } from "../../../db/schema";
 import { USAGE_EPOCH, COST_TRUSTED_FROM } from "../../../admin-epoch";
 import { deriveJoinedAt } from "../../../admin-query";
 import { adminAccountEmail } from "../../../account-deletion";

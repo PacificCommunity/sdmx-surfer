@@ -22,7 +22,8 @@
 import { and, eq } from "drizzle-orm";
 import { safeValidateUIMessages, type UIMessage } from "ai";
 import { sanitizeDashboard, validateDashboard } from "./dashboard-safety";
-import { db, dashboardSessions } from "./db";
+import { db } from "./db";
+import { dashboardSessions } from "./db/schema";
 import type { Deployment } from "./deployment-config";
 
 /** Longest title stored; the builder's session list shows far less. */
@@ -40,17 +41,14 @@ export interface OwnedSessionRow {
   config_pointer: number;
 }
 
-/** Stores a new session row and returns its id. Injectable for tests. */
-export type OwnedSessionWriter = (row: OwnedSessionRow) => Promise<string>;
-
-/** The one writer of new session rows. A taken id throws (primary key). */
-export const insertSessionRow: OwnedSessionWriter = async (row) => {
+/** The one writer of new session rows; returns the id. A taken id throws (primary key). */
+export async function insertSessionRow(row: OwnedSessionRow): Promise<string> {
   const [created] = await db
     .insert(dashboardSessions)
     .values(row)
     .returning({ id: dashboardSessions.id });
   return created.id;
-};
+}
 
 /** Dashboards as every session stores them: presentable, without markup. */
 export function storedConfigHistory<T>(entries: readonly T[]): T[] {
@@ -117,7 +115,6 @@ export type OwnedSessionResult =
 export async function createOwnedSession(
   input: NewOwnedSession,
   deployment: Deployment,
-  write: OwnedSessionWriter = insertSessionRow,
 ): Promise<OwnedSessionResult> {
   const problems: string[] = [];
 
@@ -137,7 +134,7 @@ export async function createOwnedSession(
   }
 
   try {
-    const id = await write(newSessionRow({
+    const id = await insertSessionRow(newSessionRow({
       ownerId: input.ownerId,
       title,
       messages: messages.messages,

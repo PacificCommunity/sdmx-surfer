@@ -105,7 +105,7 @@ Then `npm install`. What you have:
 | `surfer.stack.ts` | rarely: the services in code, when a variable cannot choose them (section 10) |
 | `surfer.config.ts`, `surfer.agent.ts` | no: they hand your profiles to Surfer |
 | `next.config.ts` | rarely: `withSurfer()` adds Surfer's settings to yours |
-| `app/**` route files, `proxy.ts`, `instrumentation-client.ts`, `app/surfer.css`, the `@sdmx-surfer/*` paths in `tsconfig.json` | **no**: written by `npx surfer routes sync` |
+| `app/**` route files, `proxy.ts`, `instrumentation-client.ts`, `app/surfer.css`, the `tsconfig.json` paths listed under its `surfer.generatedPaths` | **no**: written by `npx surfer routes sync` |
 | `vercel.json` | only on Vercel: the region and the retention cron; delete it elsewhere |
 
 ## 5. Your profile
@@ -171,7 +171,8 @@ What each section does, and its default when omitted:
 | `plugins`, `navigation` | extensions' descriptors; reorder or hide navigation items | none |
 
 The full types are `SurferProfileInput` and `SurferProfile` in
-`@sdmx-surfer/core/profile/types`.
+`@sdmx-surfer/core/profile/define`, next to `defineProfile` and
+`defineAgentProfile`.
 
 Keep `catalogueIndex` and `coverageIndex` off: the index and coverage
 builders are SPC's (section 13).
@@ -193,7 +194,7 @@ probe_data_url(endpoint="STATEC", dataflow_id="DF_B1101", filters={})
 ```
 
 ```ts
-import { defineAgentProfile } from "@sdmx-surfer/core/profile/define-agent";
+import { defineAgentProfile } from "@sdmx-surfer/core/profile/define";
 import type { DashboardAuthoringConfig } from "@sdmx-surfer/core/dashboard/authoring";
 
 const STATEC_CONVENTIONS = `## SDMx Conventions for the default provider (STATEC)
@@ -289,8 +290,22 @@ sign-in page).
 Copy what you need into `.env.local` (development) or your host's settings.
 `docs/environment-variables.md` in SPC's repository is the published list of
 every variable, with its default and whether it is a secret; `.env.example`
-is a commented starting point. The `surfer` command reads the same files as
-Next.
+is a commented starting point.
+
+The `surfer` command reads the same files as Next, chosen by mode, and
+prints the mode and the files it read on every run. Without `NODE_ENV` it
+runs in development mode and reads `.env.development.local`, `.env.local`,
+`.env.development` and `.env`; with `NODE_ENV=production` it reads
+`.env.production.local`, `.env.local`, `.env.production` and `.env`, as the
+production server does. A variable already set in the shell wins over the
+files. The mode also changes one verdict: email printed to the server log is
+a warning in development and a problem in production, where Surfer refuses
+to print sign-in links. To check a production server's settings, run in
+production mode:
+
+```bash
+NODE_ENV=production npx surfer check --env
+```
 
 Variable names are part of Surfer's API and follow one rule: a name is
 stable within a major version; a renamed variable's old name and a
@@ -360,6 +375,15 @@ models are in that case.
 npx surfer check --env   # prints the stack, lists missing variables; exit 1 if any is required
 ```
 
+Each service reads only its own variables, so an invalid value stops only
+the service it chooses, with a message naming the variable: a bad
+`MODEL_GATEWAY` or `PLATFORM_MODEL` stops chat turns and the model picker, a
+bad `EMAIL_TRANSPORT` stops sign-in links and invitation emails, a bad
+`BOT_PROTECTION` stops the build (the root layout reads it then), and a bad
+`DATABASE_DRIVER` stops everything that uses the database. The other
+services keep working. `surfer check --env` checks every one of them at
+once and reports each mistake.
+
 Optional groups: OAuth providers (`AUTH_GOOGLE_ID`, …,
 `AUTH_OPEN_SIGNUP_PROVIDERS`), usage caps (`OPEN_TIER_DAILY_TURNS`,
 `OPEN_TIER_MAX_DASHBOARDS`, `AI_BUDGET_CAP_USD`), the chat kill switch
@@ -391,8 +415,12 @@ the built-in factories, from `@sdmx-surfer/core/stack`:
 | Part | Interface | Members | Built-ins |
 |---|---|---|---|
 | `models` | `ModelGateway` | `id`, `name`, `problems(provider, model)`, `model(provider, model)`; optional `providerOptions`, `reportedCostUsd`, `credits`, `warnings`, `platformDefault`, `offeredModels` | `vercelGateway`, `openRouterGateway`, `cloudflareGateway`, `directModels` |
-| `email` | `EmailTransport` | `name`, `send(email)`; optional `problems`, `warnings` | `resendEmail`, `smtpEmail`, `logEmail` |
+| `email` | `EmailTransport` | `name`, `send(email)`; optional `delivers`, `problems`, `warnings` | `resendEmail`, `smtpEmail`, `logEmail` |
 | `botProtection` | `BotProtection` | `name`, `isAutomated(request)`, `browserModule`; optional `problems`, `warnings` | `vercelBotId`, `noBotProtection` |
+
+A part your stack supplies still has its variable checked: an invalid
+`EMAIL_TRANSPORT`, say, is refused even when the stack brings its own
+transport, because the variable is a mistake either way.
 
 The doc comments on the types say what core does when an optional member is
 absent. A model gateway carries only the platform's own model calls: users'
@@ -433,7 +461,23 @@ const postmarkEmail: EmailTransport = {
 export const stack = defineStack({ email: postmarkEmail });
 ```
 
-`send` throws when the message did not go; `email.from` is `EMAIL_FROM`.
+`email.from` is `EMAIL_FROM`. `send` resolving means the transport accepted
+the message (Postmark answered with success, an SMTP server said 250), not
+that it reached the inbox; it throws when the message was not accepted.
+Surfer sends each message once and never retries, so a transport that should
+retry does so inside `send`, within the request's time. When `send` throws:
+
+- a **sign-in link**: the sign-in page tells the user something went wrong
+  and to try again, which sends a fresh link;
+- an **invitation**: the address is still admitted, the error goes to the
+  server log, and Admin → Invites shows the invitation as not emailed; the
+  invited person can still sign in at `/login`.
+
+The email proof of address sends nothing (the user mails the deployment),
+so it does not use the transport. Set `delivers: false` on a transport that
+only records messages rather than sending them, as `logEmail` does:
+invitations are then created without an email instead of being marked as
+emailed.
 
 **A model gateway for an OpenAI-compatible proxy** such as LiteLLM. It uses
 `@ai-sdk/openai`, which the reference app does not list: add it to your
@@ -489,7 +533,13 @@ examples' own variables, not Surfer's.)
 
 **A bot protection** has two halves. The server half is `isAutomated`,
 called only by the handlers of the protected requests (self-service sign-up
-and the email proof). The browser half is a module named by
+and the email proof); a request it calls automated gets a 403. It receives
+the handler's own `Request`, before the handler reads it: a `POST` to
+`/api/auth/signup` or `/api/auth/email-proof/start`, with the browser's
+headers and cookies (the browser half's token among them) and a JSON body
+holding the user's address and chosen password. Do not consume the body: if
+you need it, read `request.clone()`, or the handler finds it already read;
+and never log or forward the password. The browser half is a module named by
 `browserModule` (a package entry or `@/…` path in your app) that exports
 `protectRequests`, a `ProtectRequests` function: it receives the protected
 requests' paths and methods once per page load and attaches its token to
@@ -500,6 +550,13 @@ where the server renders the bot-protection meta tag, which it does when the
 deployment's protection has a browser half. The root layout renders that tag
 while the app builds, so switching `BOT_PROTECTION` needs a rebuild and
 redeploy.
+
+Only non-interactive protection is supported in 1.0: a browser half that
+works without the user (as Vercel BotID does), or none, with the decision
+made on the server. Interactive challenges such as Cloudflare Turnstile's
+widget are not: the sign-up forms have no place to mount a widget, do not
+wait for a challenge to be ready before submitting, and have no way to retry
+or renew an expired token.
 
 ## 11. Database
 
@@ -551,10 +608,12 @@ Domains, or use `surfer users add|admin|list`.
 **On any Node host.** `npm run build && npm start` runs the server
 (`PORT` sets its port). Run it behind your reverse proxy with TLS, and give
 the proxy a request timeout of at least 300 seconds: chat turns can run for
-minutes. Once a day, run the retention purge:
+minutes. On the server, run every `surfer` command in production mode, so it
+reads the same env files as the running app (section 9); its first line says
+which mode and files it used. Once a day, run the retention purge:
 
 ```bash
-npx surfer retention run        # e.g. from cron or a systemd timer, in the app's directory
+NODE_ENV=production npx surfer retention run   # e.g. from cron or a systemd timer, in the app's directory
 ```
 
 (or call `GET /api/cron/retention` with `Authorization: Bearer $CRON_SECRET`).
@@ -608,31 +667,73 @@ plugins: [MY_EXTENSION.plugin],
 ```
 
 then `npx surfer routes sync`. Inside the extension, import only the
-packages' named entry points (not `…/internal/…`): the profile and
-deployment (`@sdmx-surfer/core/profile`, `/deployment`), requests
-(`/auth`, `/csrf`, `/login-redirect`), dashboards (`/dashboard/schema`,
-`/dashboard/safety`, `/sessions` to open a dashboard in the builder),
-the plugin types (`/plugin`), assistants (`/assistant`:
-`assistantChatHandler`; `/assistant/availability`),
-and UI's components (`@sdmx-surfer/ui/components/…`, e.g.
-`@sdmx-surfer/ui/components/dashboard`).
+packages' named entry points (not `…/internal/…`); each exports a short,
+fixed list of names, recorded with their signatures in the package's
+`api-baseline.json`:
+
+- the profile and deployment: `@sdmx-surfer/core/profile`, `/deployment`
+  (`DEPLOYMENT`, `isPluginEnabled`), `/deployment/define` (`Deployment`,
+  `createDeployment`, `deploymentProviders`);
+- requests: `/auth` (`currentUser()`, the signed-in `SurferUser` or null),
+  `/csrf`, `/login-redirect`;
+- dashboards: `/dashboard/types`, `/dashboard/safety` (`validateDashboard`,
+  `sanitizeDashboard`), `/dashboard/authoring` (`createUpdateDashboardTool`,
+  the `update_dashboard` tool for your assistant, under the deployment's
+  rules), `/sessions` (`createOwnedSession`, to open a dashboard in the
+  builder);
+- the plugin types (`/plugin`); assistants (`/assistant`:
+  `assistantChatHandler`; `/assistant/availability` for the chat's disabled
+  state);
+- UI: the components (`@sdmx-surfer/ui/components/…`, e.g.
+  `@sdmx-surfer/ui/components/dashboard`), `@sdmx-surfer/ui/profile`
+  (`useSurferProfile`), `/brand-theme`, `/time-axis`, `/export`, and `/chat`
+  (`CHAT_UI_THROTTLE_MS`, the `throttle` every chat surface uses).
+
+Sync writes the extension's `modules` as aliases in `tsconfig.json`'s
+`compilerOptions.paths`, and lists every alias it wrote under
+`surfer.generatedPaths` in the same file (TypeScript ignores that field;
+commit it with the rest). That list is how sync tells its aliases from
+yours:
+
+- **Removing an extension.** Take it out of `ROUTES.extensions` and its
+  plugin out of the profile, then `npx surfer routes sync`: it deletes the
+  extension's files and the aliases it wrote for it. Until you sync,
+  `npx surfer routes check` (and `surfer check`) fails, naming each stale
+  alias. An alias you changed after sync wrote it is yours and stays.
+- **A name already in use.** If your `tsconfig.json` already has an alias
+  under the name of one of the extension's modules, one sync did not
+  write, or one you changed since, sync and check stop with an error
+  naming it and write nothing. Rename or remove your alias, then sync.
+- Aliases under `@sdmx-surfer/` are reserved to the packages: sync always
+  rewrites or removes them.
 
 Plugin API version 2 carries AI SDK 7's types. An assistant's
 `AssistantPrefix` gives its system prompt as `instructions` (version 1's
 `system`); an extension written for version 1 is refused at configuration
-time until it is updated.
+time until it is updated. Both copies of the plugin are checked: the one in
+the profile and the one the extension brings in `surfer.routes.ts`.
 
 ## 15. Upgrading
 
-1. Point the dependencies at the new version (or new tarballs) and
-   `npm install`.
+1. Point both dependencies at the new version (or new tarballs) and
+   `npm install`. `@sdmx-surfer/core` and `@sdmx-surfer/ui` are released
+   together and must stay at the same version.
 2. `npx surfer routes sync` (it also rewrites `instrumentation-client.ts`
    from your stack), then `npx surfer check` and `npx tsc --noEmit`.
-3. `npx surfer db migrate`.
-4. `npx surfer check --env`, and act on its warnings: a variable set under
-   an old name or a deprecated one still works, but only until the next
-   major version. Read the release notes for new required settings.
+3. `npx surfer db migrate` (with `NODE_ENV=production` on the server).
+4. `NODE_ENV=production npx surfer check --env` with production's settings,
+   and act on its warnings: a variable set under an old name or a deprecated
+   one still works, but only until the next major version. Read the release
+   notes for new required settings.
 5. Build and deploy.
+
+Versions follow semver. A major version is the only kind that can break
+your profile, stack or extensions. Moving to the next major of the AI SDK is
+always a Surfer major, and raises the plugin API version: its types appear
+in a model gateway (`ModelGateway`) and in an assistant's handlers, and
+nowhere else in the contract, so a custom email transport or bot protection
+is untouched by it. A model gateway that imports an AI SDK provider package
+(such as `@ai-sdk/openai`) moves to that package's matching major.
 
 ## 16. Limits today
 
@@ -640,7 +741,8 @@ time until it is updated.
   pull request to SPC's repository and the gateway's.
 - Semantic search and coverage need SPC's index builders.
 - Bot protection: Vercel BotID is the only one built in; any other is yours
-  to write as a stack part (section 10).
+  to write as a stack part (section 10), and it must be non-interactive:
+  challenge widgets such as Turnstile's are not supported in 1.0.
 - The email proof of address (sign-up by sending an email) needs Resend
   Receiving; sending works with any transport.
 

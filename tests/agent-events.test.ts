@@ -6,7 +6,7 @@ const mock = vi.hoisted(() => ({
   auth: null as null | { user: { userId: string } },
 }));
 
-vi.mock("@sdmx-surfer/core/auth", () => ({ auth: async () => mock.auth }));
+vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: async () => mock.auth }));
 vi.mock("@sdmx-surfer/core/internal/db", async () => {
   const schema = await import("@sdmx-surfer/core/internal/db/schema");
   return {

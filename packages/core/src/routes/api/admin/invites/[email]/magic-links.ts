@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { auth } from "../../../../../auth";
-import { db, authVerificationTokens } from "../../../../../db";
+import { db } from "../../../../../db";
+import { authVerificationTokens } from "../../../../../db/schema";
 import { checkCsrf } from "../../../../../csrf";
 
 // DELETE /api/admin/invites/[email]/magic-links

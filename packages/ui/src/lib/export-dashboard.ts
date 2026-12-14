@@ -21,7 +21,7 @@ import {
   extractDataSources,
   type DataSource,
 } from "@sdmx-surfer/core/internal/data-explorer-url";
-import type { BrandThemeColors } from "@sdmx-surfer/core/profile/types";
+import type { BrandThemeColors } from "@sdmx-surfer/core/profile/define";
 import { BRAND_FONTS, BRAND_GOOGLE_FONTS_HREF } from "./brand-theme";
 
 /**

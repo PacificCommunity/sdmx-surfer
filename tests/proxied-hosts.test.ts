@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@sdmx-surfer/core/deployment";
+import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@sdmx-surfer/core/internal/deployment";
 import { PROXIED_HOSTS } from "@sdmx-surfer/core/internal/proxied-hosts";
 
 describe("PROXIED_HOSTS allowlist", () => {

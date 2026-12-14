@@ -2,14 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { desc, eq, sql } from "drizzle-orm";
 import { auth } from "../../../auth";
-import {
-  db,
-  allowedEmails,
-  authUsers,
-  authVerificationTokens,
-  usageLogs,
-  authEvents,
-} from "../../../db";
+import { db } from "../../../db";
+import { allowedEmails, authUsers, authVerificationTokens, usageLogs, authEvents } from "../../../db/schema";
 import { checkCsrf } from "../../../csrf";
 import { deriveJoinedAt, hasSignedUp } from "../../../admin-query";
 import { buildInvitationBody, invitationSubject } from "../../../magic-link-email";

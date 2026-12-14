@@ -1,5 +1,6 @@
 import { and, count, eq, gte } from "drizzle-orm";
-import { db, authEvents } from "./db";
+import { db } from "./db";
+import { authEvents } from "./db/schema";
 
 export const CREDENTIAL_FAILURE_LIMIT = 10;
 export const CREDENTIAL_FAILURE_WINDOW_MS = 10 * 60 * 1000;

@@ -1,0 +1,65 @@
+{
+  "paths": {
+    "./styles.css": "css",
+    "./components/app-header": "supported",
+    "./components/app-footer": "supported",
+    "./components/root-layout": "supported",
+    "./components/brand-field": "supported",
+    "./components/dashboard": "supported",
+    "./profile": "supported",
+    "./brand-theme": "supported",
+    "./export": "supported",
+    "./time-axis": "supported",
+    "./chat": "supported",
+    "./pages/manifest": "framework",
+    "./pages/*": "routes",
+    "./internal/components/*": "internal",
+    "./internal/lib/*": "internal",
+    "./internal/pages/*": "internal"
+  },
+  "entries": {
+    "./components/app-header": {
+      "AppHeader": "function ({ deployment, wordmark, home, active, items, actions, sticky, wide, }: { deployment: Deployment; wordmark?: Wordmark; home?: string; active?: string; items?: ReadonlyArray<{ href: string; label: string; }>; actions?: React.ReactNode; sticky?: boolean; wide?: boolean; }) => import(\"@types/react\").JSX.Element",
+      "Wordmark": "export interface Wordmark { name: string; src: string | null; heightClass: string; }"
+    },
+    "./components/app-footer": {
+      "AppFooter": "function ({ deployment, className, compact, productName: name, }: { deployment: Deployment; className?: string; compact?: boolean; productName?: string; }) => import(\"@types/react\").JSX.Element"
+    },
+    "./components/root-layout": {
+      "SurferRootLayout": "function ({ children }: { children: React.ReactNode; }) => import(\"@types/react\").JSX.Element"
+    },
+    "./components/brand-field": {
+      "BrandField": "function ({ brand, variant, patternColour, patternArea, className, children, }: { brand: FieldBrand; variant?: BrandFieldVariant; patternColour?: string; patternArea?: PatternArea; className?: string; children?: React.ReactNode; }) => import(\"@types/react\").JSX.Element",
+      "BrandFieldVariant": "export type BrandFieldVariant = \"header\" | \"hero\" | \"footer\" | \"panel\";",
+      "FieldBrand": "export type FieldBrand = Pick<SurferProfile[\"brand\"], \"surfaces\" | \"pattern\">;",
+      "PatternArea": "export type PatternArea = \"full\" | \"frame\" | \"right\" | \"sides\" | \"band\";"
+    },
+    "./components/dashboard": {
+      "SDMXDashboardDynamic": "const import(\"@types/react\").ComponentType<{ onVisualRender?: (status: import(\"sdmx-dashboard-components\").VisualRenderStatus) => void; fetcher?: import(\"sdmx-dashboard-components\").SDMXFetcher; onDataFetch?: (telemetry: import(\"sdmx-dashboard-components\").FetchTelemetry) => void; renderLoading?: (visualId: string) => import(\"@types/react\").ReactNode; renderEmpty?: (visualId: string) => import(\"@types/react\").ReactNode; renderError?: (error: import(\"sdmx-dashboard-components\").SDMXRenderError) => import(\"@types/react\").ReactNode; onUserInteraction?: (interaction: import(\"sdmx-dashboard-components\").VisualInteraction) => void; } & { url?: string; config?: import(\"sdmx-dashboard-components\").SDMXDashboardConfig; lang?: string; onRenderComplete?: (all: import(\"sdmx-dashboard-components\").VisualRenderStatus[]) => void; theme?: import(\"sdmx-dashboard-components\").SDMXTheme; }>"
+    },
+    "./profile": {
+      "ClientProfile": "export interface ClientProfile { productName: string; canonicalOrigin: string | null; chatSuggestions: readonly string[]; publicTitleExample: string; publishedNotice: string; theme: BrandThemeColors; }",
+      "useSurferProfile": "function () => ClientProfile"
+    },
+    "./brand-theme": {
+      "brandChartTheme": "function (theme: BrandThemeColors) => SDMXTheme"
+    },
+    "./export": {
+      "ExportBrand": "export interface ExportBrand { productName: string; theme: BrandThemeColors; }",
+      "exportToHtml": "function (element: HTMLElement, config: SDMXDashboardConfig, { productName, theme: { colors } }: ExportBrand) => Promise<void>",
+      "exportToHtmlLive": "function (config: SDMXDashboardConfig, { productName, theme: { colors } }: ExportBrand) => void",
+      "exportToJson": "function (config: SDMXDashboardConfig) => void",
+      "exportToPdf": "function (element: HTMLElement, config: SDMXDashboardConfig, brand: ExportBrand) => Promise<void>",
+      "swapCanvasesForImages": "function (root: HTMLElement) => Promise<() => void>"
+    },
+    "./time-axis": {
+      "applyTimeAxisDefaults": "const OptionPreprocessor"
+    },
+    "./chat": {
+      "CHAT_UI_THROTTLE_MS": "const 50"
+    },
+    "./pages/manifest": {
+      "UI_ROUTES": "const RouteManifest"
+    }
+  }
+}

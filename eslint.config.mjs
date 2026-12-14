@@ -1,6 +1,7 @@
 import globals from "globals";
 import nextPlugin from "@next/eslint-plugin-next";
 import tseslint from "typescript-eslint";
+import { tsImport } from "tsx/esm/api";
 
 const PROFILE_IMPORTS = {
   group: ["**/profiles/**", "**/profiles", "@/profiles/**"],
@@ -15,6 +16,39 @@ const PLUGIN_IMPORTS = {
   group: ["@sdmx-surfer/country-snapshots", "@sdmx-surfer/country-snapshots/**", "**/country-snapshots/**"],
   message: "Core and UI may not import a plugin; plugins depend on them, not the reverse.",
 };
+
+// Re-exports. A package's public entries (packages/*/src/entries/, one file
+// per supported subpath) are lists of named re-exports, so what a release
+// promises is visible name by name; nowhere else may a module re-export, so
+// no shim or barrel can widen or blur that surface. `export *` is banned
+// everywhere, entries included: it promises whatever the target exports.
+// The apps' generated route files and proxy.ts re-export the packages'
+// modules too; they are exempt exactly, by the list `surfer routes sync`
+// writes for each app (planRouteFiles), not by folder.
+const EXPORT_ALL = {
+  selector: "ExportAllDeclaration",
+  message: "`export *` promises whatever the target exports: name each export.",
+};
+const RE_EXPORT = {
+  selector: "ExportNamedDeclaration[source]",
+  message:
+    "Re-exports belong to a package's public entries (packages/*/src/entries/) alone: import from the module that defines the name.",
+};
+const ENTRY_FILES = ["packages/*/src/entries/**/*.ts"];
+
+// Node cannot load the packages' TypeScript sources (their imports are
+// extensionless); tsx can, as for vitest.config.ts and the `surfer` CLI.
+const { planRouteFiles } = await tsImport("./packages/core/src/cli/routes.ts", import.meta.url);
+async function generatedFiles(appDir) {
+  const { ROUTES } = await tsImport("./" + appDir + "surfer.routes.ts", import.meta.url);
+  const { stack } = await tsImport("./" + appDir + "surfer.stack.ts", import.meta.url);
+  // Config `files` are globs: dynamic segments ("[id]") must match literally.
+  return planRouteFiles(ROUTES, stack)
+    .map((file) => appDir + file.path.split("\\").join("/"))
+    .filter((path) => /\.tsx?$/.test(path))
+    .map((path) => path.replace(/[[\]()*?!+@{}]/g, "\\$&"));
+}
+const GENERATED_FILES = [...(await generatedFiles("")), ...(await generatedFiles("apps/reference/"))];
 
 export default [
   {
@@ -100,6 +134,19 @@ export default [
         "error",
         { patterns: [PROFILE_IMPORTS, APP_IMPORTS] },
       ],
+    },
+  },
+  {
+    files: ["**/*.{ts,tsx,mts,mjs}"],
+    ignores: [...ENTRY_FILES, ...GENERATED_FILES],
+    rules: {
+      "no-restricted-syntax": ["error", EXPORT_ALL, RE_EXPORT],
+    },
+  },
+  {
+    files: [...ENTRY_FILES, ...GENERATED_FILES],
+    rules: {
+      "no-restricted-syntax": ["error", EXPORT_ALL],
     },
   },
 ];

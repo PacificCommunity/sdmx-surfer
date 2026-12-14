@@ -18,7 +18,7 @@ const mock = vi.hoisted(() => ({
   hashPassword: vi.fn(async () => "new-argon2-hash"),
 }));
 
-vi.mock("@sdmx-surfer/core/auth", () => ({
+vi.mock("@sdmx-surfer/core/internal/auth", () => ({
   auth: vi.fn(async () => mock.session),
 }));
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { db, dashboardSessions } from "../../../../db";
+import { db } from "../../../../db";
+import { dashboardSessions } from "../../../../db/schema";
 import { prepareStoredDashboard } from "../../../../dashboard-preparation";
 import { DEPLOYMENT } from "../../../../deployment";
 import type { SDMXDashboardConfig } from "../../../../types";

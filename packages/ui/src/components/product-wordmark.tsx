@@ -1,4 +1,4 @@
-import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
+import type { SurferProfile } from "@sdmx-surfer/core/profile/define";
 
 /**
  * The product's wordmark (profile.product.wordmark), or its name set in type

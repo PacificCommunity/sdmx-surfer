@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { auth } from "../../auth";
-import { db, dashboardSessions } from "../../db";
+import { db } from "../../db";
+import { dashboardSessions } from "../../db/schema";
 import { checkCsrf } from "../../csrf";
 import { insertSessionRow, newSessionRow, validateSessionMessages } from "../../owned-session";
 

@@ -5,7 +5,7 @@ const checkChatAllowedMock = vi.fn();
 const getModelForUserMock = vi.fn();
 const createMCPClientMock = vi.fn();
 
-vi.mock("@sdmx-surfer/core/auth", () => ({ auth: () => authMock() }));
+vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: () => authMock() }));
 vi.mock("@sdmx-surfer/core/internal/db", () => ({ db: {}, dashboardSessions: {} }));
 vi.mock("@sdmx-surfer/core/internal/usage-caps", () => ({
   checkChatAllowed: (...args: unknown[]) => checkChatAllowedMock(...args),
@@ -22,7 +22,7 @@ import {
   chatDisabled,
   isChatDisabledError,
   CHAT_DISABLED_MESSAGE,
-} from "@sdmx-surfer/core/assistant/availability";
+} from "@sdmx-surfer/core/internal/chat-availability";
 import { POST } from "@sdmx-surfer/core/routes/api/chat";
 
 const APP = "http://localhost:3000";

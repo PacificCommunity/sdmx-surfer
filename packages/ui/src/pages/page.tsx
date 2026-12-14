@@ -13,7 +13,7 @@ import { BrandField } from "../components/brand-field";
 import { WithBrandGlyphs } from "../components/brand-glyph";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
-import type { StarterIcon } from "@sdmx-surfer/core/profile/types";
+import type { StarterIcon } from "@sdmx-surfer/core/profile/define";
 
 // Backgrounds of the hero's cards, in order: two tinted, the rest glass.
 const STAT_TONES = ["bg-accent-light/20", "bg-secondary-fixed-dim/20", "bg-white/10", "bg-white/10"];

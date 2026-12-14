@@ -47,26 +47,35 @@ decides which services it runs on:
    read the configuration. Everything else takes a `Deployment`
    (`{ profile, providers, plugins, navigation }`) or the value it uses
    (`tests/binding-rule.test.ts`).
-3. **The exports are the contract.** Each package's `package.json` exports its
-   supported and framework entries by name, generated files' modules by
-   wildcard, and the rest under `./internal/*`. Apps and extensions may not
-   import `internal`; UI, tests and PDH's scripts may
-   (`tests/package-interface.test.ts`, whose record must equal the exports).
+3. **The exports are the contract.** Each supported or framework subpath
+   of a package is one file under `packages/<pkg>/src/entries/` that names
+   what it exports; route and page modules are exported by wildcard, CSS
+   by name, and the rest under `./internal/*`. The names and signatures of
+   the entries are recorded in `packages/<pkg>/api-baseline.json`. Apps and
+   extensions may not import `internal`; UI, tests and PDH's scripts may
+   (`tests/package-interface.test.ts`). Re-exports live in entry files only,
+   and `export *` nowhere (`eslint.config.mjs`).
 4. **The stack is the app's, with environment defaults.** Each app's
    `surfer.stack.ts` exports `defineStack({ models?, email?, botProtection? })`;
-   core reads it through one binding, `deployment-stack.ts`
-   (`deploymentStack()`), which `stack-adapters.ts` resolves: a part the app
+   core reads it through one binding per service in `deployment-stack.ts`
+   (`deploymentModels()`, `deploymentEmail()`, `deploymentBotProtection()`),
+   each resolved by its selector in `stack-adapters.ts`: a part the app
    supplies wins, a part it leaves out is the built-in that
-   `packages/core/src/stack.ts` `resolveStack(env)` chooses from
-   `DATABASE_DRIVER`, `EMAIL_TRANSPORT`, `BOT_PROTECTION`, `MODEL_GATEWAY`,
-   `PLATFORM_MODEL`, or, when unset, from what the environment provides. The
-   interfaces (`ModelGateway`, `EmailTransport`, `BotProtection`) and the
-   built-in factories are public at `@sdmx-surfer/core/stack` and are the 1.0
-   contract. Both apps' stacks are `defineStack({})`, so production resolves
-   to neon-http, Resend, BotID and the AI Gateway with no extra settings.
-   Code reads these choices through the binding, never from the variables;
-   nothing else in core may assume Vercel or Neon (`tests/stack.test.ts`,
-   `tests/postgres.integration.test.ts`).
+   `packages/core/src/stack.ts` chooses from its own variable
+   (`EMAIL_TRANSPORT`, `BOT_PROTECTION`, `MODEL_GATEWAY` with
+   `PLATFORM_MODEL`), or, when unset, from what the environment provides; the
+   database takes `databaseChoice(env)` (`DATABASE_DRIVER`). Each selector
+   reads and validates only its own service's settings, so a consumer calls
+   the one it uses and a mistake elsewhere cannot stop it (the root layout's
+   bot protection meta does not fail on a mistyped `MODEL_GATEWAY`); `surfer
+   check --env` (`environment-check.ts`) runs them all as the strict
+   preflight. The interfaces (`ModelGateway`, `EmailTransport`,
+   `BotProtection`) and the built-in factories are public at
+   `@sdmx-surfer/core/stack` and are the 1.0 contract. Both apps' stacks are
+   `defineStack({})`, so production resolves to neon-http, Resend, BotID and
+   the AI Gateway with no extra settings. Code reads these choices through the
+   bindings, never from the variables; nothing else in core may assume Vercel
+   or Neon (`tests/stack.test.ts`, `tests/postgres.integration.test.ts`).
 
 ## 2. Checks
 
@@ -93,9 +102,9 @@ the two database tests on a `postgres:16` service.
 
 - Does a new module read the profile, the agent profile or `deployment.ts`?
   Only adapters and bound services may; logic takes the deployment.
-- Does an app or the plugin import a package's `internal` entry, or a new
-  entry point? New entry points are a decision: add them to `exports` and to
-  the record in `tests/package-interface.test.ts`, with a class and a reason.
+- Does an app or the plugin import a package's `internal` entry, or does
+  `api-baseline.json` change? A changed baseline is an API decision: an
+  added name is a minor release, a removed or changed one a major.
 - Does it read a new environment variable? It needs an entry in
   `packages/core/src/environment-variables.ts` and a row in
   `docs/environment-variables.md`; `tests/environment-variables.test.ts`
@@ -199,11 +208,14 @@ data, the registry lets dashboards fetch it, link to it and pass the CSP.
 
 ### Change what a package exports
 
-Add the entry to the package's `exports` by name and to the record in
-`tests/package-interface.test.ts` with its class and reason. The record
-lists only entries a consumer imports (an app, Country Snapshots or PDH's
-scripts), so an entry with no consumer yet fails "lists only entry points
-something still imports". Removing or renaming a supported entry is a
+Add or remove the name in the entry file (`packages/<pkg>/src/entries/…`);
+a new subpath is a new entry file plus its line in `exports`, pointing at
+it. Then run `npm run api-baseline` and review the diff of
+`packages/<pkg>/api-baseline.json`: `tests/package-interface.test.ts` fails,
+listing each added, removed or changed name, until the record matches.
+Framework entries are listed in `FRAMEWORK_ENTRIES`
+(`scripts/api-surface.ts`); an internal module a PDH script starts using
+goes in the test's `OPERATIONS`. Removing or renaming a supported name is a
 breaking change for adopters once published.
 
 ### Work on Country Snapshots
@@ -315,12 +327,20 @@ Required parts missing fail it, as does a provider the gateway cannot list
 under `--probe` (its Explore page and the index refresh would fail too);
 agent-only parts warn.
 
-To change the contract, change `gateway-contract.ts` with the code that
-calls the gateway: `tests/gateway-contract.test.ts` parses every gateway call
-in core, the extensions and the scripts and fails until they agree. Update
-`docs/gateway-contract.md` in the same change and refresh
-`tests/fixtures/gateway-tools.json` from a server that meets the new
-contract. Rotate `MCP_AUTH_TOKEN` on Railway and Vercel together
+Surfer's own code calls the gateway only through the typed operations in
+`gateway-operations.ts`, one per tool (the app through `sharedGateway`,
+scripts through `withGateway`, public as `@sdmx-surfer/core/gateway`); each
+checks the fields Surfer reads in the answer and throws `GatewayAnswerError`,
+naming the tool and field, when a server contradicts them. To change the
+contract, change `gateway-contract.ts` with the operation: its request type
+for what Surfer sends, its answer schema for what it reads.
+`tests/gateway-contract.test.ts` runs every operation against the contract and
+fails until they agree; it also fails when code outside the operations takes
+the raw MCP client or tools (the agent's tool set in `chat.ts` and
+`assistant.ts` is the one exception). A tool Surfer starts calling gets an
+operation; never call it directly. Update `docs/gateway-contract.md` in the
+same change and refresh `tests/fixtures/gateway-tools.json` from a server that
+meets the new contract. Rotate `MCP_AUTH_TOKEN` on Railway and Vercel together
 (`MCP_GATEWAY_HEADERS` carries any other headers a server needs).
 
 ## 6. Release
@@ -332,13 +352,31 @@ contract. Rotate `MCP_AUTH_TOKEN` on Railway and Vercel together
    `npm run surfer -- db migrate` with production's connection string in the
    shell (`POSTGRES_URL_NON_POOLING=… npm run surfer -- db status`; the shell
    wins over `.env.local`, which points at the development database).
-3. Set new environment variables in Vercel for Production.
+3. Set new environment variables in Vercel for Production, and check them
+   in production mode: pull them into the gitignored
+   `.env.production.local` (`vercel env pull .env.production.local
+   --environment=production`), run `NODE_ENV=production npm run surfer --
+   check --env` (its first line names the mode and the files it read; only
+   production mode treats email printed to the log as a problem), then
+   delete the file. Without `NODE_ENV=production` the command reads the
+   development files and checks the development site's settings.
 4. Fast-forward `main` to `dev`; Vercel deploys production.
 5. Check `x-vercel-id` on an API response (`…::syd1::…`) and smoke-test what
    changed.
 
 The reference app is its own Vercel project, Root Directory
 `apps/reference`, production branch `dev`.
+
+**Versions.** `@sdmx-surfer/core` and `@sdmx-surfer/ui` are released
+together at matching versions; UI pins core to that exact version. Semver
+covers the supported entries, environment variable names and
+`PLUGIN_API_VERSION`; `internal/*` carries no promise. A move to the AI
+SDK's next major is a Surfer major and a `PLUGIN_API_VERSION` bump, because
+its types are part of the contract at the model and assistant boundaries:
+`ModelGateway` (with `CostedStep` and `ModelProviderOptions`) and the
+assistant handlers. Keep AI SDK types out of every other contract (profile,
+plugin declaration, routes, sessions, `EmailTransport`, `BotProtection`), so
+an AI SDK major changes nothing else (phase C spec, "Versioning policy").
 
 ## 7. Invariants to keep
 

@@ -1,5 +1,5 @@
 import { publishedDashboardNotice } from "@sdmx-surfer/core/internal/published-notice";
-import type { BrandThemeColors, SurferProfile } from "@sdmx-surfer/core/profile/types";
+import type { BrandThemeColors, SurferProfile } from "@sdmx-surfer/core/profile/define";
 
 /**
  * What client components read of the deployment's profile, as plain values.

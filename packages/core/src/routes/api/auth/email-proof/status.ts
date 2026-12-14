@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
-import { db, emailProofs } from "../../../../db";
+import { db } from "../../../../db";
+import { emailProofs } from "../../../../db/schema";
 import {
   emailProofStatus,
   proofSecretFromCookieHeader,

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { auth } from "../../../../auth";
-import { db, allowedEmails } from "../../../../db";
+import { db } from "../../../../db";
+import { allowedEmails } from "../../../../db/schema";
 import { checkCsrf } from "../../../../csrf";
 
 // ---------------------------------------------------------------------------

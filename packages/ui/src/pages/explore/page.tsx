@@ -6,7 +6,7 @@ import Link from "next/link";
 import { AppHeader } from "../../components/app-header";
 import { AppFooter } from "../../components/app-footer";
 import { BrandField } from "../../components/brand-field";
-import { DEPLOYMENT, NAVIGATION } from "@sdmx-surfer/core/deployment";
+import { DEPLOYMENT, NAVIGATION } from "@sdmx-surfer/core/internal/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import {
   frameworkEntry,

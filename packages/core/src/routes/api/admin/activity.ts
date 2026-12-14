@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import { auth } from "../../../auth";
-import { db, authEvents } from "../../../db";
+import { db } from "../../../db";
+import { authEvents } from "../../../db/schema";
 import { USAGE_EPOCH } from "../../../admin-epoch";
 import { extractDataSources } from "../../../data-explorer-url";
 import { requestIp } from "../../../request-ip";

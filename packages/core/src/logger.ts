@@ -1,4 +1,5 @@
-import { db, usageLogs } from "./db";
+import { db } from "./db";
+import { usageLogs } from "./db/schema";
 import type { LanguageModelUsage } from "ai";
 import type { KeySource, StepCost } from "./model-gateways";
 import type { TurnTimings } from "./turn-timings";

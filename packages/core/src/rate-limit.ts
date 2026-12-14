@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { and, eq, lt, sql } from "drizzle-orm";
-import { db, rateLimitCounters } from "./db";
+import { db } from "./db";
+import { rateLimitCounters } from "./db/schema";
 import { authSecret } from "./auth-env";
 
 /**

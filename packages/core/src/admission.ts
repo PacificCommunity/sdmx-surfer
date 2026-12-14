@@ -13,7 +13,8 @@
  */
 
 import { eq, inArray } from "drizzle-orm";
-import { db, allowedDomains, allowedEmails } from "./db";
+import { db } from "./db";
+import { allowedDomains, allowedEmails } from "./db/schema";
 import {
   domainRuleCandidates,
   emailDomain,

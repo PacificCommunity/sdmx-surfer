@@ -19,10 +19,16 @@
 //   users list                   invited addresses and accounts
 //   retention run                the daily retention purge, for hosts without Vercel Cron
 //
-// The app's environment is loaded first, as Next loads it (.env, .env.local,
-// ...), so the commands see the same database and settings as the app. The
-// modules that touch the database bind their connection when they load, so
-// they are imported only after that, by the commands that need them.
+// The app's environment is loaded first, as Next loads it, so the commands
+// see the same database and settings as the app. Next picks the files by
+// mode: production (NODE_ENV=production) reads .env.production.local,
+// .env.local, .env.production and .env; a development run (NODE_ENV unset)
+// reads the .env.development* files in their place. Every command prints
+// the mode and the files it loaded, because the mode also decides whether
+// email printed to the log is a warning (development) or a problem
+// (production). The modules that touch the database bind their connection
+// when they load, so they are imported only after that, by the commands that
+// need them.
 //
 // The app's modules are loaded by path, not through the aliases Next and
 // vitest map: its profile from surfer.config.ts (export profile), its routes
@@ -44,10 +50,10 @@ import { checkEnvironment, databaseLocation } from "../environment-check";
 import { CORE_APP_MODULES } from "../routes/app-routes";
 import { checkPluginRoutes } from "../routes/plugin-routes";
 import { generatePassphrase } from "../passphrase";
-import { resolveStack } from "../stack";
+import { databaseChoice } from "../stack";
 import type { SurferStack } from "../define-stack";
-import type { EnvironmentChoices } from "../stack";
-import type { StackAdapters } from "../stack-adapters";
+import type { DatabaseChoice } from "../stack";
+import type { StackReport } from "../environment-check";
 import type { SurferProfile } from "../profile/types";
 import type { AppRoutes } from "../routes/types";
 import { checkRoutes, syncRoutes } from "./routes";
@@ -99,7 +105,9 @@ async function appStack(appDir: string): Promise<SurferStack> {
 /** The route-file differences, printed; their count. */
 function reportRouteDifferences(appDir: string, routes: AppRoutes, stack: SurferStack): number {
   const differences = checkRoutes(appDir, routes, stack);
-  for (const { path, problem } of differences) console.error(problem.padEnd(8) + path);
+  for (const { path, problem, detail } of differences) {
+    console.error(problem.padEnd(8) + path + (detail === undefined ? "" : ": " + detail));
+  }
   if (differences.length > 0) console.error("Run `npm run surfer -- routes sync`.");
   return differences.length;
 }
@@ -113,21 +121,27 @@ function brandProblems(appDir: string): string[] {
   );
 }
 
-function describeDatabase(environment: EnvironmentChoices): string {
-  const { driver, url } = environment.database;
+function describeDatabase({ driver, url }: DatabaseChoice): string {
   return driver + (url === null ? ", no connection string" : " at " + databaseLocation(url));
 }
 
-function printStack(environment: EnvironmentChoices, adapters: StackAdapters): void {
-  const { provider, model } = adapters.platformDefault;
+// A part whose variable names an invalid choice is shown as such; the
+// problem printed after it names the variable.
+function printStack({ database, models, email, botProtection }: StackReport): void {
+  const invalid = "(invalid choice)";
   console.log("stack:");
-  console.log("  database        " + describeDatabase(environment));
-  console.log("  email           " + adapters.email.name);
-  console.log("  bot protection  " + adapters.botProtection.name);
-  console.log("  models          " + adapters.models.name + ", platform default " + provider + "/" + model);
+  console.log("  database        " + (database === null ? invalid : describeDatabase(database)));
+  console.log("  email           " + (email === null ? invalid : email.name));
+  console.log("  bot protection  " + (botProtection === null ? invalid : botProtection.name));
+  if (models === null) {
+    console.log("  models          " + invalid);
+  } else {
+    const { provider, model } = models.platformDefault;
+    console.log("  models          " + models.models.name + ", platform default " + provider + "/" + model);
+  }
 }
 
-async function check(appDir: string, withEnvironment: boolean): Promise<number> {
+async function check(appDir: string, withEnvironment: boolean, production: boolean): Promise<number> {
   const routes = await appExport<AppRoutes>(appDir, "surfer.routes.ts", "ROUTES");
   const stack = await appStack(appDir);
   const problems = await configurationProblems(appDir, routes);
@@ -139,7 +153,13 @@ async function check(appDir: string, withEnvironment: boolean): Promise<number> 
 
   if (withEnvironment) {
     const report = checkEnvironment(process.env, stack);
-    if (report.stack !== null) printStack(report.stack.environment, report.stack.adapters);
+    printStack(report.stack);
+    if (!production && report.stack.email?.delivers === false) {
+      console.log(
+        "note: development mode: email printed to the log is a warning here and a problem in production; " +
+          "check production's settings with NODE_ENV=production.",
+      );
+    }
     for (const problem of report.problems) console.error("environment: " + problem);
     for (const warning of report.warnings) console.warn("warning: " + warning);
     failures += report.problems.length;
@@ -169,9 +189,9 @@ async function routesCommand(appDir: string, command: string | undefined): Promi
 
 async function dbCommand(command: string | undefined): Promise<number> {
   if (command !== "status" && command !== "migrate") throw new UsageError();
-  const stack = resolveStack(process.env);
-  if (stack.database.url === null) throw new Error("No database: set DATABASE_URL (or POSTGRES_URL).");
-  console.log("database: " + describeDatabase(stack));
+  const database = databaseChoice(process.env);
+  if (database.url === null) throw new Error("No database: set DATABASE_URL (or POSTGRES_URL).");
+  console.log("database: " + describeDatabase(database));
   // Imported here, after the environment loads: db binds its connection on load.
   const { migrateDatabase, migrationStatus } = await import("../db/migrate");
 
@@ -326,8 +346,15 @@ const FLAGS: Readonly<Record<string, readonly string[]>> = {
 
 async function main(args: readonly string[]): Promise<number> {
   const appDir = process.cwd();
+  const production = process.env.NODE_ENV === "production";
   // @next/env is a bundled CommonJS module: Node exposes it as a default export only.
-  nextEnv.loadEnvConfig(appDir, process.env.NODE_ENV !== "production");
+  const { loadedEnvFiles } = nextEnv.loadEnvConfig(appDir, !production);
+  // On stderr, so a command's own output (a generated password, a user list) stays clean.
+  console.error(
+    "env: " + (production ? "production" : "development") + " mode, from " +
+      (loadedEnvFiles.length === 0 ? "no env files" : loadedEnvFiles.map((file) => file.path).join(", ")) +
+      (production ? "" : " (NODE_ENV=production reads production's)"),
+  );
 
   const words = args.filter((arg) => !arg.startsWith("--"));
   const flags = new Set(args.filter((arg) => arg.startsWith("--")));
@@ -340,7 +367,7 @@ async function main(args: readonly string[]): Promise<number> {
       case "check": {
         if (command !== undefined) throw new UsageError();
         if (flags.has("--probe") && !flags.has("--gateway")) throw new UsageError();
-        const status = await check(appDir, flags.has("--env"));
+        const status = await check(appDir, flags.has("--env"), production);
         return flags.has("--gateway") ? Math.max(status, await gatewayCheck(appDir, flags.has("--probe"))) : status;
       }
       case "routes":

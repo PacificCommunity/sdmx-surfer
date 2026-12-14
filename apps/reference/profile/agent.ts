@@ -3,7 +3,7 @@
 // are core's neutral defaults (@sdmx-surfer/core/profile/define-agent), and
 // core's system prompt supplies the generic rest.
 
-import { defineAgentProfile } from "@sdmx-surfer/core/profile/define-agent";
+import { defineAgentProfile } from "@sdmx-surfer/core/profile/define";
 import type { DashboardAuthoringConfig } from "@sdmx-surfer/core/dashboard/authoring";
 
 const BIS_CONVENTIONS = `## SDMx Conventions for the default provider (BIS)

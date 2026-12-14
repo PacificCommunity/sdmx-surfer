@@ -29,7 +29,7 @@
  * technology.
  */
 
-import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
+import type { SurferProfile } from "@sdmx-surfer/core/profile/define";
 
 export type BrandFieldVariant = "header" | "hero" | "footer" | "panel";
 

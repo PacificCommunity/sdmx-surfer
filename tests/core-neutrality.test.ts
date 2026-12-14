@@ -8,7 +8,7 @@ import { profile } from "../apps/reference/surfer.config";
 import { agentProfile } from "../apps/reference/surfer.agent";
 import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { getSystemPrompt } from "@sdmx-surfer/core/internal/system-prompt";
-import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@sdmx-surfer/core/dashboard/authoring";
+import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@sdmx-surfer/core/internal/dashboard-authoring";
 import { prepareGatewayRequest } from "@sdmx-surfer/core/internal/gateway-request";
 
 const deployment = createDeployment(profile);

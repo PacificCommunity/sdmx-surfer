@@ -6,7 +6,8 @@
 
 import { eq, isNull } from "drizzle-orm";
 import { isEmailAdmitted } from "./admission";
-import { db, allowedEmails, authEvents, authUsers } from "./db";
+import { db } from "./db";
+import { allowedEmails, authEvents, authUsers } from "./db/schema";
 import { hashPassword, validatePasswordShape } from "./password";
 import { isBootstrapAdmin } from "./signup-policy";
 

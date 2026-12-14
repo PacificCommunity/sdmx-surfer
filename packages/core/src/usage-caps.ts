@@ -14,7 +14,8 @@
 //
 // See docs/prototype-to-production.md §6.1 / §7.2.
 
-import { db, usageLogs, dashboardSessions } from "./db";
+import { db } from "./db";
+import { usageLogs, dashboardSessions } from "./db/schema";
 import { and, eq, gte, isNull, isNotNull, ne, sql } from "drizzle-orm";
 import { COST_TRUSTED_FROM } from "./admin-epoch";
 

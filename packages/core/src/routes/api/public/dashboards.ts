@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, desc, isNotNull, isNull } from "drizzle-orm";
-import { db, dashboardSessions } from "../../../db";
+import { db } from "../../../db";
+import { dashboardSessions } from "../../../db/schema";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store",

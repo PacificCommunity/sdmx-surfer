@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, eq, isNull } from "drizzle-orm";
 import { Resend, type WebhookEventPayload } from "resend";
-import { db, emailProofs, authEvents } from "../../../db";
+import { db } from "../../../db";
+import { emailProofs, authEvents } from "../../../db/schema";
 import {
   emailProofConfig,
   emailProofVerdict,

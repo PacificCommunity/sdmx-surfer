@@ -1,4 +1,4 @@
-import type { BrandGlyph } from "@sdmx-surfer/core/profile/types";
+import type { BrandGlyph } from "@sdmx-surfer/core/profile/define";
 
 /**
  * The Data Surfer florin: Trade Gothic's U+0192 as the wordmark draws it,

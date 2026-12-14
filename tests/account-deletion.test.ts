@@ -70,7 +70,7 @@ const authMock = vi.hoisted(() => ({
   auth: vi.fn(),
   signOut: vi.fn(),
 }));
-vi.mock("@sdmx-surfer/core/auth", () => authMock);
+vi.mock("@sdmx-surfer/core/internal/auth", () => authMock);
 
 const forgetRecentPass = vi.hoisted(() => vi.fn());
 vi.mock("@sdmx-surfer/core/internal/session-revalidation", () => ({ forgetRecentPass }));

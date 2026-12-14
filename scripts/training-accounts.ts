@@ -29,6 +29,7 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import { count, inArray, like } from "drizzle-orm";
+import { allowedEmails, authUsers, dashboardSessions } from "@sdmx-surfer/core/internal/db/schema";
 import { traineeEmailDomain } from "@sdmx-surfer/core/internal/training-access";
 // The app's configuration, loaded by path rather than through the profile
 // alias, which only Next, vitest and tsc resolve.
@@ -41,7 +42,7 @@ const remove = process.argv.includes("--delete");
 async function main() {
   // Imported after dotenv has run, so not statically: @sdmx-surfer/core/internal/db
   // picks its driver and database URL from the environment when it loads.
-  const { db, allowedEmails, authUsers, dashboardSessions } = await import("@sdmx-surfer/core/internal/db");
+  const { db } = await import("@sdmx-surfer/core/internal/db");
   const trainees = like(authUsers.email, PATTERN);
 
   const rows = await db.select({ id: authUsers.id, email: authUsers.email }).from(authUsers).where(trainees);

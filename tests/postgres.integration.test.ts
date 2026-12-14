@@ -13,6 +13,7 @@ import { eq, sql } from "drizzle-orm";
 import { DrizzleAdapter } from "@auth/drizzle-adapter";
 import { openDatabase } from "@sdmx-surfer/core/internal/db/connection";
 import { migrateDatabase, migrationJournal, migrationStatus } from "@sdmx-surfer/core/internal/db/migrate";
+import * as schema from "@sdmx-surfer/core/internal/db/schema";
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -24,7 +25,7 @@ async function appModules() {
   const { deleteAccount } = await import("@sdmx-surfer/core/internal/account-deletion");
   const { consumeRateLimit } = await import("@sdmx-surfer/core/internal/rate-limit");
   const { runRetention } = await import("@sdmx-surfer/core/internal/retention");
-  return { ...dbModule, insertSessionRow, deleteAccount, consumeRateLimit, runRetention };
+  return { ...dbModule, ...schema, insertSessionRow, deleteAccount, consumeRateLimit, runRetention };
 }
 
 describe.skipIf(!url)("on Postgres (node-postgres driver)", () => {

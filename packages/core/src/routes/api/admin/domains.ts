@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { desc, eq } from "drizzle-orm";
 import { auth } from "../../../auth";
-import { db, allowedDomains } from "../../../db";
+import { db } from "../../../db";
+import { allowedDomains } from "../../../db/schema";
 import { checkCsrf } from "../../../csrf";
 import { domainRuleProblem, normaliseDomain } from "../../../signup-policy";
 

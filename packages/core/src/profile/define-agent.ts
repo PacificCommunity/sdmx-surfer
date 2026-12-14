@@ -3,7 +3,9 @@
 // it gives replaces the default whole; lists are not appended to.
 //
 // Kept apart from define.ts and defaults.ts, which client code reaches through
-// the profile, so that client bundles never carry prompt text.
+// the profile, so that client bundles never carry prompt text. The public
+// entry @sdmx-surfer/core/profile/define names both functions; a client
+// bundle that only calls defineProfile drops this module's unused exports.
 
 import type { SurferAgentProfile, SurferAgentProfileInput } from "./types";
 

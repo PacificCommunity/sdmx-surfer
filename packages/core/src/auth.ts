@@ -38,15 +38,15 @@ import { DrizzleAdapter } from "@auth/drizzle-adapter";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { authConfig } from "./auth.config";
+import { db } from "./db";
 import {
-  db,
   authUsers,
   authAccounts,
   authVerificationTokens,
   authEvents,
   emailProofs,
   authMagicLinkRefs,
-} from "./db";
+} from "./db/schema";
 import {
   verifyPassword,
   isLocked,

@@ -1,14 +1,7 @@
-import { tool, type ToolSet } from "ai";
+import type { ToolSet } from "ai";
 import { z } from "zod";
-import {
-  compileDashboardToolConfig,
-  dashboardToolConfigSchema,
-  type DashboardToolConfig,
-} from "@sdmx-surfer/core/dashboard/authoring";
-import { resolveDataflowNamesFromConfig } from "@sdmx-surfer/core/catalogue/names";
-import { droppedOptionsNotice, sanitizeDashboard, validateDashboard } from "@sdmx-surfer/core/dashboard/safety";
+import { createUpdateDashboardTool } from "@sdmx-surfer/core/dashboard/authoring";
 import type { Deployment } from "@sdmx-surfer/core/deployment/define";
-import { getConfigTitle } from "@sdmx-surfer/core/dashboard/schema";
 import { getMode, catalogueTool } from "./catalogue-access";
 import {
   buildSnapshotSystemPromptParts,
@@ -82,42 +75,6 @@ export function buildSystemMessages(ctx: SnapshotContext, baseSystemPrompt: stri
   ];
 }
 
-export function buildUpdateDashboardTool(deployment: Deployment) {
-  return tool({
-    description:
-      "Send a dashboard configuration to the live preview. " +
-      "Prefer the simplified authoring schema (intent visuals like kpi, chart, table, map, note). " +
-      "Always send the complete config, not just changed parts.",
-    inputSchema: z.object({ config: dashboardToolConfigSchema(deployment.profile.data.mapPresets) }),
-    execute: async ({
-      config,
-    }: {
-      config: DashboardToolConfig;
-    }) => {
-      const compiled = compileDashboardToolConfig(config, deployment.profile.data.mapPresets);
-      const validation = validateDashboard(compiled, deployment);
-      if (!validation.ok) {
-        return {
-          success: false,
-          error:
-            "Not applied: " + validation.problems.join("; ") +
-            ". Data URLs must come from build_data_url for a registered endpoint.",
-        };
-      }
-      const { config: dashboard, droppedOptions } = sanitizeDashboard(compiled);
-      dashboard.dataflows = resolveDataflowNamesFromConfig(dashboard);
-      return {
-        success: true,
-        dashboard,
-        message:
-          "Dashboard updated. The preview now shows: " +
-          getConfigTitle(dashboard) +
-          droppedOptionsNotice(droppedOptions),
-      };
-    },
-  });
-}
-
 /**
  * Assemble the tool set for a snapshot chat mode from the gateway's tools,
  * which core has already narrowed to the model-facing set.
@@ -142,7 +99,7 @@ export function buildSnapshotTools(
       ...(getMode() === "tool"
         ? { list_catalogue_indicators: catalogueTool }
         : {}),
-      update_dashboard: buildUpdateDashboardTool(deployment),
+      update_dashboard: createUpdateDashboardTool(deployment),
     };
   }
   const safeTools = Object.fromEntries(

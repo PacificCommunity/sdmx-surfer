@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@sdmx-surfer/core/auth";
+import { currentUser } from "@sdmx-surfer/core/auth";
 import { checkCsrf } from "@sdmx-surfer/core/csrf";
 import { loginPathWithCallback } from "@sdmx-surfer/core/login-redirect";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
@@ -73,8 +73,8 @@ export async function POST(req: Request) {
   }
   const countries = resolved.filter((c): c is Country => Boolean(c));
 
-  const session = await auth();
-  if (!session?.user?.userId) {
+  const user = await currentUser();
+  if (!user) {
     return NextResponse.redirect(
       new URL(
         loginPathWithCallback(snapshotReturnPath(formString(form, "returnTo"))),
@@ -135,7 +135,7 @@ export async function POST(req: Request) {
   };
 
   const created = await createOwnedSession({
-    ownerId: session.user.userId,
+    ownerId: user.id,
     title,
     dashboard: nativeConfig,
     messages: [forkNote],

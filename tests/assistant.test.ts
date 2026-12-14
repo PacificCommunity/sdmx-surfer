@@ -23,7 +23,7 @@ const mock = vi.hoisted(() => ({
   usageRows: [] as Array<Record<string, unknown>>,
 }));
 
-vi.mock("@sdmx-surfer/core/auth", () => ({ auth: vi.fn(async () => mock.session) }));
+vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: vi.fn(async () => mock.session) }));
 vi.mock("@sdmx-surfer/core/internal/db", () => ({
   db: {
     insert: () => ({
@@ -45,7 +45,7 @@ vi.mock("@sdmx-surfer/core/internal/model-router", () => ({
   STREAM_TIMEOUT: { chunkMs: 1000 },
 }));
 vi.mock("@sdmx-surfer/core/internal/mcp-client", () => ({ sharedMcpTools: mock.sharedMcpTools }));
-vi.mock("@sdmx-surfer/core/sessions", () => ({ saveConversationTurn: mock.saveConversationTurn }));
+vi.mock("@sdmx-surfer/core/internal/owned-session", () => ({ saveConversationTurn: mock.saveConversationTurn }));
 vi.mock("ai", async (importOriginal) => ({
   ...(await importOriginal<typeof Ai>()),
   streamText: mock.streamText,

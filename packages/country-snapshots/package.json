@@ -7,9 +7,9 @@
   "type": "module",
   "exports": {
     "./styles.css": "./src/styles.css",
-    "./extension": "./src/extension.ts",
-    "./content-types": "./src/content-types.ts",
-    "./chart-type-rules": "./src/chart-type-rules.ts",
+    "./extension": "./src/entries/extension.ts",
+    "./content-types": "./src/entries/content-types.ts",
+    "./chart-type-rules": "./src/entries/chart-type-rules.ts",
     "./pages/*": "./src/pages/*.tsx",
     "./routes/api/*": "./src/routes/api/*.ts",
     "./internal/components/*": "./src/components/*.tsx",

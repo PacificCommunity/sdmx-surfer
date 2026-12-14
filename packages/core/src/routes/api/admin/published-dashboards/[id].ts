@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { auth } from "../../../../auth";
-import { db, dashboardSessions } from "../../../../db";
+import { db } from "../../../../db";
+import { dashboardSessions } from "../../../../db/schema";
 import { checkCsrf } from "../../../../csrf";
 
 export async function DELETE(

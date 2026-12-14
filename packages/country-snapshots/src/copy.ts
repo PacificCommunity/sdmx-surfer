@@ -1,4 +1,9 @@
 // The app's snapshot copy (SnapshotCopy in ./content-types.ts), client-safe.
 // Each app maps "@sdmx-surfer/country-snapshots-copy" to its own module.
 
-export { snapshotCopy } from "@sdmx-surfer/country-snapshots-copy";
+import { snapshotCopy as appCopy } from "@sdmx-surfer/country-snapshots-copy";
+import type { SnapshotCopy } from "./content-types";
+
+// Bound rather than re-exported: re-exports belong to the public entry files
+// (src/entries/) alone.
+export const snapshotCopy: SnapshotCopy = appCopy;

@@ -20,9 +20,8 @@ config({ path: ".env.local" });
 
 import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
-import { isLogEmail } from "@sdmx-surfer/core/internal/email-transport";
 import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "@sdmx-surfer/core/internal/magic-link-email";
-import { resolveAdapters } from "@sdmx-surfer/core/internal/stack-adapters";
+import { stackEmail } from "@sdmx-surfer/core/internal/stack-adapters";
 // The app's configuration and stack, by path: their aliases resolve only in
 // Next, vitest and tsc.
 import { profile } from "../surfer.config";
@@ -37,14 +36,14 @@ const { values } = parseArgs({
 });
 
 if (values.from) process.env.EMAIL_FROM = values.from;
-const transport = resolveAdapters(stack, process.env).email;
+const transport = stackEmail(stack, process.env);
 const from = process.env.EMAIL_FROM;
 if (!values.to?.length || !from) {
   console.error("Need --to and EMAIL_FROM (or --from).");
   process.exit(1);
 }
-if (isLogEmail(transport)) {
-  console.error("No email transport: set RESEND_API_KEY or SMTP_URL.");
+if (transport.delivers === false) {
+  console.error(transport.name + " delivers nothing: set RESEND_API_KEY or SMTP_URL, or give surfer.stack.ts a transport that sends.");
   process.exit(1);
 }
 

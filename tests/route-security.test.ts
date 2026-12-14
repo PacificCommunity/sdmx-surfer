@@ -36,7 +36,7 @@ const mock = vi.hoisted(() => ({
     | { allowed: false; used: number; cap: number },
 }));
 
-vi.mock("@sdmx-surfer/core/auth", () => ({
+vi.mock("@sdmx-surfer/core/internal/auth", () => ({
   auth: vi.fn(async () => mock.session),
 }));
 

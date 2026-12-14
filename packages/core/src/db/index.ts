@@ -1,8 +1,10 @@
-import { resolveStack } from "../stack";
+import { databaseChoice } from "../stack";
 import { openDatabase } from "./connection";
 
-// The driver follows the deployment stack (DATABASE_DRIVER, else the URL's
-// host): neon-http for Neon, node-postgres (a pg Pool) for any other Postgres.
+// The driver follows DATABASE_DRIVER, else the URL's host (stack.ts, which
+// reads no other service's settings, so a mistake in those cannot stop the
+// database): neon-http for Neon, node-postgres (a pg Pool) for any other
+// Postgres.
 //
 // Neon HTTP driver: every query is a stateless HTTPS request to Neon's SQL
 // proxy, so there are no long-lived TCP connections to leak. The previous
@@ -32,7 +34,7 @@ import { openDatabase } from "./connection";
 // makes no request and the pg Pool opens no connection until a query actually
 // runs), so construction with a placeholder URL at build time is harmless.
 
-const { database } = resolveStack(process.env);
+const database = databaseChoice(process.env);
 
 export const db = openDatabase(
   database.driver,
@@ -42,5 +44,3 @@ export const db = openDatabase(
     // fails at connection time with a clear network error.
     "postgresql://placeholder:placeholder@placeholder.invalid/placeholder",
 ).db;
-
-export * from "./schema";

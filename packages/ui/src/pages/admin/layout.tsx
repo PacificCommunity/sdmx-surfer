@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { auth } from "@sdmx-surfer/core/auth";
+import { currentUser } from "@sdmx-surfer/core/auth";
 import { AdminTabs } from "./_components/admin-tabs";
 
 export default async function AdminLayout({
@@ -7,8 +7,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth();
-  const isAdmin = session?.user?.role === "admin";
+  const isAdmin = (await currentUser())?.role === "admin";
 
   if (!isAdmin) {
     return (

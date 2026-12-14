@@ -24,6 +24,7 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import { and, eq } from "drizzle-orm";
+import { userApiKeys } from "@sdmx-surfer/core/internal/db/schema";
 import {
   decryptApiKeyWithGeneration,
   encryptApiKey,
@@ -45,7 +46,7 @@ async function main() {
 
   // Imported dynamically, after dotenv has run: `@sdmx-surfer/core/db` reads the database
   // URL at module load, and static imports are evaluated before config().
-  const { db, userApiKeys } = await import("@sdmx-surfer/core/internal/db");
+  const { db } = await import("@sdmx-surfer/core/internal/db");
 
   const rows = await db
     .select({

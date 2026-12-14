@@ -26,7 +26,7 @@ import {
 } from "@sdmx-surfer/core/internal/session";
 import { getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard-text";
 import { extractDashboardConfig } from "@sdmx-surfer/core/internal/dashboard-messages";
-import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "@sdmx-surfer/core/assistant/ui";
+import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "../../lib/chat-ui";
 import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/agent-event-schema";
 import type { ModelOption } from "@sdmx-surfer/core/internal/model-options";
 import { modelUnavailableMessage } from "@sdmx-surfer/core/internal/model-options";

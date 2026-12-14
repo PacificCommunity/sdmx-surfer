@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import type { BrandGlyph as Glyph } from "@sdmx-surfer/core/profile/types";
+import type { BrandGlyph as Glyph } from "@sdmx-surfer/core/profile/define";
 
 /**
  * One of the product's glyphs (profile.product.glyphs), inline. An SVG

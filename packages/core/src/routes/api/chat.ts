@@ -16,14 +16,12 @@ import { checkCsrf } from "../../csrf";
 import { checkChatAllowed } from "../../usage-caps";
 import { chatDisabled, chatDisabledResponse } from "../../chat-availability";
 import { z } from "zod";
+import type { DashboardToolConfig } from "../../dashboard-authoring";
 import {
-  getConfigTitle,
-} from "../../dashboard-schema";
-import {
-  compileDashboardToolConfig,
-  dashboardToolConfigSchema,
-  type DashboardToolConfig,
-} from "../../dashboard-authoring";
+  applyDashboardToolConfig,
+  UPDATE_DASHBOARD_DESCRIPTION,
+  updateDashboardInputSchema,
+} from "../../dashboard-tool";
 import { DASHBOARD_PACING_STEPS, getSystemPrompt } from "../../system-prompt";
 import {
   extractKnowledgeFromMessages,
@@ -31,8 +29,6 @@ import {
 } from "../../tier2-knowledge";
 import { createRequestLogger } from "../../logger";
 import { createTurnTimer } from "../../turn-timings";
-import { resolveDataflowNamesFromConfig } from "../../dataflow-names";
-import { droppedOptionsNotice, sanitizeDashboard, validateDashboard } from "../../dashboard-safety";
 import { indicatorCoverageTool } from "../../coverage/tool";
 import { DEPLOYMENT } from "../../deployment";
 import { profile } from "../../profile";
@@ -50,7 +46,7 @@ import type { ModelConfig } from "../../model-router";
 import type { SDMXDashboardConfig } from "../../types";
 
 // update_dashboard's input, offering the deployment's map presets by name.
-const DASHBOARD_TOOL_CONFIG_SCHEMA = dashboardToolConfigSchema(profile.data.mapPresets);
+const DASHBOARD_TOOL_INPUT_SCHEMA = updateDashboardInputSchema(DEPLOYMENT);
 
 // Upper bounds on user-controlled strings before they touch the model.
 // The chat turn cap is generous — well above typical long sessions — while
@@ -267,13 +263,8 @@ export async function POST(req: Request) {
       ...mcpTools,
       ...coverageTools,
       update_dashboard: tool({
-        description:
-          "Send a dashboard configuration to the live preview. " +
-          "Prefer the simplified authoring schema (intent visuals like kpi, chart, table, map, note). " +
-          "The app will compile it to the native dashboard config. " +
-          "You may also use native passthrough when needed. " +
-          "Always send the complete config, not just changed parts.",
-        inputSchema: z.object({ config: DASHBOARD_TOOL_CONFIG_SCHEMA }),
+        description: UPDATE_DASHBOARD_DESCRIPTION,
+        inputSchema: DASHBOARD_TOOL_INPUT_SCHEMA,
         execute: async (
           {
             config,
@@ -282,30 +273,15 @@ export async function POST(req: Request) {
           },
           { toolCallId },
         ) => {
-          const compiledConfig = compileDashboardToolConfig(config, profile.data.mapPresets);
-          const validation = validateDashboard(compiledConfig, DEPLOYMENT);
-          if (!validation.ok) {
+          const result = applyDashboardToolConfig(config, DEPLOYMENT);
+          if (!result.success) {
             events.addRunning(toolCallId, currentStep, dashboardRejectedRow());
-            return {
-              success: false,
-              error:
-                "Not applied: " + validation.problems.join("; ") +
-                ". Data URLs must come from probe_data_url or build_data_url for a registered endpoint.",
-            };
+            return result;
           }
-          const { config: dashboard, droppedOptions } = sanitizeDashboard(compiledConfig);
-          dashboard.dataflows = resolveDataflowNamesFromConfig(dashboard);
+          const { dashboard } = result;
           dashboardEmitted = true;
           events.addRunning(toolCallId, currentStep, dashboardAppliedRow(dashboard, previousDashboard));
           previousDashboard = dashboard;
-          const result = {
-            success: true,
-            dashboard,
-            message:
-              "Dashboard updated. The preview now shows: " +
-              getConfigTitle(dashboard) +
-              droppedOptionsNotice(droppedOptions),
-          };
           logger.recordToolCall(
             "update_dashboard",
             { configId: dashboard.id },

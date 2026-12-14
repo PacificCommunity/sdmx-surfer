@@ -6,6 +6,6 @@
 // server runs it.
 
 import { startBotProtection } from "@sdmx-surfer/core/bot-protection";
-import { protectRequests } from "@sdmx-surfer/core/bot-protection-client";
+import { protectRequests } from "@sdmx-surfer/core/bot-protection/vercel-botid";
 
 startBotProtection(protectRequests);

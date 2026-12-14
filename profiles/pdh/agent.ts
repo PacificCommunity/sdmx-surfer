@@ -3,7 +3,7 @@
 // example dashboards built on SPC dataflows. lib/system-prompt.ts supplies
 // the generic rest.
 
-import type { SurferAgentProfile } from "@sdmx-surfer/core/profile/types";
+import type { SurferAgentProfile } from "@sdmx-surfer/core/profile/define";
 import type { DashboardAuthoringConfig } from "@sdmx-surfer/core/dashboard/authoring";
 
 const REGIONAL_NEUTRALITY = `## Regional Neutrality

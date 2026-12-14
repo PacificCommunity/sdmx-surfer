@@ -1,5 +1,5 @@
 import type { SDMXTheme } from "sdmx-dashboard-components";
-import type { BrandThemeColors } from "@sdmx-surfer/core/profile/types";
+import type { BrandThemeColors } from "@sdmx-surfer/core/profile/define";
 
 /**
  * The brand as values, for contexts that cannot read the CSS tokens: the

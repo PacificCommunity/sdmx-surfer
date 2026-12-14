@@ -7,7 +7,7 @@ import type { SnapshotContext } from "../system-prompt";
 import { ChatMarkdown } from "./chat-markdown";
 import { forkLabel } from "../fork-label";
 import { useSurferProfile } from "@sdmx-surfer/ui/profile";
-import { CHAT_UI_THROTTLE_MS } from "@sdmx-surfer/core/assistant/ui";
+import { CHAT_UI_THROTTLE_MS } from "@sdmx-surfer/ui/chat";
 import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@sdmx-surfer/core/assistant/availability";
 
 export function ChatOverlay({

@@ -6,4 +6,9 @@
 // Code that runs where no alias applies (next.config.ts) takes the profile as
 // an argument instead of importing this module.
 
-export { profile } from "@sdmx-surfer/profile";
+import { profile as appProfile } from "@sdmx-surfer/profile";
+import type { SurferProfile } from "./types";
+
+// Bound rather than re-exported: re-exports belong to the public entry files
+// (src/entries/) alone.
+export const profile: SurferProfile = appProfile;

@@ -1,10 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createDeployment } from "@sdmx-surfer/core/deployment/define";
-import { defineAgentProfile } from "@sdmx-surfer/core/profile/define-agent";
-import { defineProfile } from "@sdmx-surfer/core/profile/define";
+import { defineAgentProfile, defineProfile } from "@sdmx-surfer/core/profile/define";
 import { NEUTRAL_THEME } from "@sdmx-surfer/core/internal/profile/defaults";
-import type { SurferProfile, SurferProfileInput } from "@sdmx-surfer/core/profile/types";
+import type { SurferProfile, SurferProfileInput } from "@sdmx-surfer/core/profile/define";
 import { referenceProfile } from "../apps/reference/profile";
 
 // An adopter writes only what is its own; defineProfile fills the rest with

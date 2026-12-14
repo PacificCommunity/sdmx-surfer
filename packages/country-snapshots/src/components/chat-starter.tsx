@@ -7,7 +7,7 @@ import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 import { SDMXDashboardDynamic } from "@sdmx-surfer/ui/components/dashboard";
 import { snapshotCopy } from "../copy";
 import { ChatMarkdown } from "./chat-markdown";
-import { CHAT_UI_THROTTLE_MS } from "@sdmx-surfer/core/assistant/ui";
+import { CHAT_UI_THROTTLE_MS } from "@sdmx-surfer/ui/chat";
 import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@sdmx-surfer/core/assistant/availability";
 
 // Curated examples from the app's content: regionally neutral, varied across themes.

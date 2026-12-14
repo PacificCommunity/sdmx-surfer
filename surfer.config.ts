@@ -8,6 +8,6 @@
 // and the profiles use relative paths for app files.
 
 import { pdhProfile } from "./profiles/pdh";
-import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
+import type { SurferProfile } from "@sdmx-surfer/core/profile/define";
 
 export const profile: SurferProfile = pdhProfile;

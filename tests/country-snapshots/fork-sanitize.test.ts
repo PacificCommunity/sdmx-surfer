@@ -3,7 +3,7 @@ import type * as ConfigBuilder from "@sdmx-surfer/country-snapshots/internal/con
 
 const valuesMock = vi.fn();
 
-vi.mock("@sdmx-surfer/core/auth", () => ({ auth: async () => ({ user: { userId: "u1" } }) }));
+vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: async () => ({ user: { userId: "u1" } }) }));
 vi.mock("@sdmx-surfer/core/internal/db", () => ({
   dashboardSessions: {},
   db: {

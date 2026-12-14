@@ -22,6 +22,7 @@
 import { config } from "dotenv";
 config({ path: ".env.local" });
 
+import { allowedDomains } from "@sdmx-surfer/core/internal/db/schema";
 import { domainRuleProblem, normaliseDomain } from "@sdmx-surfer/core/internal/signup-policy";
 
 // Imported dynamically, after dotenv has run. `@sdmx-surfer/core/db` reads DATABASE_URL at
@@ -29,7 +30,7 @@ import { domainRuleProblem, normaliseDomain } from "@sdmx-surfer/core/internal/s
 // this file, so a static import here would initialise the client against the
 // placeholder URL and fail with a bare "fetch failed". The dry-run path never
 // touches the database, so it would keep reporting success while --write broke.
-const { db, allowedDomains } = await import("@sdmx-surfer/core/internal/db");
+const { db } = await import("@sdmx-surfer/core/internal/db");
 
 interface Seed {
   domain: string;

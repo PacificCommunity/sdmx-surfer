@@ -6,4 +6,9 @@
 
 import "server-only";
 
-export { snapshotContent } from "@sdmx-surfer/country-snapshots-content";
+import { snapshotContent as appContent } from "@sdmx-surfer/country-snapshots-content";
+import type { SnapshotContent } from "./content-types";
+
+// Bound rather than re-exported: re-exports belong to the public entry files
+// (src/entries/) alone.
+export const snapshotContent: SnapshotContent = appContent;

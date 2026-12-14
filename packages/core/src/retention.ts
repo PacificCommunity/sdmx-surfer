@@ -22,8 +22,8 @@
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import { and, inArray, isNotNull, lt, or } from "drizzle-orm";
+import { db } from "./db";
 import {
-  db,
   agentEvents,
   authEvents,
   authMagicLinkRefs,
@@ -32,7 +32,7 @@ import {
   dashboardSessions,
   emailProofs,
   usageLogs,
-} from "./db";
+} from "./db/schema";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

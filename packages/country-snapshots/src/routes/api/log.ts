@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
-import { auth } from "@sdmx-surfer/core/auth";
+import { currentUser } from "@sdmx-surfer/core/auth";
 import { checkCsrf } from "@sdmx-surfer/core/csrf";
 
 export async function POST(req: Request) {
   const csrfError = checkCsrf(req);
   if (csrfError) return csrfError;
 
-  const session = await auth();
-  if (!session?.user?.userId) {
+  const user = await currentUser();
+  if (!user) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
   let body: { indicator?: string; dataflow?: string; error?: string };
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     indicator: body.indicator,
     dataflow: body.dataflow,
     error: body.error?.slice(0, 200),
-    userId: session.user.userId,
+    userId: user.id,
   });
   return NextResponse.json({ ok: true });
 }

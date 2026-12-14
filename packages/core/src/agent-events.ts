@@ -13,7 +13,8 @@
 // retention clears it after 30 days.
 
 import { createHmac, randomUUID } from "node:crypto";
-import { db, agentEvents } from "./db";
+import { db } from "./db";
+import { agentEvents } from "./db/schema";
 import { toolResultPayload } from "./tier2-knowledge";
 import { classifyDashboardChange } from "./dashboard-change";
 import {

@@ -29,6 +29,7 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { dashboardSessions } from "@sdmx-surfer/core/internal/db/schema";
 import {
   ECHARTS_VISUAL_TYPES,
   leafPaths,
@@ -38,7 +39,7 @@ import {
 
 // Imported dynamically, after dotenv has run: `@sdmx-surfer/core/db` reads DATABASE_URL at
 // module load, and ESM evaluates static imports before any statement here.
-const { db, dashboardSessions } = await import("@sdmx-surfer/core/internal/db");
+const { db } = await import("@sdmx-surfer/core/internal/db");
 
 /** Rows per query; messages can be large. */
 const BATCH = 20;

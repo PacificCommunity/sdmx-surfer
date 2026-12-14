@@ -3,6 +3,6 @@
 // never carry prompt text.
 
 import { referenceAgentProfile } from "./profile/agent";
-import type { SurferAgentProfile } from "@sdmx-surfer/core/profile/types";
+import type { SurferAgentProfile } from "@sdmx-surfer/core/profile/define";
 
 export const agentProfile: SurferAgentProfile = referenceAgentProfile;

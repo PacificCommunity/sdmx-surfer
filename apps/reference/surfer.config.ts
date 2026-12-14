@@ -7,6 +7,6 @@
 // and the profile use relative paths for app files.
 
 import { referenceProfile } from "./profile";
-import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
+import type { SurferProfile } from "@sdmx-surfer/core/profile/define";
 
 export const profile: SurferProfile = referenceProfile;

@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { auth } from "@sdmx-surfer/core/auth";
+import { currentUser } from "@sdmx-surfer/core/auth";
 import { SurferLogo } from "../../../components/surfer-logo";
 import { ChangePasswordForm } from "./change-password-form";
 
 export default async function AccountPasswordPage() {
-  const session = await auth();
-  if (!session?.user?.userId || !session.user.email) {
+  const user = await currentUser();
+  if (!user?.email) {
     redirect("/login?callbackUrl=/account/password");
   }
 
@@ -44,7 +44,7 @@ export default async function AccountPasswordPage() {
           </h2>
           <p className="mt-1 text-xs text-on-surface-variant">
             Signed in as{" "}
-            <span className="font-medium text-on-surface">{session.user.email}</span>
+            <span className="font-medium text-on-surface">{user.email}</span>
           </p>
 
           <ChangePasswordForm />

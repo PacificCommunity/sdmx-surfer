@@ -102,7 +102,7 @@ The core server-side module. Handles POST requests from the chat client.
 **Key mechanisms:**
 
 - **Per-request MCP client:** Each request creates a fresh `MCPClient` instance via `createMCPClient`. The client is closed in `onEnd` (or on error). This is safe for multi-user because there is no shared module-level singleton.
-- **`update_dashboard` tool:** Custom tool intercepted by the agent loop (not forwarded to MCP). Accepts either a simplified authoring config or a native config. The authoring config is compiled to native via `compileDashboardToolConfig()` before being returned in the tool output for the client to extract.
+- **`update_dashboard` tool:** Custom tool intercepted by the agent loop (not forwarded to MCP). Accepts either a simplified authoring config or a native config. `applyDashboardToolConfig()` (`packages/core/src/dashboard-tool.ts`) compiles the authoring config to native, refuses it when it breaks the deployment's data and link rules, strips markup and non-presentation options, and adds the dataflow names, before it is returned in the tool output for the client to extract. Every assistant uses this one rule: the builder's route wraps it with its event and usage bookkeeping, and an extension's assistant takes the whole tool from `createUpdateDashboardTool(deployment)` (public as `@sdmx-surfer/core/dashboard/authoring`; Country Snapshots does).
 - **`get_indicator_coverage` tool:** App-defined, SPC only. Input `{ dataflow_id?, indicator?, country?, year_from?, year_to? }`; answers from `models/dataflow-coverage.json` through `queryCoverage()` in `packages/core/src/coverage/query.ts`. Shapes: one indicator in one flow (per area); a flow's indicators (± one area); every flow carrying an indicator code, via an inverted index built when the artifact loads (unknown codes fall back to a code/label text search and return candidates); or the flows with data for one area. Areas read `"2000-2005,2010 (12)"` (years with data, then observations). Output is capped by `COVERAGE_LIMITS` (40 indicators per flow, 15 flows per indicator, per-area detail for the biggest 4).
 - **Step budget:** `stopWhen: isStepCount(25)` limits total steps. `prepareStep` at step 20+ injects an urgent system message telling the AI to emit a draft dashboard immediately. It goes right after the cached base system message, so a nudge step still reads the prompt cache. The nudge sits closer to the ceiling (5 steps of grace) because the post-2026-04-22 MCP workflow adds an explicit recovery step (`suggest_nonempty_queries`) per empty probe, so multi-panel dashboards need room for recoveries before the draft is forced.
 - **Prompt caching:** `providerOptions.anthropic.cacheControl` marks the system prompt for Anthropic's native ephemeral caching (~90% cost reduction on the cached prefix for subsequent messages in the same session). Only active when the resolved model is an Anthropic model.
@@ -222,12 +222,12 @@ Origin-header check for mutating API routes:
 - Returns `null` (OK) or a `Response` with status 403
 - Allows requests with no `Origin` (same-origin fetch, curl, server-side)
 
-### `packages/core/src/mcp-client.ts` — MCP Client Factory
+### Gateway access: `gateway-operations.ts`, `mcp-client.ts`, `mcp-connection.ts`
 
-Per-request MCP client utilities:
-- `withMCPClient(fn)` — creates a fresh `MCPClient`, runs `fn(client)`, closes the client afterward (safe for multi-user; no shared singleton)
-- `mcpTransportConfig()` — builds the HTTP transport config from `MCP_GATEWAY_URL` and optional `MCP_AUTH_TOKEN` Bearer header
-- `callMcpTool(client, toolName, args)` — convenience wrapper that unwraps the MCP response envelope
+Surfer's own gateway calls go through typed operations, one per tool it calls (`packages/core/src/gateway-operations.ts`): each takes the arguments the gateway contract allows and checks the answer's fields before returning it, throwing `GatewayAnswerError` (naming the tool and field) when they contradict the contract.
+- `sharedGateway` (`mcp-client.ts`) — the operations through the app's one shared client per server process; `sharedMcpTools()` hands the same client's tools to the agent
+- `withGateway(providers, fn)` (`mcp-connection.ts`, public as `@sdmx-surfer/core/gateway`) — the operations for a script or command, on a connection of its own that is closed when `fn` completes; a call that fails in transport is retried once on a fresh connection
+- `mcpTransportConfig()` — the HTTP transport from `MCP_GATEWAY_URL`, `MCP_AUTH_TOKEN` and `MCP_GATEWAY_HEADERS`; internal
 
 ### `packages/core/src/auth.ts` — NextAuth Configuration
 

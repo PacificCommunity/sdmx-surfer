@@ -24,8 +24,8 @@
  */
 
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { db } from "./db";
 import {
-  db,
   allowedEmails,
   authAccounts,
   authEvents,
@@ -35,7 +35,7 @@ import {
   dashboardSessions,
   emailProofs,
   userApiKeys,
-} from "./db";
+} from "./db/schema";
 import { forgetRecentPass } from "./session-revalidation";
 
 /**

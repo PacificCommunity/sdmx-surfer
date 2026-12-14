@@ -7,7 +7,7 @@ import {
   stripMarkup,
   validateDashboard,
   visualReferenceProblems,
-} from "@sdmx-surfer/core/dashboard/safety";
+} from "@sdmx-surfer/core/internal/dashboard-safety";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { dataUrlRefusal } from "@sdmx-surfer/core/internal/gateway-request";
 import { filterMcpTools } from "@sdmx-surfer/core/internal/mcp-tool-policy";

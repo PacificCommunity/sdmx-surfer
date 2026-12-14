@@ -1,0 +1,199 @@
+{
+  "paths": {
+    "./profile": "supported",
+    "./profile/agent": "supported",
+    "./profile/define": "supported",
+    "./deployment": "supported",
+    "./deployment/define": "supported",
+    "./plugin": "supported",
+    "./routes": "supported",
+    "./routes/manifest": "framework",
+    "./routes/app-routes": "framework",
+    "./auth": "supported",
+    "./csrf": "supported",
+    "./login-redirect": "supported",
+    "./dashboard/types": "supported",
+    "./dashboard/authoring": "supported",
+    "./dashboard/safety": "supported",
+    "./sessions": "supported",
+    "./gateway": "supported",
+    "./assistant": "supported",
+    "./assistant/availability": "supported",
+    "./stack": "supported",
+    "./next/with-surfer": "framework",
+    "./proxy": "framework",
+    "./bot-protection": "framework",
+    "./bot-protection/vercel-botid": "framework",
+    "./routes/api/*": "routes",
+    "./internal/db": "internal",
+    "./internal/plugins": "internal",
+    "./internal/*": "internal"
+  },
+  "entries": {
+    "./profile": {
+      "profile": "const SurferProfile"
+    },
+    "./profile/agent": {
+      "agentProfile": "const SurferAgentProfile"
+    },
+    "./profile/define": {
+      "BadgeColors": "export interface BadgeColors { bg: string; text: string; ring: string; }",
+      "BrandGlyph": "export interface BrandGlyph { char: string; label: string; viewBox: string; path: string; em: { height: number; width: number; descent: number; }; }",
+      "BrandThemeColors": "export interface BrandThemeColors { colors: { primary: string; secondary: string; secondaryContainer: string; onSecondaryContainer: string; tertiary: string; tertiaryContainer: string; primaryContainer: string; surface: string; surfaceLow: string; surfaceHigh: string; onSurface: string; onSurfaceVariant: string; textMuted: string; }; chartPalette: readonly string[]; }",
+      "defineAgentProfile": "function (input: SurferAgentProfileInput) => SurferAgentProfile",
+      "defineProfile": "function (input: SurferProfileInput) => SurferProfile",
+      "MapPreset": "export interface MapPreset { id: string; use: string; layerDescription: string; layerUrl: string; projection: string; joinProperty: string; }",
+      "ProfileLink": "export interface ProfileLink { href: string; label: string; }",
+      "StarterIcon": "export type StarterIcon = \"people\" | \"money\" | \"health\" | \"education\" | \"trend\" | \"building\" | \"exchange\";",
+      "SurferAgentProfile": "export interface SurferAgentProfile { identity: string; allAreas: string; principles: readonly string[]; conventions: readonly string[]; closingRules: readonly string[]; examples: ReadonlyArray<{ label: string; config: object; }>; }",
+      "SurferAgentProfileInput": "export type SurferAgentProfileInput = Pick<SurferAgentProfile, \"examples\"> & Partial<SurferAgentProfile>;",
+      "SurferProfile": "export interface SurferProfile { org: { name: string; shortName: string; builtAt: string; emailSignature: { name: string; affiliation: string; }; accessContact: string; }; product: { name: string; wordmark: { onDark: string; onLight: string; } | null; glyphs: readonly BrandGlyph[]; }; hub: { name: string; logo: { src: string; alt: string; }; } | null; brand: { cssVars: Readonly<Record<string, string>>; surfaces: { header: string; hero: string; footer: string; }; pattern: string | null; theme: BrandThemeColors; }; data: { defaultEndpoint: string; endpoints?: readonly string[]; portal: { name: string; url: string; }; mapLayerHosts: readonly string[]; mapPresets: readonly MapPreset[]; coverageIndex: boolean; catalogueIndex: boolean; geoDimension: string; }; copy: { metaDescription: string; tagline: string; chatSuggestions: readonly string[]; publicTitleExample: string; }; catalogue: { areas: ReadonlyArray<{ code: string; name: string; }>; topics: { scheme: string; colors: Readonly<Record<string, BadgeColors>>; }; frameworks: { scheme: string; list: ReadonlyArray<{ id: string; label: string; short: string; }>; }; icons: Readonly<Record<string, string>>; }; home: { kicker: string | null; headline: { text: string; accent: string; }; lead: string; stats: ReadonlyArray<{ value: string; label: string; href?: string; }>; starters: ReadonlyArray<{ title: string; description: string; prompt: string; icon: StarterIcon; }>; }; about: { intro: string; credits: { people: ReadonlyArray<{ name: string; role: string; }>; note: string; } | null; }; footer: { informationLinks: readonly ProfileLink[]; sections: ReadonlyArray<{ title: string; links: readonly ProfileLink[]; }>; copyright: (year: number) => string; }; embed: { frameAncestors: readonly string[]; }; site: { canonicalOrigin: string | null; }; plugins: readonly SurferPlugin[]; navigation?: Partial<Record<NavPlacement, NavArrangement>>; }",
+      "SurferProfileInput": "export interface SurferProfileInput { org: Pick<SurferProfile[\"org\"], \"name\" | \"emailSignature\"> & Partial<SurferProfile[\"org\"]>; product: Pick<SurferProfile[\"product\"], \"name\"> & Partial<SurferProfile[\"product\"]>; hub?: SurferProfile[\"hub\"]; brand?: Partial<Pick<SurferProfile[\"brand\"], \"cssVars\" | \"pattern\">> & { surfaces?: Partial<SurferProfile[\"brand\"][\"surfaces\"]>; theme?: { colors?: Partial<BrandThemeColors[\"colors\"]>; chartPalette?: readonly string[]; }; }; data: Pick<SurferProfile[\"data\"], \"defaultEndpoint\" | \"portal\"> & Partial<SurferProfile[\"data\"]>; copy: Pick<SurferProfile[\"copy\"], \"publicTitleExample\"> & Partial<SurferProfile[\"copy\"]>; catalogue?: Partial<SurferProfile[\"catalogue\"]>; home: Pick<SurferProfile[\"home\"], \"starters\"> & Partial<SurferProfile[\"home\"]>; about?: Partial<SurferProfile[\"about\"]>; footer?: Partial<SurferProfile[\"footer\"]>; embed?: Partial<SurferProfile[\"embed\"]>; site?: Partial<SurferProfile[\"site\"]>; plugins?: SurferProfile[\"plugins\"]; navigation?: SurferProfile[\"navigation\"]; }"
+    },
+    "./deployment": {
+      "DEPLOYMENT": "const Deployment",
+      "isPluginEnabled": "function (id: string) => boolean"
+    },
+    "./deployment/define": {
+      "createDeployment": "function (profile: SurferProfile) => Deployment",
+      "Deployment": "export interface Deployment { profile: SurferProfile; providers: DeploymentProviders; plugins: readonly SurferPlugin[]; navigation: Navigation; }",
+      "deploymentProviders": "function (data: Pick<SurferProfile[\"data\"], \"defaultEndpoint\" | \"endpoints\">) => DeploymentProviders",
+      "DeploymentProviders": "export interface DeploymentProviders { readonly defaultEndpoint: string; readonly endpoints: readonly EndpointInfo[]; readonly restricted: boolean; allowsKey(key: string): boolean; forUrl(url: string): EndpointInfo | null; }"
+    },
+    "./plugin": {
+      "NavArrangement": "export interface NavArrangement { order?: readonly string[]; hidden?: readonly string[]; }",
+      "NavContribution": "export interface NavContribution { id: string; placement: NavPlacement; label: string; href: string; description?: string; }",
+      "NavPlacement": "export type NavPlacement = \"header\" | \"footer\" | \"explore\";",
+      "PLUGIN_API_VERSION": "const 2",
+      "SurferPlugin": "export interface SurferPlugin { id: string; name: string; apiVersion: number; nav: readonly NavContribution[]; }"
+    },
+    "./routes": {
+      "AppRoutes": "export interface AppRoutes { manifests: readonly RouteManifest[]; extensions: readonly SurferExtension[]; publicAssets: readonly string[]; }",
+      "RouteFile": "export interface RouteFile { file: string; module: string; exports: readonly string[]; segment?: SegmentConfig; note?: string; }",
+      "RouteManifest": "export interface RouteManifest { source: string; plugin?: string; files: readonly RouteFile[]; publicPaths?: readonly string[]; }",
+      "SegmentConfig": "export interface SegmentConfig { runtime?: \"nodejs\" | \"edge\"; dynamic?: \"auto\" | \"force-dynamic\" | \"error\" | \"force-static\"; maxDuration?: number; revalidate?: number | false; }",
+      "SurferExtension": "export interface SurferExtension { plugin: SurferPlugin; routes: RouteManifest; modules: Readonly<Record<string, string>>; styles?: string; }"
+    },
+    "./routes/manifest": {
+      "CORE_ROUTES": "const RouteManifest"
+    },
+    "./routes/app-routes": {
+      "appModuleAliases": "function (appDir: string, routes: AppRoutes) => Record<string, string>"
+    },
+    "./auth": {
+      "currentUser": "function () => Promise<SurferUser | null>",
+      "SurferUser": "export interface SurferUser { id: string; email: string | null; name: string | null; role: \"admin\" | \"user\"; }"
+    },
+    "./csrf": {
+      "checkCsrf": "function (req: Request, options?: { strict?: boolean; }) => Response | null"
+    },
+    "./login-redirect": {
+      "loginPathWithCallback": "function (callbackPath: string) => string"
+    },
+    "./dashboard/types": {
+      "SDMXComponentType": "export type SDMXComponentType = \"line\" | \"bar\" | \"column\" | \"pie\" | \"lollipop\" | \"treemap\" | \"value\" | \"drilldown\" | \"note\" | \"map\" | \"table\";",
+      "SDMXDashboardConfig": "export interface SDMXDashboardConfig { id: string; rows: SDMXDashboardRow[]; languages?: string[]; colCount?: number; dataflows?: Record<string, string>; header?: { title?: SDMXTextConfig; subtitle?: SDMXTextConfig; }; footer?: { title?: SDMXTextConfig; subtitle?: SDMXTextConfig; }; }",
+      "SDMXDashboardRow": "export interface SDMXDashboardRow { columns: SDMXVisualConfig[]; }",
+      "SDMXLocalizedText": "export type SDMXLocalizedText = string | Record<string, string>;",
+      "SDMXTextConfig": "export interface SDMXTextConfig { text: SDMXLocalizedText; size?: string; weight?: string; align?: \"center\" | \"left\" | \"right\"; color?: string; font?: string; style?: string; }",
+      "SDMXVisualConfig": "export interface SDMXVisualConfig { id: string; type: SDMXComponentType; colSize?: number; title?: SDMXTextConfig; subtitle?: SDMXTextConfig; note?: SDMXTextConfig; frame?: boolean; unit?: { text: string; location?: \"prefix\" | \"suffix\" | \"under\"; }; adaptiveTextSize?: boolean; decimals?: number | string; labels?: boolean; download?: boolean; dataLink?: string; metadataLink?: string; xAxisConcept?: string; yAxisConcept?: string; data?: string | string[]; sortByValue?: \"asc\" | \"desc\"; legend?: { concept?: string; location?: \"top\" | \"bottom\" | \"left\" | \"right\" | \"none\"; }; colorPalette?: Record<string, Record<string, string>>; xAxisTitle?: SDMXTextConfig; yAxisTitle?: SDMXTextConfig; colorScheme?: string; extraOptions?: Record<string, unknown>; drilldown?: { xAxisConcept: string; legend?: { concept?: string; location?: \"top\" | \"bottom\" | \"left\" | \"right\" | \"none\"; }; }; }"
+    },
+    "./dashboard/authoring": {
+      "createUpdateDashboardTool": "function (deployment: Deployment) => Tool<UpdateDashboardInput, UpdateDashboardResult>",
+      "DashboardAuthoringConfig": "export type DashboardAuthoringConfig = z.infer<DashboardAuthoringSchema>;",
+      "UpdateDashboardInput": "export interface UpdateDashboardInput { config: DashboardToolConfig; }",
+      "UpdateDashboardResult": "export type UpdateDashboardResult = { success: true; dashboard: SDMXDashboardConfig; message: string; } | { success: false; error: string; };"
+    },
+    "./dashboard/safety": {
+      "DashboardValidation": "export type DashboardValidation = { ok: true; config: SDMXDashboardConfig; } | { ok: false; problems: string[]; };",
+      "sanitizeDashboard": "function <T>(config: T) => SanitizedDashboard<T>",
+      "SanitizedDashboard": "export interface SanitizedDashboard<T> { config: T; droppedOptions: string[]; }",
+      "validateDashboard": "function (input: unknown, deployment: Deployment) => DashboardValidation"
+    },
+    "./sessions": {
+      "createOwnedSession": "function (input: NewOwnedSession, deployment: Deployment) => Promise<OwnedSessionResult>",
+      "NewOwnedSession": "export interface NewOwnedSession { ownerId: string; title: string; dashboard: unknown; messages: readonly unknown[]; }",
+      "OwnedSessionResult": "export type OwnedSessionResult = { ok: true; id: string; } | { ok: false; reason: \"invalid\"; problems: string[]; } | { ok: false; reason: \"write_failed\"; problems: string[]; };"
+    },
+    "./gateway": {
+      "CodeUsageAnswer": "export interface CodeUsageAnswer { readonly dataflows_with_data: readonly { readonly dataflow_id: string; readonly [field: string]: unknown; }[]; readonly [field: string]: unknown; }",
+      "CodeUsageRequest": "export interface CodeUsageRequest extends ProviderScopedRequest { readonly code: string; readonly dimension_id: string; }",
+      "DataAvailabilityAnswer": "export interface DataAvailabilityAnswer { readonly [field: string]: unknown; }",
+      "DataflowRequest": "export interface DataflowRequest extends ProviderScopedRequest { readonly dataflow_id: string; }",
+      "DataflowsAnswer": "export interface DataflowsAnswer { readonly dataflows: readonly DataflowSummary[]; readonly pagination: { readonly has_more: boolean; readonly [field: string]: unknown; }; readonly [field: string]: unknown; }",
+      "DataflowStructureAnswer": "export interface DataflowStructureAnswer { readonly dataflow: { readonly id: string; readonly name: string; readonly [field: string]: unknown; }; readonly structure: { readonly id: string; readonly key_template: string; readonly dimensions: readonly { readonly id: string; readonly type: string; readonly [field: string]: unknown; }[]; readonly attributes: readonly unknown[]; readonly measure?: string | null; readonly [field: string]: unknown; }; readonly [field: string]: unknown; }",
+      "DataflowSummary": "export interface DataflowSummary { readonly id: string; readonly name: string; readonly [field: string]: unknown; }",
+      "DimensionCodesAnswer": "export interface DimensionCodesAnswer { readonly codes: readonly { readonly id: string; readonly name: string; readonly [field: string]: unknown; }[]; readonly [field: string]: unknown; }",
+      "DimensionCodesRequest": "export interface DimensionCodesRequest extends DataflowRequest { readonly dimension_id: string; }",
+      "EndpointsAnswer": "export interface EndpointsAnswer { readonly endpoints: readonly { readonly key?: string | null; readonly base_url?: string; readonly [field: string]: unknown; }[]; readonly [field: string]: unknown; }",
+      "Gateway": "export interface Gateway { listDataflows(request: ListDataflowsRequest): Promise<DataflowsAnswer>; getDataflowStructure(request: DataflowRequest): Promise<DataflowStructureAnswer>; getDimensionCodes(request: DimensionCodesRequest): Promise<DimensionCodesAnswer>; getDataAvailability(request: DataflowRequest): Promise<DataAvailabilityAnswer>; findCodeUsageAcrossDataflows(request: CodeUsageRequest): Promise<CodeUsageAnswer>; getStructureDiagram(request: StructureDiagramRequest): Promise<StructureDiagramAnswer>; getReferenceMetadata(request: ReferenceMetadataRequest): Promise<ReferenceMetadataAnswer>; getMetadataAttribute(request: MetadataAttributeRequest): Promise<MetadataAttributeAnswer>; probeDataUrl(request: ProbeRequest): Promise<ProbeAnswer>; listAvailableEndpoints(): Promise<EndpointsAnswer>; }",
+      "GatewayAnswerError": "const typeof GatewayAnswerError",
+      "ListDataflowsRequest": "export interface ListDataflowsRequest extends ProviderScopedRequest { readonly limit: number; readonly offset: number; readonly keywords?: string; }",
+      "MetadataAttributeAnswer": "export interface MetadataAttributeAnswer { readonly status?: string; readonly values?: readonly { readonly value?: string | null; readonly language?: string | null; readonly [field: string]: unknown; }[]; readonly distinct_values?: number; readonly value_kind?: string; readonly [field: string]: unknown; }",
+      "MetadataAttributeRequest": "export interface MetadataAttributeRequest extends ReferenceMetadataRequest { readonly attribute_id: string; }",
+      "ProbeAnswer": "export interface ProbeAnswer { readonly status: ProbeStatus; readonly observation_count?: number; readonly series_count?: number; readonly [field: string]: unknown; }",
+      "ProbeRequest": "export interface ProbeRequest extends ProviderScopedRequest { readonly data_url: string; readonly timeout_ms?: number; }",
+      "ProbeStatus": "export type ProbeStatus = \"nonempty\" | \"empty\" | \"error\";",
+      "ProviderScopedRequest": "export interface ProviderScopedRequest { readonly endpoint?: string; }",
+      "ReferenceMetadataAnswer": "export interface ReferenceMetadataAnswer { readonly metadata_attributes?: readonly ReferenceMetadataAttribute[]; readonly notes?: readonly string[]; readonly channels?: Readonly<Record<string, string>>; readonly coverage?: { readonly [field: string]: unknown; } | null; readonly [field: string]: unknown; }",
+      "ReferenceMetadataAttribute": "export interface ReferenceMetadataAttribute { readonly id: string; readonly label?: string | null; readonly status?: string; readonly value?: string | null; readonly value_kind?: string; readonly scope?: string | null; readonly language?: string | null; readonly [field: string]: unknown; }",
+      "ReferenceMetadataRequest": "export interface ReferenceMetadataRequest extends DataflowRequest { readonly key?: string; }",
+      "StructureDiagramAnswer": "export interface StructureDiagramAnswer { readonly mermaid_diagram: string; readonly interpretation: readonly string[]; readonly [field: string]: unknown; }",
+      "StructureDiagramRequest": "export interface StructureDiagramRequest extends ProviderScopedRequest { readonly structure_type: string; readonly structure_id: string; }",
+      "withGateway": "function <T>(providers: DeploymentProviders, fn: (gateway: Gateway) => Promise<T>) => Promise<T>"
+    },
+    "./assistant": {
+      "assistantChatHandler": "function (options: AssistantChatOptions) => (req: Request) => Promise<Response>",
+      "AssistantChatOptions": "export interface AssistantChatOptions { name: string; deployment: Deployment; agentProfile: SurferAgentProfile; stillAvailable: string; dailyTurns: { cap: number; reached: string; } | null; read(body: unknown): AssistantTurn; }",
+      "AssistantContext": "export interface AssistantContext { gatewayTools: ToolSet; deployment: Deployment; baseSystemPrompt: string; }",
+      "AssistantPrefix": "export interface AssistantPrefix { instructions: SystemModelMessage[]; tools: ToolSet; }",
+      "AssistantTurn": "export interface AssistantTurn { messages: Array<Record<string, unknown>>; conversation?: { sessionId: string; title: string; }; setup(context: AssistantContext): AssistantPrefix & { maxSteps: number; }; }"
+    },
+    "./assistant/availability": {
+      "CHAT_DISABLED_MESSAGE": "const \"The AI assistant is temporarily unavailable.\"",
+      "isChatDisabledError": "function (message: string | null | undefined) => boolean"
+    },
+    "./stack": {
+      "BotProtection": "export interface BotProtection { name: string; isAutomated(request: Request): Promise<boolean>; browserModule: string | null; problems?(): string[]; warnings?(): string[]; }",
+      "cloudflareGateway": "function (options?: CloudflareGatewayOptions) => ModelGateway",
+      "CloudflareGatewayOptions": "export interface CloudflareGatewayOptions { accountId?: string; gatewayId?: string; token?: string; }",
+      "CostedStep": "export interface CostedStep { provider: string; model: string; providerMetadata: ProviderMetadata | undefined; usage: LanguageModelUsage; responseHeaders: Readonly<Record<string, string>> | undefined; }",
+      "defineStack": "function (parts: SurferStack) => SurferStack",
+      "directModels": "function () => ModelGateway",
+      "EmailTransport": "export interface EmailTransport { name: string; send(email: OutgoingEmail): Promise<void>; readonly delivers?: boolean; problems?(): string[]; warnings?(): string[]; }",
+      "GatewayCredits": "export interface GatewayCredits { balanceUsd: number; totalUsedUsd: number; }",
+      "logEmail": "function () => EmailTransport",
+      "ModelChoice": "export interface ModelChoice { provider: string; model: string; }",
+      "ModelGateway": "export interface ModelGateway { id: string; name: string; problems(providerId: string, modelId: string): string[]; model(providerId: string, modelId: string): LanguageModel; providerOptions?(providerId: string, modelId: string): ModelProviderOptions | undefined; reportedCostUsd?(step: CostedStep): number | null; credits?(): Promise<GatewayCredits | null>; warnings?(): string[]; platformDefault?: ModelChoice; offeredModels?: readonly OfferedModel[]; }",
+      "ModelProviderOptions": "export type ModelProviderOptions = Record<string, { [option: string]: JSONValue | undefined; }>;",
+      "noBotProtection": "function () => BotProtection",
+      "OfferedModel": "export interface OfferedModel extends ModelChoice { label: string; }",
+      "openRouterGateway": "function (options?: OpenRouterGatewayOptions) => ModelGateway",
+      "OpenRouterGatewayOptions": "export interface OpenRouterGatewayOptions { apiKey?: string; managementKey?: string; }",
+      "OutgoingEmail": "export interface OutgoingEmail { from: string; to: string; subject: string; html: string; text: string; }",
+      "ProtectedRequest": "export interface ProtectedRequest { readonly path: string; readonly method: string; }",
+      "ProtectRequests": "export type ProtectRequests = (requests: readonly ProtectedRequest[]) => void;",
+      "resendEmail": "function (options?: ResendEmailOptions) => EmailTransport",
+      "ResendEmailOptions": "export interface ResendEmailOptions { apiKey?: string; }",
+      "smtpEmail": "function (options?: SmtpEmailOptions) => EmailTransport",
+      "SmtpEmailOptions": "export interface SmtpEmailOptions { url?: string; }",
+      "SurferStack": "export interface SurferStack { readonly models?: ModelGateway; readonly email?: EmailTransport; readonly botProtection?: BotProtection; }",
+      "vercelBotId": "function () => BotProtection",
+      "vercelGateway": "function (options?: VercelGatewayOptions) => ModelGateway",
+      "VercelGatewayOptions": "export interface VercelGatewayOptions { apiKey?: string; }"
+    },
+    "./next/with-surfer": {
+      "SurferAppOptions": "export interface SurferAppOptions { appDir: string; workspaceRoot?: string; profile: SurferProfile; routes: AppRoutes; }",
+      "withSurfer": "function (options: SurferAppOptions, config?: NextConfig) => NextConfig"
+    },
+    "./proxy": {
+      "default": "const ((args_0: import(\"next\").NextApiRequest, args_1: import(\"next\").NextApiResponse) => Promise<import(\"next-auth\").Session | null>) & (() => Promise<import(\"next-auth\").Session | null>) & ((args_0: import(\"next\").GetServerSidePropsContext) => Promise<import(\"next-auth\").Session | null>) & ((args_0: (req: import(\"next-auth\").NextAuthRequest, ctx: import(\"next-auth\").AppRouteHandlerFnContext) => ReturnType<import(\"next-auth\").AppRouteHandlerFn>) => import(\"next-auth\").AppRouteHandlerFn) & ((args_0: import(\"next-auth\").NextAuthMiddleware) => import(\"next\").NextMiddleware)"
+    },
+    "./bot-protection": {
+      "startBotProtection": "function (protectRequests: ProtectRequests) => void"
+    },
+    "./bot-protection/vercel-botid": {
+      "protectRequests": "const ProtectRequests"
+    }
+  }
+}

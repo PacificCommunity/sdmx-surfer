@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mergeUserList, operatorEmail } from "@sdmx-surfer/core/internal/user-accounts";
 import type * as UserAccounts from "@sdmx-surfer/core/internal/user-accounts";
 import type * as Database from "@sdmx-surfer/core/internal/db";
+import { allowedEmails, authEvents, authUsers } from "@sdmx-surfer/core/internal/db/schema";
 
 describe("operatorEmail", () => {
   it("normalises an address as sign-in stores it", () => {
@@ -68,7 +69,7 @@ describe.skipIf(!TEST_DATABASE_URL)("user accounts on a database", () => {
 
   afterAll(async () => {
     if (database) {
-      const { db, allowedEmails, authEvents, authUsers } = database;
+      const { db } = database;
       const emails = [admin, user, stranger];
       await db.delete(authEvents).where(inArray(authEvents.email, emails));
       await db.delete(authUsers).where(inArray(authUsers.email, emails));
@@ -93,7 +94,7 @@ describe.skipIf(!TEST_DATABASE_URL)("user accounts on a database", () => {
       { email: user, invited: true, role: "user", hasPassword: true, locked: false },
     ]);
 
-    const { db, authEvents } = database;
+    const { db } = database;
     const events = await db.select().from(authEvents).where(eq(authEvents.email, user));
     expect(events.map((event) => [event.event_type, event.metadata])).toEqual([["password_set", { via: "cli" }]]);
   });

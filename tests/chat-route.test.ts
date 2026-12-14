@@ -13,7 +13,7 @@ const mock = vi.hoisted(() => ({
   recordAgentEvents: vi.fn<(session: string, rows: unknown[], turn: string) => Promise<void>>(async () => {}),
 }));
 
-vi.mock("@sdmx-surfer/core/auth", () => ({
+vi.mock("@sdmx-surfer/core/internal/auth", () => ({
   auth: vi.fn(async () => mock.session),
 }));
 

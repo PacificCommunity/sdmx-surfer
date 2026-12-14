@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { eq, count } from "drizzle-orm";
 import { auth } from "../../../../auth";
-import { db, authUsers } from "../../../../db";
+import { db } from "../../../../db";
+import { authUsers } from "../../../../db/schema";
 import { checkCsrf } from "../../../../csrf";
 
 // ---------------------------------------------------------------------------

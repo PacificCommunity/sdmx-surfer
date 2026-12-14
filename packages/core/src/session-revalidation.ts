@@ -18,7 +18,8 @@
 
 import { and, eq, inArray } from "drizzle-orm";
 import type { JWT } from "next-auth/jwt";
-import { db, authAccounts, authUsers } from "./db";
+import { db } from "./db";
+import { authAccounts, authUsers } from "./db/schema";
 import { isEmailAdmitted } from "./admission";
 import { openSignupProviders } from "./signup-policy";
 

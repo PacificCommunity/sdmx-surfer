@@ -5,7 +5,7 @@
 //
 // Reached from next.config.ts through surfer.config.ts, so relative imports only.
 
-import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
+import type { SurferProfile } from "@sdmx-surfer/core/profile/define";
 import { COUNTRY_SNAPSHOTS } from "../../surfer.routes";
 import { DATA_SURFER_FLORIN } from "./florin";
 

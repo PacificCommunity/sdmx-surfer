@@ -5,6 +5,9 @@ vi.mock("@sdmx-surfer/core/internal/db", () => ({
   db: {
     execute: vi.fn(),
   },
+}));
+
+vi.mock("@sdmx-surfer/core/internal/db/schema", () => ({
   rateLimitCounters: {
     bucket: "bucket",
     key_hash: "key_hash",
