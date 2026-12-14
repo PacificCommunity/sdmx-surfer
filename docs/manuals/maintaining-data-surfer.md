@@ -296,8 +296,10 @@ breaking change for adopters once published.
   A new catalogue model needs its slug and ZDR availability checked on each
   gateway (`https://ai-gateway.vercel.sh/v1/models`,
   `https://openrouter.ai/api/v1/models` and `/api/v1/endpoints/zdr`). Its
-  list price goes in `model-pricing.ts`: a step neither the gateway reports
-  nor a list price covers has an unknown cost, which the budget cap cannot
+  list price goes in `model-pricing.ts`, with its cache read and write rates
+  where the provider publishes them (each from the provider's pricing page,
+  cited with the date read): a step neither the gateway reports nor a list
+  price covers has an unknown cost, which the budget cap cannot
   see (the server log names it and `surfer check --env` warns). After
   changing them,
   `npx tsx scripts/smoke-gateway.ts` calls each platform model through the

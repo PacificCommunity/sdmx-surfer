@@ -358,18 +358,22 @@ through one of four routes:
 |---|---|---|---|
 | `vercel` | `AI_GATEWAY_API_KEY` | zero data retention where the model has it, no training | reported by the gateway |
 | `openrouter` | `OPENROUTER_API_KEY` (and `OPENROUTER_MANAGEMENT_KEY` for the admin page's balance) | `data_collection: "deny"`, and zero data retention where the model has a ZDR endpoint | reported by OpenRouter |
-| `cloudflare` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_GATEWAY_ID`, `CLOUDFLARE_AI_GATEWAY_TOKEN`, and the provider's key | no prompt or response logging in the gateway; retention otherwise as the provider account's | estimated at list price |
-| `direct` | the provider's key: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_AI_API_KEY` or `MISTRAL_API_KEY` | as the provider account's | estimated at list price |
+| `cloudflare` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_GATEWAY_ID`, `CLOUDFLARE_AI_GATEWAY_TOKEN`, and the provider's key | no prompt or response logging in the gateway; retention otherwise as the provider account's | estimated at list price, cached input at its cache rates |
+| `direct` | the provider's key: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_AI_API_KEY` or `MISTRAL_API_KEY` | as the provider account's | estimated at list price, cached input at its cache rates |
 
 `OPENAI_BASE_URL` (direct only) points the platform's OpenAI key at an
 OpenAI-compatible server such as Azure OpenAI or a local model. The model
 picker offers only the models the route can serve. Users' own keys always go
 to the provider directly. Costs count against `AI_BUDGET_CAP_USD`: the
-gateway's reported cost when it gives one, else the model's list price. A
-model with neither has an unknown cost, which the cap cannot see: the usage
-log records no cost for it (a user's own key records none either, and its
-`key_source` is `byok`), and `surfer check --env` warns when the platform's
-models are in that case.
+gateway's reported cost when it gives one, else the model's list price.
+The list price charges cache reads and writes at the provider's published
+cache rates, so a turn that reuses a cached prompt counts close to what the
+provider bills; input whose cache rate is not published, or a step whose
+usage does not split out cached input, counts at the full input rate. A
+model with neither a reported cost nor a list price has an unknown cost,
+which the cap cannot see: the usage log records no cost for it (a user's
+own key records none either, and its `key_source` is `byok`), and
+`surfer check --env` warns when the platform's models are in that case.
 
 ```bash
 npx surfer check --env   # prints the stack, lists missing variables; exit 1 if any is required

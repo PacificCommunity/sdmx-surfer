@@ -711,7 +711,7 @@ interface ModelConfig {
   providerId: string;       // "anthropic" | "openai" | "google" | "mistral"
   keySource: KeySource;     // "platform-<gateway id>" or "byok"
   providerOptions: ModelProviderOptions | undefined;  // gateway options over per-provider fixes
-  stepCost(step): StepCost; // paid (reported, else list price), unknown, or own-key
+  stepCost(step): StepCost; // paid (reported, else list price with cache rates), unknown, or own-key
 }
 ```
 
