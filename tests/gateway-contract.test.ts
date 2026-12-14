@@ -37,8 +37,8 @@ const SCANNED = ["packages/core/src", "packages/ui/src", "packages/country-snaps
 interface CallSite {
   where: string;
   tool: string | null;
-  /** Null when the arguments are not an object literal the scan can read. */
-  args: string[] | null;
+  /** The argument sets the call can send, one per branch; null when the scan cannot read them. */
+  args: string[][] | null;
 }
 
 function sourceFiles(dir: string): string[] {
@@ -50,32 +50,37 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-/** The property names an arguments expression can carry, following spreads and conditionals. */
-function argumentNames(node: ts.Expression): string[] | null {
+/**
+ * The argument sets an arguments expression can send: one per branch of its
+ * conditionals, and of the conditional spreads (`...(query ? { keywords } : {})`)
+ * that add an argument only when Surfer has one.
+ */
+function argumentSets(node: ts.Expression): string[][] | null {
   let expression = node;
   while (ts.isParenthesizedExpression(expression)) expression = expression.expression;
   if (ts.isConditionalExpression(expression)) {
-    const whenTrue = argumentNames(expression.whenTrue);
-    const whenFalse = argumentNames(expression.whenFalse);
+    const whenTrue = argumentSets(expression.whenTrue);
+    const whenFalse = argumentSets(expression.whenFalse);
     return whenTrue && whenFalse ? [...whenTrue, ...whenFalse] : null;
   }
   if (!ts.isObjectLiteralExpression(expression)) return null;
-  const names: string[] = [];
+  let sets: string[][] = [[]];
   for (const property of expression.properties) {
     if (ts.isSpreadAssignment(property)) {
-      const spread = argumentNames(property.expression);
+      const spread = argumentSets(property.expression);
       if (!spread) return null;
-      names.push(...spread);
+      sets = sets.flatMap((set) => spread.map((more) => [...set, ...more]));
     } else if (
       (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) &&
       (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))
     ) {
-      names.push(property.name.text);
+      const name = property.name.text;
+      sets = sets.map((set) => [...set, name]);
     } else {
       return null;
     }
   }
-  return names;
+  return sets;
 }
 
 function callSites(file: string): CallSite[] {
@@ -98,7 +103,7 @@ function callSites(file: string): CallSite[] {
         sites.push({
           where: path + ":" + line,
           tool: ts.isStringLiteral(name) ? name.text : null,
-          args: argumentNames(args),
+          args: argumentSets(args),
         });
       }
     }
@@ -109,6 +114,21 @@ function callSites(file: string): CallSite[] {
 }
 
 const SITES = SCANNED.flatMap((dir) => sourceFiles(join(ROOT, dir))).flatMap(callSites);
+
+/**
+ * The smallest argument sets the code sends to `tool`, each sorted and joined:
+ * the most a server may require. Endpoint arguments are left out, as the
+ * contract's requests leave them out: gateway-request.ts adds them to every call.
+ */
+function smallestRequests(tool: string): string[] {
+  const sets = SITES.filter((site) => site.tool === tool)
+    .flatMap((site) => site.args ?? [])
+    .map((set) => [...new Set(set.filter((arg) => !ENDPOINT_ARGUMENTS.includes(arg)))]);
+  const smallest = sets.filter(
+    (set) => !sets.some((other) => other.length < set.length && other.every((arg) => set.includes(arg))),
+  );
+  return [...new Set(smallest.map((set) => [...set].sort().join(", ")))].sort();
+}
 
 describe("the gateway contract against the code", () => {
   it("finds the gateway calls", () => {
@@ -121,10 +141,11 @@ describe("the gateway contract against the code", () => {
   });
 
   it("has every tool the code calls, as required, with every argument it passes", () => {
-    const offenders = SITES.flatMap(({ where, tool, args }) => {
+    const offenders = SITES.flatMap((site) => {
+      const { where, tool } = site;
       const contract = tool === null ? undefined : GATEWAY_CONTRACT[tool];
       if (!contract || contract.need !== "required") return [where + ": " + tool + " is not a required tool"];
-      return (args ?? [])
+      return [...new Set((site.args ?? []).flat())]
         .filter((arg) => contract.arguments[arg]?.need !== "required")
         .map((arg) => where + ": " + tool + "(" + arg + ") is not a required argument");
     });
@@ -137,12 +158,23 @@ describe("the gateway contract against the code", () => {
       .flatMap(([tool, contract]) => {
         const sites = SITES.filter((site) => site.tool === tool);
         if (sites.length === 0) return [tool];
-        const passed = new Set(sites.flatMap((site) => site.args ?? []));
+        const passed = new Set(sites.flatMap((site) => (site.args ?? []).flat()));
         return Object.entries(contract.arguments)
           .filter(([arg, { need }]) => need === "required" && !ENDPOINT_ARGUMENTS.includes(arg) && !passed.has(arg))
           .map(([arg]) => tool + "(" + arg + ")");
       });
     expect(stale).toEqual([]);
+  });
+
+  it("records each required tool's smallest requests as the code makes them", () => {
+    const required = Object.entries(GATEWAY_CONTRACT).flatMap(([tool, contract]) =>
+      contract.need === "required" ? [{ tool, requests: contract.requests }] : [],
+    );
+    const recorded = Object.fromEntries(
+      required.map(({ tool, requests }) => [tool, requests.map(({ sends }) => [...sends].sort().join(", ")).sort()]),
+    );
+    const made = Object.fromEntries(required.map(({ tool }) => [tool, smallestRequests(tool)]));
+    expect(recorded).toEqual(made);
   });
 
   it("offers the agent exactly the default allowlist", () => {
@@ -235,6 +267,76 @@ describe("compareWithContract", () => {
     expect(problems).toEqual([
       "list_dataflows's argument limit takes string, not the integer Surfer passes.",
       "list_dataflows requires the argument catalogue, which Surfer never passes.",
+    ]);
+  });
+
+  // Three changes to the live list that the checker once passed, each of
+  // which breaks a call Surfer makes or an answer it reads.
+  it("fails a server that requires an argument Surfer sends only sometimes", () => {
+    const { problems } = compareWithContract(
+      withTool("list_dataflows", (tool) => ({ ...tool, inputSchema: { ...tool.inputSchema, required: ["keywords"] } })),
+    );
+    expect(problems).toEqual([
+      expect.stringContaining("list_dataflows requires the argument keywords, which Surfer leaves out of some calls: unfiltered /api/explore"),
+    ]);
+  });
+
+  it("fails a server that requires an argument only the agent passes", () => {
+    const { problems } = compareWithContract(
+      withTool("get_dataflow_structure", (tool) => ({
+        ...tool,
+        inputSchema: { ...tool.inputSchema, required: ["dataflow_id", "agency_id"] },
+      })),
+    );
+    expect(problems).toEqual([
+      expect.stringContaining("get_dataflow_structure requires the argument agency_id, which Surfer leaves out of some calls: /api/explore/[id]"),
+    ]);
+  });
+
+  it("fails an answer that declares as a string the list Surfer reads", () => {
+    const { problems } = compareWithContract(
+      withTool("list_dataflows", (tool) => {
+        const output = tool.outputSchema ?? {};
+        return { ...tool, outputSchema: { ...output, properties: { ...propertiesOf(output), dataflows: { type: "string" } } } };
+      }),
+    );
+    expect(problems).toEqual([
+      "list_dataflows's answer declares dataflows as string, where Surfer reads a list (dataflows[].id, dataflows[].name, dataflows[].agency).",
+    ]);
+  });
+
+  it("fails an answer that declares as a scalar the object Surfer reads fields from", () => {
+    const { problems } = compareWithContract(
+      withTool("list_dataflows", (tool) => {
+        const output = tool.outputSchema ?? {};
+        return { ...tool, outputSchema: { ...output, properties: { ...propertiesOf(output), pagination: { type: "boolean" } } } };
+      }),
+    );
+    expect(problems).toEqual([
+      "list_dataflows's answer declares pagination as boolean, where Surfer reads an object with fields (pagination.has_more).",
+    ]);
+  });
+
+  it("lets a server require endpoint, which Surfer adds to every call", () => {
+    const findings = compareWithContract(
+      withTool("get_dimension_codes", (tool) => ({
+        ...tool,
+        inputSchema: { ...tool.inputSchema, required: ["dataflow_id", "dimension_id", "endpoint"] },
+      })),
+    );
+    expect(findings).toEqual({ problems: [], warnings: [] });
+  });
+
+  it("warns, without failing, about a list whose items the schema leaves free-form", () => {
+    const { problems, warnings } = compareWithContract(
+      withTool("list_dataflows", (tool) => {
+        const output = tool.outputSchema ?? {};
+        return { ...tool, outputSchema: { ...output, properties: { ...propertiesOf(output), dataflows: { type: "array" } } } };
+      }),
+    );
+    expect(problems).toEqual([]);
+    expect(warnings).toEqual([
+      "list_dataflows's answer leaves dataflows free-form, so what Surfer reads there cannot be checked: dataflows[].id, dataflows[].name, dataflows[].agency.",
     ]);
   });
 

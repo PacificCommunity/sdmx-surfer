@@ -13,6 +13,13 @@
 // - agent: only the agent uses it, through its tools and the system prompt;
 //   without it Surfer still runs, but the agent's answers get worse.
 //
+// A server must accept every argument Surfer sends on some call, but may
+// require only the arguments Surfer sends on every call. `arguments` is the
+// first list; a required tool's `requests` give the second, as the smallest
+// argument sets its call sites send. They are kept apart because Surfer often
+// adds an argument only when it has one (Explore sends `keywords` only for a
+// search), and a server that demanded it would break the other calls.
+//
 // A field path names nested fields with dots and array items with `[]`:
 // `dataflows[].id` is the `id` of each entry of `dataflows`.
 
@@ -23,7 +30,7 @@ export type GatewayArgumentType = "string" | "integer" | "boolean" | "object";
 
 export interface GatewayArgument {
   readonly type: GatewayArgumentType;
-  /** required: Surfer's code passes it, or relies on it; agent: the prompt tells the agent to pass it. */
+  /** required: Surfer's code passes it on some call, so the server must accept it; agent: the prompt tells the agent to pass it. */
   readonly need: GatewayNeed;
 }
 
@@ -34,15 +41,40 @@ export interface GatewayResultField {
   readonly values?: readonly string[];
 }
 
-export interface GatewayToolContract {
-  readonly need: GatewayNeed;
+/**
+ * One of the smallest argument sets a required tool's call sites send, so the
+ * most a server may require of that tool. Endpoint arguments are left out:
+ * Surfer adds them to every call whose tool has them (gateway-request.ts).
+ */
+export interface GatewayRequest {
+  readonly sends: readonly string[];
+  /** The calls that send only these, for the report and the doc. */
+  readonly by: string;
+}
+
+interface GatewayToolBase {
   /** In the agent's default tool set (mcp-tool-policy.ts). */
   readonly offeredToAgent: boolean;
   /** Who calls it, for the report and the doc. */
   readonly usedBy: string;
+  /** Every argument Surfer or the agent may pass, which the server must accept. */
   readonly arguments: Readonly<Record<string, GatewayArgument>>;
   readonly results: Readonly<Record<string, GatewayResultField>>;
 }
+
+export interface RequiredGatewayTool extends GatewayToolBase {
+  readonly need: "required";
+  /** The smallest requests Surfer's code makes; tests/gateway-contract.test.ts derives them from the call sites. */
+  readonly requests: readonly [GatewayRequest, ...GatewayRequest[]];
+}
+
+// The agent reads a tool's schema and passes what it requires, so an agent
+// tool has no requests to hold the server to.
+export interface AgentGatewayTool extends GatewayToolBase {
+  readonly need: "agent";
+}
+
+export type GatewayToolContract = RequiredGatewayTool | AgentGatewayTool;
 
 // Every provider-scoped tool takes `endpoint`: Surfer fills it on each call
 // with the deployment's provider (gateway-request.ts) only when the tool's
@@ -55,6 +87,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     need: "required",
     offeredToAgent: true,
     usedBy: "/api/explore without a catalogue index, the index refresh (build-index), provenance-coverage, the agent",
+    requests: [{ sends: ["limit", "offset"], by: "unfiltered /api/explore, build-index, provenance-coverage, the --probe check" }],
     arguments: {
       limit: { type: "integer", need: "required" },
       offset: { type: "integer", need: "required" },
@@ -72,6 +105,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     need: "required",
     offeredToAgent: true,
     usedBy: "/api/explore/[id] for a flow the index lacks, build-index, generate-dataflow-dimensions, the agent",
+    requests: [{ sends: ["dataflow_id"], by: "/api/explore/[id], build-index, generate-dataflow-dimensions" }],
     arguments: {
       dataflow_id: { type: "string", need: "required" },
       endpoint: ENDPOINT,
@@ -94,6 +128,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     need: "required",
     offeredToAgent: true,
     usedBy: "/api/explore/[id]?codes=, the agent",
+    requests: [{ sends: ["dataflow_id", "dimension_id"], by: "/api/explore/[id]?codes=" }],
     arguments: {
       dataflow_id: { type: "string", need: "required" },
       dimension_id: { type: "string", need: "required" },
@@ -110,6 +145,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     need: "required",
     offeredToAgent: true,
     usedBy: "/api/explore/[id]?availability, the agent",
+    requests: [{ sends: ["dataflow_id"], by: "/api/explore/[id]?availability" }],
     arguments: {
       dataflow_id: { type: "string", need: "required" },
       endpoint: ENDPOINT,
@@ -120,6 +156,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     need: "required",
     offeredToAgent: false,
     usedBy: "/api/explore?country=",
+    requests: [{ sends: ["code", "dimension_id"], by: "/api/explore?country=" }],
     arguments: {
       code: { type: "string", need: "required" },
       dimension_id: { type: "string", need: "required" },
@@ -133,6 +170,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     need: "required",
     offeredToAgent: false,
     usedBy: "/api/explore/[id] (the structure diagram)",
+    requests: [{ sends: ["structure_type", "structure_id"], by: "/api/explore/[id]" }],
     arguments: {
       structure_type: { type: "string", need: "required" },
       structure_id: { type: "string", need: "required" },
@@ -147,6 +185,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     need: "required",
     offeredToAgent: false,
     usedBy: "/api/reference-metadata (the provenance panel), provenance-coverage",
+    requests: [{ sends: ["dataflow_id"], by: "/api/reference-metadata without a data key, provenance-coverage" }],
     arguments: {
       dataflow_id: { type: "string", need: "required" },
       key: { type: "string", need: "required" },
@@ -169,6 +208,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     need: "required",
     offeredToAgent: false,
     usedBy: "/api/reference-metadata (attributes set below the dataflow)",
+    requests: [{ sends: ["dataflow_id", "attribute_id"], by: "/api/reference-metadata without a data key" }],
     arguments: {
       dataflow_id: { type: "string", need: "required" },
       attribute_id: { type: "string", need: "required" },
@@ -187,6 +227,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     need: "required",
     offeredToAgent: true,
     usedBy: "augment-country-snapshot-types, the agent (every panel is probed)",
+    requests: [{ sends: ["data_url", "timeout_ms"], by: "augment-country-snapshot-types" }],
     arguments: {
       data_url: { type: "string", need: "required" },
       timeout_ms: { type: "integer", need: "required" },
@@ -253,6 +294,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     need: "required",
     offeredToAgent: false,
     usedBy: "surfer check --gateway: the gateway must serve the deployment's providers",
+    requests: [{ sends: [], by: "surfer check --gateway" }],
     arguments: {},
     results: {
       "endpoints[].key": { need: "required" },

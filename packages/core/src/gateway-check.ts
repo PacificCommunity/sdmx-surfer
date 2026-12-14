@@ -7,15 +7,22 @@
 // `probe`, it also lists one dataflow from each of those providers, which
 // shows the gateway can reach them and answers in the shape Surfer reads.
 //
+// Inputs: a tool must accept every argument Surfer sends on some call, and
+// may require only what each of the contract's requests sends, plus the
+// endpoint Surfer adds to every call. Outputs: a container Surfer reads
+// (a list it walks, an object it takes fields from) declared as something
+// else breaks Surfer; one the schema leaves free-form cannot be checked.
+//
 // The comparisons are pure, so tests can feed them a tool list; only
 // checkGateway connects.
 
 import { createMCPClient } from "@ai-sdk/mcp";
 import type { ListToolsResult, MCPClient } from "@ai-sdk/mcp";
 import type { DeploymentProviders } from "./deployment-providers";
+import { ENDPOINT_ARGUMENTS } from "./deployment-providers";
 import { endpointForHost } from "./endpoints-registry";
 import { GATEWAY_CONTRACT } from "./gateway-contract";
-import type { GatewayNeed, GatewayToolContract } from "./gateway-contract";
+import type { GatewayNeed, GatewayToolContract, RequiredGatewayTool } from "./gateway-contract";
 import { executeTool, mcpTransportConfig } from "./mcp-connection";
 
 type Schema = Readonly<Record<string, unknown>>;
@@ -96,37 +103,85 @@ function schemaTypes(schema: Schema, root: Schema): Set<string> | null {
   return types;
 }
 
+/** What Surfer reads at a step of a field path: a list it walks, or an object it takes a field from. */
+type Container = "array" | "object";
+
+/** A container on the way to a field that the schema declares as something Surfer cannot read. */
+interface ContainerMismatch {
+  /** The container's path (`dataflows`, `structure`), "" for the answer itself. */
+  readonly at: string;
+  readonly container: Container;
+  /** The types the schema declares there instead. */
+  readonly declared: readonly string[];
+}
+
+type FieldLookup =
+  | { readonly kind: "found"; readonly nodes: readonly Schema[] }
+  | { readonly kind: "missing" }
+  /** Every alternative of a container on the way is something Surfer cannot read. */
+  | { readonly kind: "contradicted"; readonly mismatch: ContainerMismatch }
+  /** A container on the way is free-form, which leaves the field neither confirmed nor ruled out. */
+  | { readonly kind: "open"; readonly at: string };
+
 /**
- * The schemas of the field at `path` (`a.b[].c`): null when the schema has no
- * such field, "open" when part of the way is a free-form object or array,
- * which leaves the field neither confirmed nor ruled out.
+ * The contents of `nodes` read as `container`: the properties of each object,
+ * the items of each list. Alternatives declared as another type are left out
+ * and, when others remain, recorded in `loose`; an alternative without
+ * properties or items, or without a type, makes the container open.
  */
-function fieldSchemas(root: Schema, path: string): Schema[] | "open" | null {
-  let nodes: Schema[] = [root];
+function containerContents(
+  nodes: readonly Schema[],
+  container: Container,
+  at: string,
+  root: Schema,
+  loose: ContainerMismatch[],
+): Schema[] | Exclude<FieldLookup, { kind: "found" | "missing" }> {
+  const contents: Schema[] = [];
+  const declared: string[] = [];
+  for (const alternative of nodes.flatMap((node) => alternatives(node, root))) {
+    const type = alternative.type;
+    const types = typeof type === "string" ? [type] : Array.isArray(type) ? type.map(String) : null;
+    if (types !== null && !types.includes(container)) {
+      declared.push(types.join(" or "));
+      continue;
+    }
+    const content = container === "object" ? alternative.properties : alternative.items;
+    if (!isSchema(content)) return { kind: "open", at };
+    contents.push(content);
+  }
+  if (contents.length === 0) {
+    // Only null is left when alternatives() drops every member.
+    return { kind: "contradicted", mismatch: { at, container, declared: declared.length > 0 ? declared : ["null"] } };
+  }
+  if (declared.length > 0) loose.push({ at, container, declared });
+  return contents;
+}
+
+/** The schemas of the field at `path` (`a.b[].c`), checking each container on the way. */
+function lookupField(root: Schema, path: string, loose: ContainerMismatch[]): FieldLookup {
+  let nodes: readonly Schema[] = [root];
+  let at = "";
   for (const segment of path.split(".")) {
     const isList = segment.endsWith("[]");
     const name = isList ? segment.slice(0, -2) : segment;
-    const next: Schema[] = [];
-    for (const alternative of nodes.flatMap((node) => alternatives(node, root))) {
-      const properties = alternative.properties;
-      if (!isSchema(properties)) return "open";
+    const objects = containerContents(nodes, "object", at, root, loose);
+    if (!Array.isArray(objects)) return objects;
+    at = at === "" ? name : at + "." + name;
+    const next = objects.flatMap((properties) => {
       const property = properties[name];
-      if (isSchema(property)) next.push(property);
-    }
-    if (next.length === 0) return null;
+      return isSchema(property) ? [property] : [];
+    });
+    if (next.length === 0) return { kind: "missing" };
     if (!isList) {
       nodes = next;
       continue;
     }
-    const items: Schema[] = [];
-    for (const alternative of next.flatMap((node) => alternatives(node, root))) {
-      if (!isSchema(alternative.items)) return "open";
-      items.push(alternative.items);
-    }
-    if (items.length === 0) return null;
+    const items = containerContents(next, "array", at, root, loose);
+    if (!Array.isArray(items)) return items;
     nodes = items;
+    at += "[]";
   }
-  return nodes;
+  return { kind: "found", nodes };
 }
 
 /** The values a field's schema allows, or null when it does not list them. */
@@ -169,12 +224,38 @@ function checkArguments(findings: GatewayFindings, name: string, contract: Gatew
       );
     }
   }
-  if (contract.need !== "required" || !Array.isArray(root.required)) return;
+}
+
+/**
+ * What a required tool's input schema requires against the requests Surfer
+ * makes: an argument Surfer never passes, or leaves out of some calls, fails
+ * those calls. The endpoint arguments the tool has are on every call.
+ */
+function checkRequests(findings: GatewayFindings, name: string, contract: RequiredGatewayTool, tool: ListedGatewayTool): void {
+  const root = tool.inputSchema;
+  if (!Array.isArray(root.required)) return;
+  const properties = isSchema(root.properties) ? root.properties : {};
   for (const argument of root.required) {
-    if (typeof argument === "string" && !(argument in contract.arguments)) {
+    if (typeof argument !== "string" || (ENDPOINT_ARGUMENTS.includes(argument) && argument in properties)) continue;
+    if (!(argument in contract.arguments)) {
       findings.problems.push(name + " requires the argument " + argument + ", which Surfer never passes.");
+      continue;
+    }
+    for (const request of contract.requests) {
+      if (!request.sends.includes(argument)) {
+        findings.problems.push(
+          name + " requires the argument " + argument + ", which Surfer leaves out of some calls: " + request.by + ".",
+        );
+      }
     }
   }
+}
+
+/** A container mismatch or free-form container, with every field path it affects. */
+interface ShapeFinding {
+  problem: boolean;
+  readonly paths: string[];
+  readonly say: (paths: string) => string;
 }
 
 function checkResults(findings: GatewayFindings, name: string, contract: GatewayToolContract, tool: ListedGatewayTool): void {
@@ -188,9 +269,41 @@ function checkResults(findings: GatewayFindings, name: string, contract: Gateway
     );
     return;
   }
+  // Fields under one container share its finding: one line names them all.
+  const shapes = new Map<string, ShapeFinding>();
+  const shape = (key: string, problem: boolean, path: string, say: (paths: string) => string) => {
+    const known = shapes.get(key);
+    if (!known) {
+      shapes.set(key, { problem, paths: [path], say });
+      return;
+    }
+    known.problem ||= problem;
+    if (!known.paths.includes(path)) known.paths.push(path);
+  };
   for (const [path, { need, values }] of fields) {
-    const nodes = fieldSchemas(root, path);
-    if (nodes === null) {
+    const loose: ContainerMismatch[] = [];
+    const lookup = lookupField(root, path, loose);
+    // A container that is something else on every alternative breaks Surfer;
+    // one that may also be something else is a warning.
+    const mismatches = loose.map((mismatch) => ({ mismatch, verb: "may also have", fails: false }));
+    if (lookup.kind === "contradicted") {
+      mismatches.push({ mismatch: lookup.mismatch, verb: "declares", fails: contract.need === "required" && need === "required" });
+    }
+    for (const { mismatch: { at, container, declared }, verb, fails } of mismatches) {
+      shape(verb + " " + at, fails, path, (paths) =>
+        name + "'s answer " + verb + " " + (at || "the answer itself") + " as " + declared.join(" or ") +
+          ", where Surfer reads " + (container === "array" ? "a list" : "an object with fields") + " (" + paths + ").",
+      );
+    }
+    if (lookup.kind === "contradicted") continue;
+    if (lookup.kind === "open") {
+      shape("open " + lookup.at, false, path, (paths) =>
+        name + "'s answer leaves " + (lookup.at || "the answer itself") +
+          " free-form, so what Surfer reads there cannot be checked: " + paths + ".",
+      );
+      continue;
+    }
+    if (lookup.kind === "missing") {
       finding(
         findings,
         contract.need,
@@ -200,8 +313,8 @@ function checkResults(findings: GatewayFindings, name: string, contract: Gateway
       );
       continue;
     }
-    if (nodes === "open" || !values) continue;
-    const allowed = schemaValues(nodes, root);
+    if (!values) continue;
+    const allowed = schemaValues(lookup.nodes, root);
     if (allowed === null) continue;
     const absent = values.filter((value) => !allowed.includes(value));
     if (absent.length > 0) {
@@ -218,6 +331,9 @@ function checkResults(findings: GatewayFindings, name: string, contract: Gateway
         name + "'s " + path + " can also be " + unknown.join(", ") + ", which Surfer does not tell apart.",
       );
     }
+  }
+  for (const { problem, paths, say } of shapes.values()) {
+    (problem ? findings.problems : findings.warnings).push(say(paths.join(", ")));
   }
 }
 
@@ -239,6 +355,7 @@ export function compareWithContract(tools: readonly ListedGatewayTool[]): Gatewa
       continue;
     }
     checkArguments(findings, name, contract, tool);
+    if (contract.need === "required") checkRequests(findings, name, contract, tool);
     checkResults(findings, name, contract, tool);
   }
   return findings;
@@ -355,9 +472,12 @@ export async function checkGateway(providers: DeploymentProviders, options: { pr
           merge(probe);
           probes.push(probe.summary);
         } catch (error) {
-          // A provider that is down is not the gateway breaking the contract;
-          // the gateway reports it as an error result, whose text is not JSON.
-          findings.warnings.push(key + ": list_dataflows failed: " + message(error));
+          // Whatever the cause, a provider the gateway cannot list for now is
+          // one whose Explore page and index refresh fail, so a required tool
+          // failing here fails the check; the error text tells a provider
+          // outage from a gateway fault. Leave out --probe to check the
+          // listing alone.
+          finding(findings, GATEWAY_CONTRACT.list_dataflows.need, "required", key + ": list_dataflows failed: " + message(error));
           probes.push(key + "  failed");
         }
       }

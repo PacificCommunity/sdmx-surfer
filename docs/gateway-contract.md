@@ -11,6 +11,15 @@ The contract is data in `packages/core/src/gateway-contract.ts`. This page is th
 - **Required.** Surfer's own code calls the tool or reads the field. Without it a feature fails: an explore page, the provenance panel, the daily index refresh, a script. `surfer check --gateway` fails.
 - **Agent.** Only the agent uses it, through its tools and what the system prompt tells it. Surfer still runs without it, but the agent's answers get worse. The check warns.
 
+## Accept and require
+
+A tool's input schema answers two questions, and the contract holds a server to different answers for each.
+
+- **What it must accept:** every argument Surfer passes on some call, and every argument the agent is told to pass. Each must be in the tool's input schema with a compatible type.
+- **What it may require:** only the arguments Surfer passes on every call. Surfer often adds an argument only when it has one: `/api/explore` sends `keywords` only for a search, `/api/reference-metadata` sends `key` only for a panel with a data key, and nothing in Surfer's own code sends `agency_id`. A server that required one of those would break the other calls.
+
+For each required tool the contract records its **requests**: the smallest argument sets Surfer's call sites send (`requests` in `gateway-contract.ts`, the "may require" column below). A server may require only arguments that are in every request. `endpoint` is not listed in them because Surfer adds it to every call of a tool that has it, so a server may require it too. The agent reads a tool's schema and passes what it requires, so agent tools have no requests. `tests/gateway-contract.test.ts` derives the requests from the call sites, following conditional spreads such as `...(query ? { keywords: query } : {})` into one request with the argument and one without, and fails when the contract's list differs.
+
 ## Connecting
 
 | Variable | Meaning |
@@ -30,11 +39,11 @@ npm run surfer -- check --gateway --probe
 
 `--gateway` runs the usual `check`, then connects to `MCP_GATEWAY_URL` and:
 
-1. lists the server's tools and compares them with the contract: each tool is present; each argument Surfer passes is in the tool's input schema with a compatible type (an integer is also a number; an untyped property accepts anything); a required tool requires no argument Surfer never passes;
-2. where the server publishes an output schema for a tool, checks that each field Surfer reads is there, and that a field with a fixed set of values (`probe_data_url`'s `status`) has the values Surfer tells apart. A tool without an output schema is a warning: its fields cannot be checked from the listing;
+1. lists the server's tools and compares them with the contract: each tool is present; each argument Surfer or the agent passes is in the tool's input schema with a compatible type (an integer is also a number; an untyped property accepts anything); each argument a required tool's schema requires is in every one of its requests, or is `endpoint`;
+2. where the server publishes an output schema for a tool, checks that each field Surfer reads is there, and that a field with a fixed set of values (`probe_data_url`'s `status`) has the values Surfer tells apart. On the way to a field it checks each container Surfer reads: a list it walks (`dataflows` in `dataflows[].id`) must be allowed to be an array, an object it takes fields from (`pagination` in `pagination.has_more`) must be allowed to be an object. A container declared only as something else breaks the contract; one that may also be something else is a warning. A container the schema leaves free-form (an array without `items`, an object without `properties`, no type) is a warning, since the fields under it cannot be checked. A tool without an output schema is a warning too;
 3. calls `list_available_endpoints` and checks that every provider the deployment uses (`profile.data.endpoints`, or the whole registry) is served, from a host the provider registry (`packages/core/src/endpoints-registry.ts`) lists for it.
 
-`--probe` also asks each of those providers for one dataflow (`list_dataflows` with `limit=1`), which shows the gateway can reach them and answers in the shape Surfer reads. A provider that fails to answer is a warning, not a contract break.
+`--probe` also asks each of those providers for one dataflow (`list_dataflows` with `limit=1`), which shows the gateway can reach them and answers in the shape Surfer reads. A provider the gateway cannot list breaks the contract, whatever the cause: `list_dataflows` is a required tool, and while it fails for a provider, that provider's Explore page and the index refresh fail too. The report carries the gateway's error text, which tells a provider that is down from a gateway fault. Leave out `--probe` to check the tool listing alone.
 
 The command exits 1 when a required part of the contract is broken, and prints every break and warning with the tool and field it concerns.
 
@@ -44,18 +53,20 @@ Every provider-scoped tool takes an `endpoint` argument, and Surfer treats it as
 
 ### Required tools
 
-| Tool | Called by | Arguments Surfer passes | Arguments the agent is told to pass | Fields Surfer reads | Fields the agent relies on |
-|---|---|---|---|---|---|
-| `list_dataflows` | `/api/explore` without a catalogue index, `scripts/build-index.ts` (the daily index refresh), `scripts/provenance-coverage.mts`, the agent | `limit` (integer), `offset` (integer), `keywords` (string), `endpoint` | | `dataflows[].id`, `dataflows[].name`, `pagination.has_more` | `dataflows[].agency` |
-| `get_dataflow_structure` | `/api/explore/[id]` for a flow the index lacks, `build-index`, `generate-dataflow-dimensions`, the agent | `dataflow_id`, `endpoint` | `include_availability` (boolean), `agency_id` | `dataflow.id`, `dataflow.name`, `structure.id`, `structure.key_template`, `structure.dimensions[].id`, `structure.dimensions[].type`, `structure.attributes`, `structure.measure` | `availability.cube_regions[].keys` |
-| `get_dimension_codes` | `/api/explore/[id]?codes=`, the agent | `dataflow_id`, `dimension_id`, `endpoint` | | `codes[].id`, `codes[].name` | `dataflow_id`, `dimension_id` |
-| `get_data_availability` | `/api/explore/[id]?availability`, the agent | `dataflow_id`, `endpoint` | | | |
-| `find_code_usage_across_dataflows` | `/api/explore?country=` | `code`, `dimension_id`, `endpoint` | | `dataflows_with_data[].dataflow_id` | |
-| `get_structure_diagram` | `/api/explore/[id]` (the structure diagram) | `structure_type`, `structure_id`, `endpoint` | | `mermaid_diagram`, `interpretation` | |
-| `get_reference_metadata` | `/api/reference-metadata` (the provenance panel), `provenance-coverage` | `dataflow_id`, `key`, `endpoint` | | `metadata_attributes[].id`, `.label`, `.status`, `.value`, `.value_kind`, `.scope`, `.language`; `notes`, `channels`, `coverage` | |
-| `get_metadata_attribute` | `/api/reference-metadata`, for attributes set below the dataflow | `dataflow_id`, `attribute_id`, `key`, `endpoint` | | `status` (`values`, `declared_empty`, `unknown_attribute`; anything else reads as unestablished), `values[].value`, `values[].language`, `distinct_values`, `value_kind` | |
-| `probe_data_url` | `scripts/augment-country-snapshot-types.ts`, the agent (every panel is probed) | `data_url`, `timeout_ms` (integer), `endpoint` | `dataflow_id`, `filters` (object of dimension id to code), `start_period`, `end_period`, `agency_id` | `status` (exactly `nonempty`, `empty`, `error`), `observation_count`, `series_count` | `data_url`, `attributes`, `has_time_dimension`, `time_period_count`, `geo_dimension_id`, `notes` |
-| `list_available_endpoints` | `surfer check --gateway` | | | `endpoints[].key`, `endpoints[].base_url` | |
+"May require" is the tool's request: the arguments Surfer sends on every call, plus `endpoint`. A server must accept everything in the two argument columns.
+
+| Tool | Called by | Arguments Surfer passes | May require | Arguments the agent is told to pass | Fields Surfer reads | Fields the agent relies on |
+|---|---|---|---|---|---|---|
+| `list_dataflows` | `/api/explore` without a catalogue index, `scripts/build-index.ts` (the daily index refresh), `scripts/provenance-coverage.mts`, `surfer check --gateway --probe`, the agent | `limit` (integer), `offset` (integer), `keywords` (string, for a search only), `endpoint` | `limit`, `offset` | | `dataflows[].id`, `dataflows[].name`, `pagination.has_more` | `dataflows[].agency` |
+| `get_dataflow_structure` | `/api/explore/[id]` for a flow the index lacks, `build-index`, `generate-dataflow-dimensions`, the agent | `dataflow_id`, `endpoint` | `dataflow_id` | `include_availability` (boolean), `agency_id` | `dataflow.id`, `dataflow.name`, `structure.id`, `structure.key_template`, `structure.dimensions[].id`, `structure.dimensions[].type`, `structure.attributes`, `structure.measure` | `availability.cube_regions[].keys` |
+| `get_dimension_codes` | `/api/explore/[id]?codes=`, the agent | `dataflow_id`, `dimension_id`, `endpoint` | `dataflow_id`, `dimension_id` | | `codes[].id`, `codes[].name` | `dataflow_id`, `dimension_id` |
+| `get_data_availability` | `/api/explore/[id]?availability`, the agent | `dataflow_id`, `endpoint` | `dataflow_id` | | | |
+| `find_code_usage_across_dataflows` | `/api/explore?country=` | `code`, `dimension_id`, `endpoint` | `code`, `dimension_id` | | `dataflows_with_data[].dataflow_id` | |
+| `get_structure_diagram` | `/api/explore/[id]` (the structure diagram) | `structure_type`, `structure_id`, `endpoint` | `structure_type`, `structure_id` | | `mermaid_diagram`, `interpretation` | |
+| `get_reference_metadata` | `/api/reference-metadata` (the provenance panel), `provenance-coverage` | `dataflow_id`, `key` (when there is a data key), `endpoint` | `dataflow_id` | | `metadata_attributes[].id`, `.label`, `.status`, `.value`, `.value_kind`, `.scope`, `.language`; `notes`, `channels`, `coverage` | |
+| `get_metadata_attribute` | `/api/reference-metadata`, for attributes set below the dataflow | `dataflow_id`, `attribute_id`, `key` (when there is a data key), `endpoint` | `dataflow_id`, `attribute_id` | | `status` (`values`, `declared_empty`, `unknown_attribute`; anything else reads as unestablished), `values[].value`, `values[].language`, `distinct_values`, `value_kind` | |
+| `probe_data_url` | `scripts/augment-country-snapshot-types.ts`, the agent (every panel is probed) | `data_url`, `timeout_ms` (integer), `endpoint` | `data_url`, `timeout_ms` | `dataflow_id`, `filters` (object of dimension id to code), `start_period`, `end_period`, `agency_id` | `status` (exactly `nonempty`, `empty`, `error`), `observation_count`, `series_count` | `data_url`, `attributes`, `has_time_dimension`, `time_period_count`, `geo_dimension_id`, `notes` |
+| `list_available_endpoints` | `surfer check --gateway` | | nothing | | `endpoints[].key`, `endpoints[].base_url` | |
 
 All arguments are strings unless the table says otherwise.
 
