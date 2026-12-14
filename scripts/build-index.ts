@@ -37,8 +37,15 @@ config({ path: ".env.local" });
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createMCPClient } from "@ai-sdk/mcp";
+import { executeTool, mcpTransportConfig } from "@sdmx-surfer/core/mcp-connection";
+import type { McpTools } from "@sdmx-surfer/core/mcp-connection";
+import { deploymentProviders } from "@sdmx-surfer/core/deployment-providers";
 
-const MCP_URL = process.env.MCP_GATEWAY_URL || "http://localhost:8000/mcp";
+// The app's configuration, by path: the profile alias resolves only in Next,
+// vitest and tsc. Its providers decide which gateway calls may be made.
+import { profile } from "../surfer.config";
+
+const providers = deploymentProviders(profile.data);
 const INDEX_PATH = join(process.cwd(), "models", "dataflow-index.json");
 
 // This script currently builds an SPC-only catalogue. The MCP endpoint and the
@@ -413,57 +420,38 @@ interface StructureResponse {
 async function main() {
   console.log("Building dataflow semantic search index...\n");
 
-  // Connect to MCP gateway.
+  // Connect to MCP gateway, as the app does (MCP_GATEWAY_URL, with its
+  // credentials).
   //
   // The token matters: without it the gateway is reachable but the sweep does
   // not survive 127 calls. A run that omitted it produced structures for 40
   // dataflows and nulls for the rest, silently.
-  console.log("Connecting to MCP gateway at " + MCP_URL + "...");
-  const MCP_AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
+  const transport = mcpTransportConfig();
+  console.log("Connecting to MCP gateway at " + transport.url + "...");
 
   async function connect() {
-    const c = await createMCPClient({
-      transport: {
-        type: "http",
-        url: MCP_URL,
-        ...(MCP_AUTH_TOKEN
-          ? { headers: { Authorization: "Bearer " + MCP_AUTH_TOKEN } }
-          : {}),
-      },
-    });
+    const c = await createMCPClient({ transport });
     return { c, t: await c.tools() };
   }
 
   let { c: client, t: tools } = await connect();
   console.log(
     "Connected. " + String(Object.keys(tools).length) + " tools available" +
-    (MCP_AUTH_TOKEN ? " (authenticated)" : " (NO TOKEN — sweeps may be cut short)") + ".\n",
+    (transport.headers ? " (authenticated)" : " (NO TOKEN — sweeps may be cut short)") + ".\n",
   );
 
   /**
-   * Call an MCP tool, unwrapping the content envelope.
+   * Run one gateway call (executeTool) on the current client's tools.
    *
    * Retries once on a fresh session. A single long-lived session gets dropped
    * part way through a 127-dataflow sweep, and every later call then fails; the
    * result was an index that lost two thirds of its structures without saying
    * so.
    */
-  async function call(toolName: string, args: Record<string, unknown>): Promise<unknown> {
+  async function retrying(call: (tools: McpTools) => Promise<unknown>): Promise<unknown> {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const tool = tools[toolName];
-        if (!tool?.execute) throw new Error("Tool not found: " + toolName);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const raw = await (tool.execute as any)(args, { toolCallId: "idx-" + Date.now(), messages: [] });
-
-        // MCP tools return { content: [{ type: "text", text: "..." }] }
-        if (raw && typeof raw === "object" && "content" in raw) {
-          const content = (raw as { content: Array<{ type: string; text: string }> }).content;
-          if (content?.[0]?.type === "text" && content[0].text) {
-            return JSON.parse(content[0].text);
-          }
-        }
-        return raw;
+        return await call(tools);
       } catch (err) {
         if (attempt === 1) throw err;
         await client.close().catch(() => {});
@@ -480,11 +468,11 @@ async function main() {
   let hasMore = true;
 
   while (hasMore) {
-    const result = (await call("list_dataflows", {
+    const result = (await retrying((t) => executeTool(providers, t, "list_dataflows", {
       limit: 50,
       offset,
       endpoint: INDEX_ENDPOINT,
-    })) as { dataflows: Dataflow[]; pagination: { has_more: boolean } };
+    }))) as { dataflows: Dataflow[]; pagination: { has_more: boolean } };
 
     allDataflows.push(...result.dataflows);
     hasMore = result.pagination.has_more;
@@ -513,10 +501,10 @@ async function main() {
         "                    ",
     );
     try {
-      const s = (await call("get_dataflow_structure", {
+      const s = (await retrying((t) => executeTool(providers, t, "get_dataflow_structure", {
         dataflow_id: df.id,
         endpoint: INDEX_ENDPOINT,
-      })) as StructureResponse;
+      }))) as StructureResponse;
       structures.set(df.id, s);
     } catch {
       // Keep whatever the committed index already knows. A transient gateway
