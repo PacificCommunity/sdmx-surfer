@@ -205,11 +205,11 @@ describe("model-router", () => {
 
       const config = await getModelForUser("user-with-corrupt-key", {
         provider: "anthropic",
-        model: "claude-opus-5-5",
+        model: "claude-sonnet-5-5",
       });
 
       expect(config.keySource).toBe("platform-gateway");
-      expect(config.modelId).toBe("claude-opus-5-5");
+      expect(config.modelId).toBe("claude-sonnet-5-5");
       expect(warn).toHaveBeenCalledTimes(1);
       expect(String(warn.mock.calls[0][0])).not.toContain("CORRUPT");
     });
@@ -435,11 +435,11 @@ describe("model-router", () => {
 
       const config = await getModelForUser("user-no-keys", {
         provider: "google",
-        model: "gemini-3.8-flash",
+        model: "gemini-4-hydrogen",
       });
 
       expect(config.providerId).toBe("google");
-      expect(config.modelId).toBe("gemini-3.8-flash");
+      expect(config.modelId).toBe("gemini-4-hydrogen");
       expect(config.keySource).toBe("platform-direct");
     });
 
@@ -448,7 +448,7 @@ describe("model-router", () => {
 
       const config = await getModelForUser("user-no-keys", {
         provider: "google",
-        model: "gemini-3.8-flash",
+        model: "gemini-4-hydrogen",
       });
 
       expect(config.providerId).toBe("anthropic");
@@ -462,7 +462,7 @@ describe("model-router", () => {
       process.env.OPENROUTER_API_KEY = "test-openrouter-key";
       mockByokLookup([]);
 
-      const config = await getModelForUser("user-no-keys", { provider: "google", model: "gemini-4-argon" });
+      const config = await getModelForUser("user-no-keys", { provider: "google", model: "gemini-4-neon" });
 
       expect(config.providerId).toBe("google");
       expect(config.keySource).toBe("platform-openrouter");
@@ -522,9 +522,8 @@ describe("model-router", () => {
 
       expect(ids()).toEqual([
         "anthropic/claude-sonnet-5-5",
-        "anthropic/claude-opus-5-5",
-        "google/gemini-4-argon",
-        "google/gemini-3.8-flash",
+        "google/gemini-4-neon",
+        "google/gemini-4-hydrogen",
       ]);
     });
 
@@ -548,7 +547,7 @@ describe("model-router", () => {
 
       process.env.CLOUDFLARE_ACCOUNT_ID = "acct";
       process.env.CLOUDFLARE_AI_GATEWAY_ID = "surfer";
-      expect(ids()).toEqual(["anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5"]);
+      expect(ids()).toEqual(["anthropic/claude-sonnet-5-5"]);
     });
   });
 });

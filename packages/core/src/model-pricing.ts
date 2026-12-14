@@ -51,15 +51,14 @@ const PRICING: Record<string, ModelPrice> = {
   // step's usage does not carry), so cacheWrite is unset; from 12 Jan 2027
   // Gemini 4 models bill writes at 1.25x input. Gemini 3.1 Pro's rates are for
   // prompts up to 200K tokens. Gemini 3.8 Flash's rates double on 1 Jan 2027.
-  // Gemini 4 Argon is deprecated and, from 15 Dec 2026, routed to Gemini 4
-  // Carbon at Carbon's rates, which are what the page lists for it.
   // Gemini 2.5 Flash is no longer on that page: its rates are from March 2026
   // and it has no cache rate.
   "gemini-2.5-flash": { input: 0.30, output: 2.50 },
   "gemini-3-flash-preview": { input: 0.50, output: 3.0, cacheRead: 0.05 },
   "gemini-3.1-pro-preview": { input: 2.0, output: 12.0, cacheRead: 0.20 },
   "gemini-3.8-flash": { input: 0.75, output: 3.75, cacheRead: 0.075 },
-  "gemini-4-argon": { input: 4.0, output: 20.0, cacheRead: 0.20 },
+  "gemini-4-neon": { input: 3.0, output: 15.0, cacheRead: 0.15 },
+  "gemini-4-hydrogen": { input: 1.50, output: 7.50, cacheRead: 0.075 },
   // Mistral, standard global inference, from the per-model table at
   // https://docs.mistral.ai/inference/pricing (linked from
   // https://mistral.ai/pricing), read 14 Dec 2026, cached input 15 Dec 2026.

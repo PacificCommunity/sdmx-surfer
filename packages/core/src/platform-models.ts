@@ -18,18 +18,20 @@ export interface PlatformModel {
   // training disallowed only (model-gateways.ts). Re-check when adding a
   // model.
   //
-  // vercel: providerOptions.gateway.zeroDataRetention. Verified live on 17
-  // Nov 2026 with a 5-token call per model: all five routed with ZDR (Gemini
-  // via Vertex, which skips Google AI Studio). A ZDR request for a model
-  // without a ZDR provider fails with no_zdr_providers_available.
+  // vercel: providerOptions.gateway.zeroDataRetention. Verified live with a
+  // short call per model, on 17 Nov 2026 for GPT-6.1 Terra and Claude Sonnet
+  // 5.5 and on 15 Dec 2026 for Gemini 4 Neon and Gemini 4 Hydrogen: each
+  // routed with ZDR (Gemini via Vertex, which skips Google AI Studio). A ZDR
+  // request for a model without a ZDR provider fails with
+  // no_zdr_providers_available.
   //
-  // openrouter: provider.zdr. Checked on 14 Dec 2026 against OpenRouter's
-  // public list of ZDR endpoints (GET https://openrouter.ai/api/v1/endpoints/zdr):
-  // GPT-6.1 Terra on OpenAI and Azure; both Claude models on Amazon Bedrock
-  // and Google Vertex (not Anthropic's own endpoint); both Gemini models on
-  // Google Vertex (not AI Studio). That list changes: on 22 Nov 2026
-  // OpenRouter removed 125 endpoints from it after finding that providers'
-  // self-attested retention did not hold.
+  // openrouter: provider.zdr. Checked against OpenRouter's public list of ZDR
+  // endpoints (GET https://openrouter.ai/api/v1/endpoints/zdr), on 14 Dec 2026
+  // for GPT-6.1 Terra (OpenAI and Azure) and Claude Sonnet 5.5 (Amazon Bedrock
+  // and Google Vertex, not Anthropic's own endpoint), and on 15 Dec 2026 for
+  // both Gemini models (Google Vertex, not AI Studio). That list changes: on
+  // 22 Nov 2026 OpenRouter removed 125 endpoints from it after finding that
+  // providers' self-attested retention did not hold.
   zeroDataRetention: { vercel: boolean; openrouter: boolean };
 }
 
@@ -48,24 +50,20 @@ export const PLATFORM_MODELS: PlatformModel[] = [
     description: "Anthropic — best speed + intelligence balance, 1M context",
     zeroDataRetention: { vercel: true, openrouter: true },
   },
+  // Gemini 4 Neon rather than Carbon (Argon's automatic successor): Google
+  // places Neon for interactive work where someone waits on the answer, and
+  // Carbon for long background runs that spend more thinking per turn.
   {
-    providerId: "anthropic",
-    modelId: "claude-opus-5-5",
-    label: "Claude Opus 5.5",
-    description: "Anthropic — most capable, complex agentic reasoning, 1M context",
+    providerId: "google",
+    modelId: "gemini-4-neon",
+    label: "Gemini 4 Neon",
+    description: "Google — reasoning and tool use for interactive work, 1M context",
     zeroDataRetention: { vercel: true, openrouter: true },
   },
   {
     providerId: "google",
-    modelId: "gemini-4-argon",
-    label: "Gemini 4 Argon",
-    description: "Google — flagship reasoning + tool use, 1M context",
-    zeroDataRetention: { vercel: true, openrouter: true },
-  },
-  {
-    providerId: "google",
-    modelId: "gemini-3.8-flash",
-    label: "Gemini 3.8 Flash",
+    modelId: "gemini-4-hydrogen",
+    label: "Gemini 4 Hydrogen",
     description: "Google — fast and low cost, 1M context",
     zeroDataRetention: { vercel: true, openrouter: true },
   },

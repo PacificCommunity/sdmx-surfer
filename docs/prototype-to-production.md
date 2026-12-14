@@ -43,6 +43,7 @@ deploys.
 
 **Done since 2026-06-12:**
 
+- Platform model picker trimmed to GPT-6.1 Terra (default), Claude Sonnet 5.5, Gemini 4 Neon and Gemini 4 Hydrogen: Opus 5.5 removed as more than the builder needs; Gemini 4 Argon, deprecated and billed as Gemini 4 Carbon since 15 December, replaced by Neon (Google's model for interactive work); Gemini 3.8 Flash replaced by Hydrogen (same price from January, fewer fabricated claims). Both new models verified under zero data retention on the Vercel AI Gateway and OpenRouter. BYOK lists unchanged. (2026-12-15)
 - Mistral Large 4 removed from the platform model picker after reports that its turns failed on dev. BYOK Mistral keys still work. The picker now starts on the default platform model instead of flashing Sonnet while the list loads. (2026-11-09)
 - Country Snapshots uses the normal Surfer sign-in: the shared access password and its anonymous per-browser identities are removed, and snapshot chat, its daily turn cap and forks into the builder are attributed to the signed-in user. Existing anonymous snapshot users stay in `auth_users` untouched. (2026-11-06)
 - Platform model picker refreshed: Opus 5 → Opus 5.5, Gemini 3.1 Pro → Gemini 4 Argon plus Gemini 3.8 Flash, Mistral Large 3 → Mistral Large 4. BYOK lists unchanged. (2026-10-27)
