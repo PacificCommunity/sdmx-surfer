@@ -43,14 +43,18 @@ flowchart LR
 | A model provider | The agent | An Anthropic, OpenAI (or OpenAI-compatible, e.g. Azure OpenAI), Google or Mistral API key; or a Vercel AI Gateway key. |
 | An email server or an OAuth app | Sign-in | SMTP (any mail server) or Resend for magic links, or Google / Microsoft Entra / GitHub sign-in. Passwords set by an administrator work without either. |
 | A host for Next.js 16 | | Any Node server (`npm start`), or Vercel. Section 12. |
-| Node 22 or later, npm | | |
+| Node 22.12 or later, npm | | |
 
 Surfer picks how it talks to each service from your environment (section 9):
 `surfer check --env` prints what it chose.
 
 ## 3. Get the packages
 
-Until core and UI are published to npm, build them from SPC's repository:
+Core and UI are released together at matching versions, and UI depends on
+exactly the core with its own version, so your app depends on both at one
+exact version. Once they are published to npm, that is all: step 4 names
+the version in your app's `package.json` and `npm install` fetches them.
+Until then, build them from SPC's repository:
 
 ```bash
 git clone https://github.com/PacificCommunity/sdmx-surfer
@@ -64,8 +68,8 @@ The packages ship their TypeScript sources and have no build step, so
 packing needs no `npm ci` first.
 
 You now have `surfer-packages/sdmx-surfer-core-<version>.tgz` and
-`sdmx-surfer-ui-<version>.tgz`. Once published, you will depend on
-`@sdmx-surfer/core` and `@sdmx-surfer/ui` at the same version instead.
+`sdmx-surfer-ui-<version>.tgz`. Clone the repository either way: the
+reference app in step 4 comes from it.
 
 ## 4. Create your app from the reference app
 
@@ -79,7 +83,7 @@ cd statec-surfer
 ```
 
 In `package.json`, rename the app and point the two packages at your
-tarballs (or, once published, at a version):
+tarballs:
 
 ```json
 {
@@ -93,7 +97,12 @@ tarballs (or, once published, at a version):
 }
 ```
 
-Then `npm install`. What you have:
+Once the packages are published, give both the same exact version instead:
+`"@sdmx-surfer/core": "<version>"` and `"@sdmx-surfer/ui": "<version>"`,
+without `^` or `~`.
+
+Then `npm install`, and copy `.env.example` to `.env.local` for section 9.
+What you have:
 
 | File | Yours to edit? |
 |---|---|
@@ -107,6 +116,7 @@ Then `npm install`. What you have:
 | `next.config.ts` | rarely: `withSurfer()` adds Surfer's settings to yours |
 | `app/**` route files, `proxy.ts`, `instrumentation-client.ts`, `app/surfer.css`, the `tsconfig.json` paths listed under its `surfer.generatedPaths` | **no**: written by `npx surfer routes sync` |
 | `vercel.json` | only on Vercel: the region and the retention cron; delete it elsewhere |
+| `.env.example` | a template: copy it to `.env.local`, and keep real values out of the repository (section 9) |
 
 ## 5. Your profile
 
@@ -277,20 +287,45 @@ npx tsc --noEmit
 
 `surfer check` names the problem: an unknown provider, a provider outside
 `data.endpoints`, a map preset on a host you did not list, an extension
-whose plugin is missing from the profile, a palette token set in CSS, a
-generated file out of date. It needs no secrets, so it can run in CI.
+whose plugin is missing from the profile, an extension's public path you
+have not approved, a palette token set in CSS, a generated file out of
+date. It needs no secrets, so it can run in CI.
 
 `surfer.routes.ts` exports `ROUTES`: core's and UI's routes (keep them),
-your extensions (section 14), and `publicAssets`, the paths under `public/`
+your extensions (section 14), `publicAssets`, the paths under `public/`
 that signed-out visitors may load (for example `"brand"` for logos on the
-sign-in page).
+sign-in page), and `approvedPublicPaths`, the routes of your extensions you
+allow signed-out visitors to reach (section 14; `{}` without extensions).
+
+**Your TypeScript options.** The packages ship TypeScript source, so
+`npx tsc --noEmit` and `next build` type-check it under your app's
+`tsconfig.json`. `skipLibCheck` does not help here: it skips declaration
+files (`.d.ts`) only, and leaving `node_modules` out of `include` does not
+either, since TypeScript checks every source file your app imports. So
+your options apply to the packages too, and your app must use only options
+they compile under. They compile under `strict` together with:
+
+- `noImplicitOverride`, `noImplicitReturns`, `noFallthroughCasesInSwitch`
+- `noUnusedLocals`, `noUnusedParameters`
+- `verbatimModuleSyntax`
+
+The example app in SPC's repository (`examples/consumer`) turns all of them
+on, and its release check builds it from the packed packages, so these stay
+supported. Leave off `noUncheckedIndexedAccess`,
+`exactOptionalPropertyTypes` and `noPropertyAccessFromIndexSignature`: the
+packages do not compile under them. To hold your own code to one of
+them, run it as a second, advisory check and read only the errors in your
+files, for example
+`npx tsc --noEmit --pretty false --noUncheckedIndexedAccess | grep -v '^node_modules/'`.
 
 ## 9. Environment
 
 Copy what you need into `.env.local` (development) or your host's settings.
+The reference app's `.env.example`, which you copied with it, is a commented
+starting point with what an adopter sets: the required variables first,
+then the model, email and the optional groups.
 `docs/environment-variables.md` in SPC's repository is the published list of
-every variable, with its default and whether it is a secret; `.env.example`
-is a commented starting point.
+every variable, with its default and whether it is a secret.
 
 The `surfer` command reads the same files as Next, chosen by mode, and
 prints the mode and the files it read on every run. Without `NODE_ENV` it
@@ -633,6 +668,41 @@ set `"regions"` to the one nearest your database. BotID protects sign-up.
 provider's dataflows; a question in the builder ("population of Luxembourg
 since 1990") produces a dashboard whose charts load from your API.
 
+**Check email.** Send yourself the sign-in email your users receive, over
+your transport, with a link that opens the expired-link page and signs
+nobody in:
+
+```bash
+NODE_ENV=production npx surfer email test you@statec.lu   # --from=<sender> overrides EMAIL_FROM, --origin=<url> the link's origin
+```
+
+Send it to mailboxes behind the filters your users have (an Outlook
+address, your office's own) to see whether it lands. The link points at
+`site.canonicalOrigin`, else `AUTH_URL`. In production mode the command
+refuses a transport that would print the email rather than send it, as the
+app does.
+
+**Rotating `ENCRYPTION_SECRET`.** Move the old value to
+`ENCRYPTION_SECRET_PREVIOUS`, set a new `ENCRYPTION_SECRET`, and restart:
+the app writes users' keys with the new secret and still reads those
+written with the old. Then move the stored keys over:
+
+```bash
+NODE_ENV=production npx surfer api-keys reencrypt           # reports which secret opens each stored key
+NODE_ENV=production npx surfer api-keys reencrypt --apply   # re-encrypts those only the previous secret opens
+```
+
+Remove `ENCRYPTION_SECRET_PREVIOUS` once it reports none on the previous
+secret. A key neither secret opens stays where it is; Settings asks its
+owner to enter it again.
+
+**After a training day.** With `TRAINING_MODE` (experimental) switched off,
+`surfer trainees list` lists the accounts the training page handed out;
+`surfer trainees park` revokes their sign-in and keeps their dashboards,
+and `surfer trainees delete` deletes them as Settings does, keeping their
+usage costs for the budget. Both touch only addresses on the trainee
+domain, `training.` under your canonical host.
+
 ## 13. What you get without SPC's tooling
 
 - **Explore** lists dataflows live from the gateway. Semantic search and the
@@ -664,13 +734,45 @@ profile:
 ```ts
 // surfer.routes.ts
 export const MY_EXTENSION = myExtension({ content: "content/mine/index.ts" });
-export const ROUTES: AppRoutes = { manifests: [CORE_ROUTES, UI_ROUTES], extensions: [MY_EXTENSION], publicAssets: [] };
+export const ROUTES: AppRoutes = {
+  manifests: [CORE_ROUTES, UI_ROUTES],
+  extensions: [MY_EXTENSION],
+  publicAssets: [],
+  approvedPublicPaths: {
+    mine: { "api/mine": "Today's release calendar, which is public anyway; nothing about the visitor" },
+  },
+};
 
 // profile/index.ts
 plugins: [MY_EXTENSION.plugin],
 ```
 
-then `npx surfer routes sync`. Inside the extension, import only the
+**Public paths need your approval.** Everything in your app is behind
+sign-in except what you open. An extension's route manifest may list
+`publicPaths`, routes it wants signed-out visitors to reach (a public page,
+or an API that checks sign-in itself and answers with a 401 rather than a
+redirect). None of them opens until you approve it in
+`ROUTES.approvedPublicPaths`: under the plugin's id, the path exactly as the
+extension lists it, and an access label saying what the route exposes to
+someone who is not signed in and why that is acceptable. The label is for
+whoever reviews your app later; write it as you would explain it to them.
+
+- A public path you have not approved keeps the build from starting:
+  `withSurfer()` (in `next.config.ts`) and `npx surfer check` fail, naming
+  the plugin and the path, and the sign-in proxy that `surfer routes sync`
+  writes keeps the path behind sign-in.
+- An approval without a label (an empty string) approves nothing and fails
+  the same way.
+- An approval that no longer matches, because an upgrade of the extension
+  dropped or moved the path or you removed the extension, also fails the
+  check: remove it, then approve what the extension lists now. Left in
+  place, it would approve whatever a later version put under that path.
+
+So after installing or upgrading an extension, read what it asks to open
+before approving it. Whatever you approve, an extension can open only its
+own routes: a path that covers a core, UI or app route is refused anyway.
+
+Then `npx surfer routes sync`. Inside the extension, import only the
 packages' named entry points (not `…/internal/…`); each exports a short,
 fixed list of names, recorded with their signatures in the package's
 `api-baseline.json`:

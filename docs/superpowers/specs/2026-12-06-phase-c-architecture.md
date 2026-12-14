@@ -238,7 +238,9 @@ dashboard safety, the SDMx proxy, the CSP and the prompt all read it.
   publishes core and UI to npm at matching versions (Decisions 2026-12-13;
   this step first read: tag each repository and install from `github:…`).
 
-Production moves only when `dev` has been trialled; nothing in C1 requires it.
+Production moves last (decided 2026-12-15): only when the whole plan,
+through C3, is built and the `dev` deployment has been tested thoroughly.
+Until then production stays on `main` as it is.
 
 ### C1 status (2026-12-11)
 
@@ -422,9 +424,13 @@ organisation:
   nearest package.json with `workspaces`, else the app), so an app's
   next.config.ts needs no path to the packages.
 
-Left for C3: the deployment's generic scripts (training accounts,
-passwords, test emails) as `surfer` commands; an upgrade test for generated
-route files; publishing prereleases.
+Left for C3 at the time, since done (2026-12-15): the deployment's generic
+scripts are `surfer` commands (`users password`, `trainees list|park|delete`,
+`email test`, `api-keys reencrypt`; PDH's domain seed and its one-off
+dashboard migration stay scripts), and the upgrade test for generated route
+files is the packed install's `consumer` target (`PACKED_INSTALL_FROM`
+installs an earlier release first). Still open: publishing prereleases, through
+`.github/workflows/publish.yml` once the packages leave `private`.
 
 ### Decoupling (2026-12-13)
 

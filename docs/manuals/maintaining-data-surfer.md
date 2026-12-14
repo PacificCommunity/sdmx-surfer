@@ -85,7 +85,7 @@ decides which services it runs on:
 | Lint | `npm run lint` | every change |
 | Tests | `npm test` (vitest; one file: `npx vitest run tests/<name>.test.ts`) | every change |
 | Configuration and generated files | `npm run surfer -- check`, and the same in `apps/reference`; `-- check --env` also checks the environment, prints the stack and warns on old, deprecated or misspelt variable names | every change to routes, profiles, packages |
-| Plain Postgres | `TEST_DATABASE_URL=postgres://… npx vitest run tests/postgres.integration.test.ts`, then the same for `tests/user-accounts.test.ts`, on a throwaway database (the first drops its schemas; run them one at a time) | changes to the database layer, migrations, accounts |
+| Plain Postgres | `TEST_DATABASE_URL=postgres://… npx vitest run tests/postgres.integration.test.ts`, then `TEST_DATABASE_URL=… npx vitest run --no-file-parallelism tests/user-accounts.test.ts tests/trainee-accounts.test.ts tests/api-key-rotation.test.ts`, on a throwaway database (the first drops its schemas; the rest migrate it, so none runs beside another) | changes to the database layer, migrations, accounts, the `surfer` commands |
 | Builds | `npm run build`, `(cd apps/reference && npm run build)` | before calling a branch ready; dev (Turbopack) and build (webpack) differ |
 | Packages as adopters get them | `scripts/packed-install.sh [reference] [pdh] [consumer]` (default: all three) | changes to exports, dependencies, CSS, the CLI, the plugin contract |
 | Contrast | `python3 scripts/audit-contrast.py [app-dir]`, from the repository root; exits 1 on a pair below WCAG AA or when it checked nothing; CI runs it for both apps | colour changes |
@@ -96,7 +96,7 @@ and give the packed install a disk path (`PACKED_INSTALL_DIR`), not a
 memory-backed `/tmp`. CI (`.github/workflows/ci.yml`, on pull requests and
 pushes to `main`, so not on a direct push to `dev`) runs lint, `surfer check`
 for both apps, tests, the PDH build, the packed install for both apps and
-the example consumer, and the two database tests on a `postgres:16` service.
+the example consumer, and the database tests on a `postgres:16` service.
 
 **The example consumer** (`examples/consumer/`) is what an outside adopter
 writes: a neutral app (`surfer.config.ts`, `surfer.agent.ts`,
@@ -192,7 +192,9 @@ For the reference app's profile, import `../apps/reference/surfer.config`
 3. If signed-out visitors may reach it, a `publicPaths` prefix in that same
    manifest. It must lead to one of the manifest's own files and cover no
    route of another manifest or of the app itself; sync and `surfer check`
-   refuse a parent prefix such as `api`.
+   refuse a parent prefix such as `api`. A plugin's public path (Country
+   Snapshots') opens only once the app approves it, with an access label,
+   in `ROUTES.approvedPublicPaths` (`surfer.routes.ts`).
 4. If it is a state-changing request a bot might abuse, decide whether it
    joins the protected list (`packages/core/src/bot-protection.ts`), and have
    its handler call `isAutomatedRequest(request)` (`bot-protection-server.ts`,
@@ -279,6 +281,28 @@ breaking change for adopters once published.
    (`packages/core/src/retention.ts`) and a line on `/about` ("What we
    record").
 5. Production needs the migration before the code that uses it (section 6).
+
+### Run an operation
+
+Account and key operations are `surfer` commands (`AGENTS.md` lists them;
+`npm run surfer --` with nothing after it prints their usage). They act on
+whatever database and services the environment names, and print the mode
+and files they read first. Plainly run, they read `.env.local`, which
+points at the development database. For production, pull its settings as
+in the release (section 6, step 3), run the command with
+`NODE_ENV=production`, and delete the file afterwards.
+
+- `surfer email test <address>` sends the real sign-in email, with a link
+  that signs nobody in, to check a sender or a mail filter. In production
+  mode it refuses a transport that would print the email.
+- `surfer api-keys reencrypt [--apply]` is the second step of rotating
+  `ENCRYPTION_SECRET` (`docs/technical-reference.md` §11).
+- `surfer trainees list|park|delete` winds down a training day
+  (`docs/training-day.md`).
+
+PDH's own data operations stay scripts: `scripts/seed-allowed-domains.mts`
+(its partner domains) and `scripts/migrate-extra-options.mts` (the one-off
+clean-up of dashboards saved before the ECharts library).
 
 ### Change the agent
 
@@ -392,6 +416,14 @@ meets the new contract. Rotate `MCP_AUTH_TOKEN` on Railway and Vercel together
 The reference app is its own Vercel project, Root Directory
 `apps/reference`, production branch `dev`.
 
+### Releasing the packages
+
+`@sdmx-surfer/core` and `@sdmx-surfer/ui` are published to npm, under the
+`sdmx-surfer` organisation, by `.github/workflows/publish.yml`. The apps
+and Country Snapshots are not published. Both packages are still
+`"private": true`, so nothing has been published yet; the first publish
+below is where that changes.
+
 **Release checks.** Run `scripts/packed-install.sh` from a clean checkout of
 the release commit (it packs the working tree, uncommitted changes
 included), for all three targets. Then check the upgrade an adopter makes:
@@ -414,6 +446,94 @@ its types are part of the contract at the model and assistant boundaries:
 assistant handlers. Keep AI SDK types out of every other contract (profile,
 plugin declaration, routes, sessions, `EmailTransport`, `BotProtection`), so
 an AI SDK major changes nothing else (phase C spec, "Versioning policy").
+
+**Cutting a release.**
+
+1. Set the new version in both packages' `package.json`, in UI's
+   dependency on `@sdmx-surfer/core`, and wherever else a manifest names
+   the two packages (`grep -rn '"@sdmx-surfer/\(core\|ui\)"'
+   --include=package.json . | grep -v node_modules`: the root, the
+   reference app, the example consumer and its plugin, Country Snapshots),
+   then `npm install` to update the lockfile. A version with a prerelease
+   part (`1.0.0-rc.1`) is published under npm's `next` tag, so `npm install
+   @sdmx-surfer/core` keeps giving adopters the last full release; any
+   other goes to `latest`.
+2. If the supported entries changed, `npm run api-baseline` and review the
+   diff: it decides whether the version is a major, a minor or a patch
+   (section 3).
+3. Run the release checks above, then merge.
+4. Tag the release commit and push the tag: `git tag v1.2.3 && git push
+   origin v1.2.3`.
+
+The tag starts the workflow, which publishes only if every step passes:
+
+- **The release check** (`scripts/release-check.ts`): the tag is `v`
+  followed by both packages' version, UI depends on exactly that core, the
+  reference app on both at that version, each package's `repository.url`
+  is the repository the workflow runs in (npm refuses provenance from any
+  other), `publishConfig` asks for public access and provenance, and each
+  package directory holds a copy of the repository's `LICENSE` (npm ships
+  a package's own `LICENSE`, not the root's; copy it again whenever the
+  root's changes). A package still `"private": true` stops it with a
+  message saying so.
+- **Everything CI runs**, by calling `ci.yml`: lint, `surfer check` for both
+  apps, contrast, tests, the PDH build, the two Postgres tests and the
+  packed install, which builds the reference app, PDH and the example
+  consumer from the packed tarballs.
+- **Publishing**, core first since UI depends on it, each with a provenance
+  statement. Rerunning a failed workflow skips a package already on npm at
+  that version, so a UI failure after core went out is fixed by rerunning
+  it, not by a new version.
+
+For a rehearsal, run the workflow by hand (Actions → Publish → Run
+workflow): "dry run" is ticked by default, any branch will do, and it runs
+every check and `npm publish --dry-run`, which lists the files each
+tarball would hold; a package still private is only a warning there. Untick
+it only with a tag selected as the ref; from a branch, the release check
+refuses.
+
+The publish job runs in the `npm` GitHub environment. GitHub creates it on
+the first run; protection rules added to it (a required reviewer) gate
+every publish. A rule limiting it to tags also stops dry runs from
+branches.
+
+**The first publish.** It needs a token, because npm accepts a trusted
+publisher only for a package that already exists:
+
+1. On npmjs.com, in the `sdmx-surfer` organisation, check that whoever
+   publishes is an owner or in a team with write access, with two-factor
+   authentication on.
+2. Create a granular access token with read and write access to the
+   `@sdmx-surfer` packages (the organisation's scope), allowed to publish
+   without two-factor authentication, with the shortest expiry that covers
+   the release. Store it as the repository secret `NPM_TOKEN` (Settings →
+   Secrets and variables → Actions).
+3. In the release commit, remove `"private": true` from both packages'
+   `package.json` (the phase C spec: prereleases first, until a clean
+   install of the reference app from npm works), then tag as above.
+4. Check the packages' pages on npmjs.com: the version, the README, the
+   provenance badge linking back to the workflow run.
+
+Then move to trusted publishing, so no long-lived token remains. A new
+trusted publisher must be used within two days or it expires, so set it
+up just before the next release. For each package, on npmjs.com (the
+package's Settings → Trusted publishing → GitHub Actions: organisation
+`PacificCommunity`, repository `sdmx-surfer`, workflow `publish.yml`,
+environment `npm`, allowing `npm publish`), or with
+`npm trust github @sdmx-surfer/core --file publish.yml --repository
+PacificCommunity/sdmx-surfer --environment npm --allow-publish` and the
+same for `@sdmx-surfer/ui`. The workflow needs no change: npm tries
+trusted publishing first and falls back to the token. Once a release has
+gone out that way, delete the `NPM_TOKEN` secret, revoke the token, and
+set each package's Publishing access to "Require two-factor
+authentication and disallow tokens".
+
+**When the repository moves** (phase C3, to `sdmx-surfer-core`), the
+packages move with it: update `repository`, `homepage` and `bugs` in both
+`package.json` files and the links in their READMEs. The release check
+compares `repository.url` with the repository the workflow runs in, and a
+trusted publisher cannot be edited, so delete each package's and add one
+naming the new repository.
 
 ## 7. Invariants to keep
 

@@ -545,7 +545,7 @@ The authoring schema is a simplified, intent-based layer that the agent uses to 
   "seriesBy": "GEO_PICT"
 }
 ```
-Supported `chartType` values: `line`, `bar`, `column`, `pie`, `lollipop`, `treemap`, `drilldown`. For `bar`, `column`, `lollipop`, and `treemap`, `seriesBy` is required.
+Supported `chartType` values: `line`, `bar`, `column`, `pie`, `lollipop`, `treemap`, `drilldown`. For `bar`, `column`, `lollipop`, `treemap` and `drilldown`, `seriesBy` is required.
 
 Chart options the compiler turns into native config: `axisTitle` (string or localised text) → `yAxisTitle`, the value axis (the library swaps it to the horizontal axis for `bar`); `categoryAxisTitle` → `xAxisTitle`; `stacked: true` → `extraOptions.series.stack = "total"`, merged with the intent's own `extraOptions`. `colorPalette` maps dimension codes to hex colours. `extraOptions` takes ECharts option names, objects only.
 
@@ -744,8 +744,8 @@ The `encrypted_key` column in `user_api_keys` contains only the base64-encoded c
 Decryption tries `ENCRYPTION_SECRET`, then `ENCRYPTION_SECRET_PREVIOUS` when set; encryption always uses `ENCRYPTION_SECRET`. To rotate:
 1. Move the old value to `ENCRYPTION_SECRET_PREVIOUS` and set a new `ENCRYPTION_SECRET`.
 2. Redeploy.
-3. Run `npx tsx scripts/rotate-encryption-secret.ts --apply`.
-4. Remove `ENCRYPTION_SECRET_PREVIOUS` once a dry run reports no rows left.
+3. Run `npm run surfer -- api-keys reencrypt --apply` with the deployment's environment (in production mode for production: `NODE_ENV=production`; the command's first line names the files it read).
+4. Remove `ENCRYPTION_SECRET_PREVIOUS` once `npm run surfer -- api-keys reencrypt` reports no keys on the previous secret.
 
 A key that neither secret can read is flagged `unreadable` in Settings; requests fall back to the platform key.
 
@@ -1123,5 +1123,5 @@ npm run build-coverage # refresh models/dataflow-coverage.json
 5. **Live HTML export requires HTTP server** — ES module imports don't work from `file://` protocol.
 6. **Prompt caching only for Anthropic** — Gemini and OpenAI users pay full input token cost on every request turn, making long conversations proportionally more expensive.
 7. **No institutional curation of public dashboards** — sessions can be published to `/p/[id]` and appear in `/gallery`, but there is no editorial review, featured-status workflow, or moderation queue. Admins can inspect and unpublish via `/admin` but cannot promote/demote dashboards within the gallery.
-8. **ENCRYPTION_SECRET rotation is a two-step procedure.** Set `ENCRYPTION_SECRET_PREVIOUS`, then run `scripts/rotate-encryption-secret.ts --apply` (§11). Rotating without the previous secret set makes stored BYOK keys unreadable; they are then flagged in Settings.
+8. **ENCRYPTION_SECRET rotation is a two-step procedure.** Set `ENCRYPTION_SECRET_PREVIOUS`, then run `surfer api-keys reencrypt --apply` (§11). Rotating without the previous secret set makes stored BYOK keys unreadable; they are then flagged in Settings.
 9. **No undo/redo persistence across page loads** — the undo stack is in memory (React state); it is not serialized to the database session. Reloading the page clears the undo history (the latest config is preserved).
