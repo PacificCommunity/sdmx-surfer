@@ -310,15 +310,24 @@ it follows from what the environment provides:
 | `DATABASE_DRIVER` | `postgres` (a connection pool, at most 10 connections), `neon-http` (Neon's HTTP API) | `neon-http` for a `*.neon.tech` host, else `postgres` |
 | `EMAIL_TRANSPORT` | `smtp` (`SMTP_URL=smtp://user:pass@host:587`, or `smtps://…:465`), `resend`, `log` | `resend` with `RESEND_API_KEY`, `smtp` with `SMTP_URL`, else `log` |
 | `BOT_PROTECTION` | `vercel-botid`, `off` | `vercel-botid` on Vercel, else `off`; read at build time too, so rebuild after changing it |
-| `PLATFORM_MODEL` | `<provider>/<model>`, e.g. `anthropic/claude-sonnet-5-5`, `openai/gpt-6.1-terra` | through the Vercel AI Gateway (`USE_AI_GATEWAY=1` with `AI_GATEWAY_API_KEY`): `openai/gpt-6.1-terra`; else `anthropic/claude-sonnet-5-5` |
+| `MODEL_GATEWAY` | `vercel`, `openrouter`, `cloudflare`, `direct` | `vercel` when `USE_AI_GATEWAY=1` and `AI_GATEWAY_API_KEY` are set, else `direct` |
+| `PLATFORM_MODEL` | `<provider>/<model>`, e.g. `anthropic/claude-sonnet-5-5`, `openai/gpt-6.1-terra` | `openai/gpt-6.1-terra` on vercel and openrouter; `anthropic/claude-sonnet-5-5` on cloudflare and direct |
 
-Without the AI Gateway, the platform model is called with its provider's
-key: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_AI_API_KEY` or
-`MISTRAL_API_KEY`. `OPENAI_BASE_URL` points the platform's OpenAI key at an
-OpenAI-compatible server (Azure OpenAI, a local model). Each key you set
-also offers that provider's models in the builder's model picker. Zero data
-retention is a setting of the account behind a direct key, not of Surfer;
-through the AI Gateway, Surfer requests it on every call.
+The platform model (what users without a key of their own get) goes
+through one of four routes:
+
+| Route | You provide | Privacy Surfer requests | Cost per turn |
+|---|---|---|---|
+| `vercel` | `AI_GATEWAY_API_KEY` | zero data retention where the model has it, no training | reported by the gateway |
+| `openrouter` | `OPENROUTER_API_KEY` (and `OPENROUTER_MANAGEMENT_KEY` for the admin page's balance) | `data_collection: "deny"`, and zero data retention where the model has a ZDR endpoint | reported by OpenRouter |
+| `cloudflare` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_GATEWAY_ID`, `CLOUDFLARE_AI_GATEWAY_TOKEN`, and the provider's key | no prompt or response logging in the gateway; retention otherwise as the provider account's | estimated at list price |
+| `direct` | the provider's key: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_AI_API_KEY` or `MISTRAL_API_KEY` | as the provider account's | estimated at list price |
+
+`OPENAI_BASE_URL` (direct only) points the platform's OpenAI key at an
+OpenAI-compatible server such as Azure OpenAI or a local model. The model
+picker offers only the models the route can serve. Users' own keys always go
+to the provider directly. Costs count against `AI_BUDGET_CAP_USD`; a model
+without a list price records none.
 
 ```bash
 npx surfer check --env   # prints the stack, lists missing variables; exit 1 if any is required

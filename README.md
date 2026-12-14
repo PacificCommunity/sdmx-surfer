@@ -21,9 +21,9 @@ Access is limited to approved organisation domains and invited users. Users sign
 
 You also need:
 - A **Google AI API key** ([Google AI Studio](https://aistudio.google.com/)) for the catalogue embeddings (`gemini-embedding-001`)
-- A model provider: a **Vercel AI Gateway** key (`AI_GATEWAY_API_KEY` with `USE_AI_GATEWAY=1`, as in production) or an **Anthropic API key** for the direct path
-- A **Resend account** with a verified sender domain for magic-link emails
-- A **PostgreSQL database**: Neon in deployment; any Postgres URL works locally
+- A model provider for the platform model: a **Vercel AI Gateway** key (`AI_GATEWAY_API_KEY` with `USE_AI_GATEWAY=1`, as in production), an **OpenRouter** key or a **Cloudflare AI Gateway** (`MODEL_GATEWAY`), or a provider's own key (e.g. `ANTHROPIC_API_KEY`) for the direct route
+- An email sender for magic links: a **Resend account** with a verified sender domain (production), or any **SMTP server** (`SMTP_URL`); without either, development prints the links in the server log
+- A **PostgreSQL database**: Neon in production; any Postgres works (`DATABASE_DRIVER` in `.env.example`)
 
 ## Quick Start
 
@@ -39,7 +39,7 @@ cd dashboarder
 cp .env.example .env.local
 # Edit .env.local — set at minimum:
 #   DATABASE_URL, NEXTAUTH_SECRET, RESEND_API_KEY, EMAIL_FROM, GOOGLE_AI_API_KEY, ENCRYPTION_SECRET,
-#   and either AI_GATEWAY_API_KEY + USE_AI_GATEWAY=1 or ANTHROPIC_API_KEY
+#   and a model route: AI_GATEWAY_API_KEY + USE_AI_GATEWAY=1, or ANTHROPIC_API_KEY (see MODEL_GATEWAY in .env.example)
 npm install
 
 # 3. Apply the database migrations

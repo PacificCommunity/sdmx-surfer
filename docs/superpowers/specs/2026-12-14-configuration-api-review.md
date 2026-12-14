@@ -21,7 +21,7 @@ move off Vercel and Neon, and to close the adopter gaps below.
 | 4. No migration command | fix | Fixed: `surfer db migrate`, `surfer db status` |
 | 5. No first-account command | fix | Fixed: `surfer users` `add`, `password`, `admin`, `list` |
 | 6. Brand written twice | fix: profile wins, CSS is the fallback | Fixed: the root layout injects `profile.brand.theme`; `surfer check` refuses a palette token in app CSS |
-| 7. Models fixed in core | fix (stack) | Fixed: `PLATFORM_MODEL` with a provider's own key, `OPENAI_BASE_URL` for compatible endpoints |
+| 7. Models fixed in core | fix (stack) | Fixed: `MODEL_GATEWAY` chooses Vercel AI Gateway, OpenRouter, Cloudflare AI Gateway or the provider's API; `PLATFORM_MODEL` sets the default |
 | 8. Operations assume Vercel | fix (stack) | Fixed: bot protection off unless on Vercel, `surfer retention run`, SMTP transport |
 | 10. Errors surface late | fix | Fixed: `surfer check --env` prints the stack and the missing variables |
 

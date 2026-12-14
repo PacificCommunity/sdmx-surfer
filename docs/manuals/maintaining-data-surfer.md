@@ -233,11 +233,16 @@ breaking change for adopters once published.
 - Tools offered to the agent: `packages/core/src/mcp-tool-policy.ts`
   (`MCP_TOOL_ALLOWLIST` overrides); every gateway call goes through
   `prepareGatewayRequest` (`gateway-request.ts`).
-- Models: `packages/core/src/platform-models.ts` (the catalogue and
-  `PLATFORM_KEY_VARIABLES`) and `model-router.ts` (gateway or direct, from the
-  stack). Cost per turn: `model-pricing.ts` `stepCostUsd` (the gateway's
-  figure, or a list-price estimate for a direct platform key; a model without
-  a price records none and escapes the budget cap). After changing them,
+- Models: `packages/core/src/platform-models.ts` (the catalogue, its
+  zero-data-retention flags per gateway, `PLATFORM_KEY_VARIABLES`) and
+  `model-gateways.ts`, one adapter per route (vercel, openrouter, cloudflare,
+  direct: required variables, model construction, privacy options, cost
+  source, credit balance); `model-router.ts` picks among them from the stack.
+  A new catalogue model needs its slug and ZDR availability checked on each
+  gateway (`https://ai-gateway.vercel.sh/v1/models`,
+  `https://openrouter.ai/api/v1/models` and `/api/v1/endpoints/zdr`). A model
+  without a list price (`listPriceUsd`) records no cost on the estimated
+  routes and escapes the budget cap. After changing them,
   `npx tsx scripts/smoke-gateway.ts` calls each platform model through the
   Vercel AI Gateway and Anthropic directly (needs `AI_GATEWAY_API_KEY` and
   `ANTHROPIC_API_KEY` in `.env.local`; the calls are billed). It does not

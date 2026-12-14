@@ -113,7 +113,7 @@ These require both authentication and `session.user.role === "admin"`:
 
 The admin restriction is enforced in the route handlers, not by middleware matcher rules alone.
 
-The `/admin` overview (`/api/admin/overview`) shows the live AI Gateway credit balance and total used (`packages/core/src/gateway-credits.ts`, `GET https://ai-gateway.vercel.sh/v1/credits`; the key is shared by dev and production, so both figures cover every deployment using it), last-24-hour spend and turns overall and per user from `usage_logs` (window computed with the DB's `now()` because `created_at` is a zoneless timestamp), and refreshes every 60 s while the tab is visible. Logged `usage_logs` costs are a lower bound: every multi-step turn from August to 9 Nov 2026 went unlogged (fixed in commit a907336), so totals covering that period undercount; the gateway total is authoritative.
+The `/admin` overview (`/api/admin/overview`) shows the credit balance and total used of the platform model's gateway when it has one (`packages/core/src/gateway-credits.ts`: Vercel AI Gateway `GET https://ai-gateway.vercel.sh/v1/credits`, whose key is shared by dev and production so both figures cover every deployment using it; OpenRouter `GET /api/v1/credits` with `OPENROUTER_MANAGEMENT_KEY`), last-24-hour spend and turns overall and per user from `usage_logs` (window computed with the DB's `now()` because `created_at` is a zoneless timestamp), and refreshes every 60 s while the tab is visible. Logged `usage_logs` costs are a lower bound: every multi-step turn from August to 9 Nov 2026 went unlogged (fixed in commit a907336), so totals covering that period undercount; the gateway total is authoritative.
 
 ## 4. Core User Flows
 
