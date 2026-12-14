@@ -1,0 +1,5 @@
+/* ./surfer.css imports the packages' styles, UI's then each extension's;
+   `surfer routes sync` writes it from surfer.routes.ts. */
+
+@import "tailwindcss";
+@import "./surfer.css";

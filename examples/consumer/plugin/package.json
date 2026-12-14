@@ -1,0 +1,23 @@
+{
+  "name": "@example/hello",
+  "version": "0.1.0",
+  "description": "A community plugin for Data Surfer, outside the @sdmx-surfer scope: one page and one public API route. It exists to prove the plugin contract from the outside, in scripts/packed-install.sh consumer.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./extension": "./src/extension.ts",
+    "./greeting": "./src/greeting.ts",
+    "./pages/*": "./src/pages/*.tsx",
+    "./routes/api/*": "./src/routes/api/*.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "@sdmx-surfer/core": "~0.1.0",
+    "@sdmx-surfer/ui": "~0.1.0",
+    "next": "^16.2.7",
+    "react": "^19.2.4"
+  }
+}

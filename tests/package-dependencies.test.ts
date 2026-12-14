@@ -34,9 +34,11 @@ const SUPPLIED_BY_THE_APP = new Set([
   "@sdmx-surfer/country-snapshots-copy",
 ]);
 
-// Not source: other workspaces (checked on their own), output, data, assets.
+// Not source: other workspaces (checked on their own), the example consumer
+// (only ever installed from packed tarballs, with its own package.json),
+// output, data, assets.
 const SKIPPED = new Set([
-  "node_modules", "packages", "apps", "drizzle", "data", "models", "public", "docs",
+  "node_modules", "packages", "apps", "examples", "drizzle", "data", "models", "public", "docs",
   "stitch_assets", "internal", "brand", "web_assets",
 ]);
 

@@ -99,14 +99,16 @@ jobs:
   # the apps outside the workspace, then typechecked, checked (`surfer check`),
   # built and served. Catches a dependency a package only gets from the
   # workspace, an import of an app alias in a command, or server-only text in
-  # browser bundles, none of which the workspace's own checks can see.
+  # browser bundles, none of which the workspace's own checks can see. The
+  # consumer target adds a neutral app with a plugin outside the @sdmx-surfer
+  # scope, whose second `surfer routes sync` must change nothing.
   packed-install:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        app: [reference, pdh]
+        app: [reference, pdh, consumer]
     steps:
       - uses: actions/checkout@v4
 
