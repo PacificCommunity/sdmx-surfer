@@ -84,12 +84,30 @@ export function withSurfer(options: SurferAppOptions, config: NextConfig = {}): 
     serverExternalPackages: [...SERVER_EXTERNAL_PACKAGES, ...(config.serverExternalPackages ?? [])],
     webpack(webpackConfig, context) {
       webpackConfig.resolve.alias = { ...webpackConfig.resolve.alias, ...aliases };
+      webpackConfig.snapshot = {
+        ...webpackConfig.snapshot,
+        unmanagedPaths: [...(webpackConfig.snapshot?.unmanagedPaths ?? []), sourcePackagePaths(appPackages(routes))],
+      };
       return config.webpack ? config.webpack(webpackConfig, context) : webpackConfig;
     },
     async headers() {
       return [...surferHeaders(profile), ...((await config.headers?.()) ?? [])];
     },
   };
+}
+
+/**
+ * The paths of the packages Next compiles from source, for webpack's
+ * `snapshot.unmanagedPaths`. Next marks all of node_modules as managed, which
+ * makes webpack's persistent cache trust a package by its version. In a
+ * workspace these packages change without a version bump, so a restored
+ * cache kept resolving a subpath to the file it named before the exports map
+ * changed (a Vercel build failed on it). Unmanaged, they are checked by
+ * content; every other installed package keeps the check by version.
+ */
+export function sourcePackagePaths(packages: readonly string[]): RegExp {
+  const names = packages.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("/", "[\\\\/]"));
+  return new RegExp("[\\\\/]node_modules[\\\\/](?:" + names.join("|") + ")(?:[\\\\/]|$)");
 }
 
 /**

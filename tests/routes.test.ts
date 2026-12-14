@@ -12,6 +12,7 @@ import {
 } from "@sdmx-surfer/core/internal/cli/routes";
 import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { withSurfer } from "@sdmx-surfer/core/next/with-surfer";
+import { sourcePackagePaths } from "@sdmx-surfer/core/internal/next/with-surfer";
 import { PLUGIN_API_VERSION, type SurferPlugin } from "@sdmx-surfer/core/plugin";
 import { checkPluginRoutes } from "@sdmx-surfer/core/internal/routes/plugin-routes";
 import { profile } from "@sdmx-surfer/core/profile";
@@ -419,5 +420,17 @@ describe("plugins and their extensions", () => {
       "@sdmx-surfer/country-snapshots-content": "./content/country-snapshots/index.ts",
       "@sdmx-surfer/country-snapshots-copy": "./content/country-snapshots/copy.ts",
     });
+  });
+
+  it("have webpack's cache check the source-compiled packages by content, not version", () => {
+    const paths = sourcePackagePaths(["@sdmx-surfer/core", "@example/hello.world"]);
+    // The exports map a stale cache kept trusting, on POSIX and Windows paths.
+    expect(paths.test("/app/node_modules/@sdmx-surfer/core/package.json")).toBe(true);
+    expect(paths.test("C:\\app\\node_modules\\@sdmx-surfer\\core\\src\\entries\\profile\\define.ts")).toBe(true);
+    expect(paths.test("/app/node_modules/@example/hello.world/package.json")).toBe(true);
+    // Every other installed package keeps the check by version.
+    expect(paths.test("/app/node_modules/@sdmx-surfer/core-extra/package.json")).toBe(false);
+    expect(paths.test("/app/node_modules/@example/helloXworld/package.json")).toBe(false);
+    expect(paths.test("/app/node_modules/next/package.json")).toBe(false);
   });
 });
