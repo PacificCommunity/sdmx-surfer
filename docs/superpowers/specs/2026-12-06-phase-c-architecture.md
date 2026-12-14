@@ -99,7 +99,12 @@ aliases for both bundlers, `transpilePackages` for core and plugins,
   Snapshots has no tables of its own today. A plugin that needs tables later
   ships its own migrations, run after core's.
 
-### Distribution: git-tag dependencies (decided 2026-12-06)
+### Distribution: git-tag dependencies (decided 2026-12-06; superseded 2026-12-13)
+
+> Superseded by the Decisions of 2026-12-13: core and UI are published to npm
+> under `@sdmx-surfer`, from one repository at matching versions. Git
+> dependencies cannot deliver two packages from one repository (C1 review).
+> Kept as the record of the first plan.
 
 Each repository has its own version, as git tags. An app depends on exact
 tags, installed straight from GitHub with no registry:
@@ -227,11 +232,11 @@ dashboard safety, the SDMx proxy, the CSP and the prompt all read it.
   `withSurfer()` come in C1 rather than C2.
 - **C2. CLI.** Ops scripts as commands (`surfer migrate`, `surfer
   set-password`, `surfer build-index`, …).
-- **C3. Split repositories.** Move `packages/core` and `packages/ui` into the
-  core repository and the plugins into theirs, with history (`git subtree
-  split` or `git filter-repo`); the PDH repository keeps the app. Tag `v1.0.0`
-  in each; switch the apps from workspace links to `github:…#v1.0.0`; add the
-  template app and an adopter's guide.
+- **C3. Split repositories.** PDH moves to a repository of its own, with its
+  content, operations and, at first, Country Snapshots; `sdmx-surfer-core`
+  keeps core, UI, the reference app and the adopter documentation, and
+  publishes core and UI to npm at matching versions (Decisions 2026-12-13;
+  this step first read: tag each repository and install from `github:…`).
 
 Production moves only when `dev` has been trialled; nothing in C1 requires it.
 
@@ -484,11 +489,14 @@ renamed (keys only; the files stayed). Names above are as they were then.
 
 ## Open questions
 
-- **For C3:** the minimum settings an adopter must give;
-  which operations the first supported extension API covers, starting with
-  creating a session from a prepared dashboard (the snapshot fork); and a
-  packed-install test, including a profile-dependent script outside the
-  workspace, which failed in the C1 review.
-- Whether the dataflow index and coverage builders stay in core (generic, per
-  endpoint) or move to each specialisation. They move to core in C1 as they
-  are, gated by the profile.
+- **For C3, answered:** the minimum settings an adopter must give are in
+  `docs/manuals/deploying-your-own-surfer.md` §9 and
+  `docs/environment-variables.md`, checked by `surfer check --env`; the first
+  supported extension operations are sessions from a prepared dashboard and
+  the assistant workflow (Decoupling); the packed-install test, with a
+  profile-dependent command outside the workspace, runs in CI (C2 status).
+- **Index and coverage builders, answered:** they stay with PDH
+  (`scripts/build-index.ts`, `scripts/build-coverage.ts`); their helpers in core
+  are internal entries classed "operations". A generic `surfer index build`
+  waits for a second deployment that needs one (C1 review; configuration API
+  review, finding 9).

@@ -39,6 +39,11 @@ jobs:
       - run: npm run surfer -- check
         working-directory: apps/reference
 
+      # Text contrast against WCAG AA in both apps, with their palettes.
+      - run: python3 scripts/audit-contrast.py
+
+      - run: python3 scripts/audit-contrast.py apps/reference
+
       - run: npm test
 
       # The build needs no real credentials: nothing connects to the database,

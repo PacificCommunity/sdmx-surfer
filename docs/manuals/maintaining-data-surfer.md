@@ -79,7 +79,7 @@ decides which services it runs on:
 | Plain Postgres | `TEST_DATABASE_URL=postgres://… npx vitest run tests/postgres.integration.test.ts`, then the same for `tests/user-accounts.test.ts`, on a throwaway database (the first drops its schemas; run them one at a time) | changes to the database layer, migrations, accounts |
 | Builds | `npm run build`, `(cd apps/reference && npm run build)` | before calling a branch ready; dev (Turbopack) and build (webpack) differ |
 | Packages as adopters get them | `scripts/packed-install.sh [reference] [pdh]` | changes to exports, dependencies, CSS, the CLI |
-| Contrast | `python3 scripts/audit-contrast.py [app-dir]`, from the repository root; it exits 0 either way, so read "below threshold" | colour changes |
+| Contrast | `python3 scripts/audit-contrast.py [app-dir]`, from the repository root; exits 1 on a pair below WCAG AA or when it checked nothing; CI runs it for both apps | colour changes |
 
 Locally, builds and the packed install are memory-hungry: run one at a time,
 under a cap, e.g. `systemd-run --user --scope -q -p MemoryMax=6G npm run build`,
@@ -158,7 +158,9 @@ For the reference app's profile, import `../apps/reference/surfer.config`
    or `packages/ui/src/pages/manifest.ts`): file, module, exports, segment
    config (`maxDuration`, `runtime`, `dynamic`) as data.
 3. If signed-out visitors may reach it, a `publicPaths` prefix in that same
-   manifest (it must lead to one of the manifest's own files).
+   manifest. It must lead to one of the manifest's own files and cover no
+   route of another manifest or of the app itself; sync and `surfer check`
+   refuse a parent prefix such as `api`.
 4. If it is a state-changing request a bot might abuse, decide whether it
    joins the protected list (`packages/core/src/bot-protection.ts`), and have
    its handler call `isAutomatedRequest(request)` (`bot-protection-server.ts`,

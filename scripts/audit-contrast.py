@@ -167,3 +167,11 @@ for r, need, f, line, t, b in issues:
     if k in seen: continue
     seen.add(k)
     print("  %5.2f:1 (need %.1f)  text-%-28s on bg-%-24s %s:%d" % (r, need, t, b, f, line))
+
+# The exit code is the verdict, for CI: a pair below threshold fails, and so
+# does a run that checked nothing (a moved stylesheet or source folder), which
+# would otherwise pass while proving nothing.
+if checked == 0:
+    print("no solid pairs checked: the token files or the sources were not found")
+    sys.exit(1)
+sys.exit(1 if issues else 0)

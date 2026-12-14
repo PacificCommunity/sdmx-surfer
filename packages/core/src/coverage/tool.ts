@@ -23,7 +23,7 @@ export function indicatorCoverageTool() {
     inputSchema: z.object({
       dataflow_id: z.string().optional().describe("SPC dataflow id, e.g. DF_SDG or DF_POP_PROJ"),
       indicator: z.string().optional().describe("Indicator/series code, e.g. SH_STA_STNT; free text searches labels"),
-      country: z.string().optional().describe("Area code (FJ, WS, MEL) or name (Fiji)"),
+      country: z.string().optional().describe("Area code as the dataflow codes it (a country or a region), or the area's name"),
       year_from: z.number().int().optional(),
       year_to: z.number().int().optional(),
     }),

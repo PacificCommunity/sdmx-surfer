@@ -122,19 +122,34 @@ function covers(prefix: string, route: string): boolean {
 }
 
 /**
- * Checks each manifest's public paths: well formed, and each leading to one
- * of the manifest's own files, so a package (a plugin especially) can make
- * only its own routes public.
+ * Checks every manifest's public paths: well formed, leading to at least one
+ * of the manifest's own files, and covering no route another manifest serves.
+ * A package (a plugin especially) can make only its own routes public: a
+ * parent prefix such as "api", which leads to one of its files but also
+ * covers everyone else's, is refused. Routes the app wrote itself are checked
+ * where the app's files are read (checkRoutes).
  */
-function checkPublicPaths(manifest: RouteManifest): void {
-  const routes = manifest.files.map((entry) => routeOf(entry.file));
-  for (const path of manifest.publicPaths ?? []) {
-    checkPathPrefix(path, "Public path of " + manifest.source);
-    if (!routes.some((route) => covers(path, route))) {
-      throw new Error(
-        manifest.source + " lists the public path " + path + ", but none of its own files serves it; " +
-          "a package may make only its own routes public",
-      );
+function checkPublicPaths(manifests: readonly RouteManifest[]): void {
+  for (const manifest of manifests) {
+    const own = manifest.files.map((entry) => routeOf(entry.file));
+    const others = manifests
+      .filter((other) => other !== manifest)
+      .flatMap((other) => other.files.map((entry) => ({ route: routeOf(entry.file), source: other.source })));
+    for (const path of manifest.publicPaths ?? []) {
+      checkPathPrefix(path, "Public path of " + manifest.source);
+      if (!own.some((route) => covers(path, route))) {
+        throw new Error(
+          manifest.source + " lists the public path " + path + ", but none of its own files serves it; " +
+            "a package may make only its own routes public",
+        );
+      }
+      const foreign = others.find((other) => covers(path, other.route));
+      if (foreign !== undefined) {
+        throw new Error(
+          manifest.source + " lists the public path " + path + ", which also covers /" + foreign.route +
+            " from " + foreign.source + "; a package may make only its own routes public",
+        );
+      }
     }
   }
 }
@@ -148,7 +163,7 @@ function checkPublicPaths(manifest: RouteManifest): void {
 export function proxyMatcher(routes: AppRoutes): string {
   for (const asset of routes.publicAssets) checkPathPrefix(asset, "Public asset");
   const manifests = routeManifests(routes);
-  manifests.forEach(checkPublicPaths);
+  checkPublicPaths(manifests);
   const exceptions = [
     ...new Set([
       ...NEXT_PUBLIC_PATHS,
@@ -315,6 +330,40 @@ function generatedFilesOnDisk(appDir: string): string[] {
   return found;
 }
 
+// The files Next serves a route from.
+const ROUTE_FILE = /^(page|route)\.(tsx?|jsx?)$/;
+
+/** Route files in app/ that the app wrote itself, with the route each serves. */
+function appWrittenRoutes(appDir: string, planned: ReadonlySet<string>): Array<{ route: string; file: string }> {
+  const found: Array<{ route: string; file: string }> = [];
+  const walk = (dir: string) => {
+    if (!existsSync(dir)) return;
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (ROUTE_FILE.test(name)) {
+        const file = relative(appDir, full).split("\\").join("/");
+        // A file sync means to write is reported as a collision instead.
+        if (!planned.has(file) && !isGenerated(full)) found.push({ route: routeOf(file.slice("app/".length)), file });
+      }
+    }
+  };
+  walk(join(appDir, "app"));
+  return found;
+}
+
+/** Routes the app wrote itself that a package's public path would open, as messages. */
+function appRoutesMadePublic(appDir: string, routes: AppRoutes, planned: ReadonlySet<string>): string[] {
+  const own = appWrittenRoutes(appDir, planned);
+  return routeManifests(routes).flatMap((manifest) =>
+    (manifest.publicPaths ?? []).flatMap((path) =>
+      own
+        .filter((written) => covers(path, written.route))
+        .map((written) => manifest.source + "'s public path " + path + " would open the app's own " + written.file),
+    ),
+  );
+}
+
 /** Public assets the app declares but its public/ does not hold. */
 function missingPublicAssets(appDir: string, routes: AppRoutes): string[] {
   return routes.publicAssets.filter((asset) => !existsSync(join(appDir, "public", asset)));
@@ -338,6 +387,10 @@ export function checkRoutes(appDir: string, routes: AppRoutes, stack: SurferStac
     throw new Error("Modules the app supplies, not found in the app: " + missing.join(", "));
   }
   const planned = planRouteFiles(routes, stack);
+  const exposed = appRoutesMadePublic(appDir, routes, new Set(planned.map((file) => file.path)));
+  if (exposed.length > 0) {
+    throw new Error(exposed.join("; ") + "; a package may make only its own routes public");
+  }
   const differences: RouteDifference[] = [];
   for (const file of planned) {
     const full = join(appDir, file.path);

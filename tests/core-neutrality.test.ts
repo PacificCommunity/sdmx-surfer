@@ -133,4 +133,12 @@ describe("the packages", () => {
   it("never write the PDH product name or site into what users see", () => {
     expect(sourceLines(/Data Surfer|sdmxsurfer\.net|sdmx-surfer\.vercel\.app/)).toEqual([]);
   });
+
+  // Examples in prompts, tool descriptions and placeholders come from the
+  // deployment (its profile, its content) or are neutral. The provider
+  // registry names its providers, Pacific ones included: that is data.
+  it("never use Pacific places as examples", () => {
+    const places = /fiji|samoa|tonga|vanuatu|kiribati|tuvalu|nauru|palau|melanesia|micronesia|polynesia/i;
+    expect(sourceLines(places).filter((hit) => !hit.startsWith("packages/core/src/endpoints-registry.ts:"))).toEqual([]);
+  });
 });

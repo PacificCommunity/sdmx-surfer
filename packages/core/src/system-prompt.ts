@@ -393,7 +393,7 @@ const TOOL_INSTRUCTIONS = `## Tool Usage Rules
 - ALWAYS use the update_dashboard tool to send dashboard configs to the preview. Never paste JSON in your text response.
 - Prefer the simplified authoring schema (\`kind: "kpi"\`, \`kind: "chart"\`, \`kind: "map"\`, \`kind: "note"\`). Only use native passthrough when the authoring schema cannot express what you need.
 - When updating an existing dashboard, send the COMPLETE updated config including all previous panels plus the new one.
-- Give each component a unique, descriptive id (e.g., "trade_bar_fiji", "pop_line_time").
+- Give each component a unique, descriptive id (e.g., "exports_bar_by_partner", "pop_line_time").
 - Always include a header with title and subtitle describing what the dashboard shows.
 - Do NOT include a footer in the config — the app automatically generates a data sources table with API and Data Explorer links for each component.
 - Default to download: true so users can save each chart as an image.

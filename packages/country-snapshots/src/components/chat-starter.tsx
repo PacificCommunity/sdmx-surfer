@@ -209,7 +209,7 @@ export function ChatStarter() {
         >
           <input
             name="q"
-            placeholder="e.g. Build me a dashboard of Fiji education since 2015"
+            placeholder={EXAMPLES.length > 0 ? "e.g. " + EXAMPLES[0] : "Ask about these indicators"}
             className="flex-1 rounded-md border border-neutral-300 px-3 py-2 text-sm"
             autoComplete="off"
             disabled={busy}

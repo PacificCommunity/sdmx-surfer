@@ -87,6 +87,28 @@ describe("public paths", () => {
     );
   });
 
+  it("refuses a parent prefix that would also open another package's routes", () => {
+    const withApi = (publicPaths: string[]): AppRoutes => ({
+      manifests: [{ source: "@test/core", files: [{ file: "api/chat/route.ts", module: "@test/core/chat", exports: ["POST"] }] }],
+      extensions: [
+        mapsExtension({
+          routes: {
+            source: "@test/maps",
+            plugin: "maps",
+            files: [{ file: "api/maps/tiles/route.ts", module: "@test/maps/tiles", exports: ["GET"] }],
+            publicPaths,
+          },
+        }),
+      ],
+      publicAssets: [],
+    });
+    expect(() => proxyMatcher(withApi(["api"]))).toThrow(
+      "@test/maps lists the public path api, which also covers /api/chat from @test/core",
+    );
+    expect(signInRequired(withApi(["api/maps"]), "/api/maps/tiles")).toBe(false);
+    expect(signInRequired(withApi(["api/maps"]), "/api/chat")).toBe(true);
+  });
+
   it("refuses patterns, empty paths and leading slashes, which could open the whole app", () => {
     for (const path of [".*", "", ")|(", "/maps", "maps(?:/|$)"]) {
       expect(() => proxyMatcher(routes([path]))).toThrow(/must be a path prefix/);
@@ -151,6 +173,15 @@ describe("routes sync", () => {
     const before = readFileSync(join(appDir, "app/api/chat/route.ts"), "utf8");
     expect(() => syncRoutes(appDir, longer, BARE)).toThrow(/app\/about\/page.tsx: written by the app/);
     expect(readFileSync(join(appDir, "app/api/chat/route.ts"), "utf8")).toBe(before);
+  });
+
+  it("refuses a public path that would open a route the app wrote itself", () => {
+    syncRoutes(appDir, app([page], ["about"]), BARE);
+    mkdirSync(join(appDir, "app/about/team"), { recursive: true });
+    writeFileSync(join(appDir, "app/about/team/page.tsx"), "export default function Team() {}\n");
+    expect(() => checkRoutes(appDir, app([page], ["about"]), BARE)).toThrow(
+      "@test/pkg's public path about would open the app's own app/about/team/page.tsx",
+    );
   });
 
   it("writes the stack's bot protection browser module into instrumentation-client.ts, and removes it with none", () => {

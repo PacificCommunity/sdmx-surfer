@@ -49,9 +49,9 @@ export interface RouteManifest {
    * Routes of this manifest that the sign-in proxy leaves alone: public
    * pages, and API routes that do their own authentication. Each is a path
    * prefix without the leading slash, matched on whole segments ("about"
-   * covers /about and /about/x, not /aboutx), and must lead to at least one
-   * of this manifest's own files, so a package can only open routes it
-   * provides (cli/routes.ts).
+   * covers /about and /about/x, not /aboutx). Each must lead to at least one
+   * of this manifest's own files and cover no route of another manifest or
+   * of the app, so a package can only open routes it provides (cli/routes.ts).
    */
   publicPaths?: readonly string[];
 }
