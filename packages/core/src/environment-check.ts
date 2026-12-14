@@ -2,14 +2,17 @@
 // stack it resolves to, the settings that stack needs and does not have
 // (problems), and the ones whose absence only degrades it (warnings). A part
 // the app's stack supplies reports its own problems and warnings (or none);
-// a part left to the environment, the built-in's.
+// a part left to the environment, the built-in's. Warnings also name a
+// variable set by an old alias or by a likely typo (environment-variables.ts).
 //
 // Pure of process.env, like stack.ts: the caller passes the environment it
 // loaded and the app's stack, so the rules are testable without touching the
 // process.
 
 import { gatewayHeaders } from "./mcp-connection";
+import { authSecret, configuredAppUrl } from "./auth-env";
 import { resolveStack } from "./stack";
+import { environmentNameWarnings } from "./environment-variables";
 import { resolveAdapters } from "./stack-adapters";
 import type { SurferStack } from "./define-stack";
 import type { EnvironmentChoices } from "./stack";
@@ -44,11 +47,11 @@ export function checkEnvironment(env: Environment, appStack: SurferStack): Envir
   if (stack !== null && stack.environment.database.url === null) {
     problems.push("No database: set DATABASE_URL (or POSTGRES_URL).");
   }
-  if (!isSet(env, "NEXTAUTH_SECRET") && !isSet(env, "AUTH_SECRET")) {
-    problems.push("NEXTAUTH_SECRET (or AUTH_SECRET) is not set: sessions cannot be signed.");
+  if (authSecret(env) === undefined) {
+    problems.push("AUTH_SECRET is not set: sessions cannot be signed.");
   }
-  if (!isSet(env, "NEXTAUTH_URL") && !isSet(env, "AUTH_URL")) {
-    problems.push("NEXTAUTH_URL (or AUTH_URL) is not set: it must be the exact origin users open.");
+  if (configuredAppUrl(env) === undefined) {
+    problems.push("AUTH_URL is not set: it must be the exact origin users open.");
   }
   if (!isSet(env, "MCP_GATEWAY_URL")) {
     problems.push("MCP_GATEWAY_URL is not set: the assistant cannot reach the SDMx gateway.");
@@ -78,6 +81,7 @@ export function checkEnvironment(env: Environment, appStack: SurferStack): Envir
   if (!isSet(env, "GOOGLE_AI_API_KEY")) {
     warnings.push("GOOGLE_AI_API_KEY is not set: semantic catalogue search is unavailable.");
   }
+  warnings.push(...environmentNameWarnings(env));
 
   return { stack, problems, warnings };
 }

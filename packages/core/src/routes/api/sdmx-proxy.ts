@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { declaresOversizeBody, readCappedBody } from "../../capped-body";
 import { DEPLOYMENT_PROXIED_HOSTS } from "../../deployment";
+import { configuredAppUrl } from "../../auth-env";
 import { consumeRateLimit, type RateLimitPolicy } from "../../rate-limit";
 import { requestIp } from "../../request-ip";
 
@@ -56,9 +57,8 @@ function hasBrowserContext(req: NextRequest): boolean {
 
     if (candidateOrigin === requestOrigin) return true;
 
-    const configuredOrigin = process.env.NEXTAUTH_URL
-      ? new URL(process.env.NEXTAUTH_URL).origin
-      : null;
+    const appUrl = configuredAppUrl();
+    const configuredOrigin = appUrl ? new URL(appUrl).origin : null;
     if (configuredOrigin && candidateOrigin === configuredOrigin) return true;
 
     if (isAllowedDevOrigin(candidateOrigin)) return true;

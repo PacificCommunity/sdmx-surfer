@@ -12,6 +12,7 @@
  */
 
 import type { NextAuthConfig, DefaultSession } from "next-auth";
+import { authSecret } from "./auth-env";
 
 // ---------------------------------------------------------------------------
 // Module augmentation: extend Session / JWT with role + userId
@@ -36,10 +37,9 @@ declare module "@auth/core/jwt" {
 
 export const authConfig = {
   // Behind Vercel's proxy; trust the forwarded host instead of requiring
-  // AUTH_URL. Read the v5 secret name, falling back to the v4 name so no
-  // environment variables need renaming during the migration.
+  // AUTH_URL. The secret by either name (auth-env.ts).
   trustHost: true,
-  secret: process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET,
+  secret: authSecret(),
 
   // JWT sessions (no database session table; works in the edge middleware).
   // Seven days rather than Auth.js's thirty, so a stolen cookie or a session

@@ -14,6 +14,7 @@ import { checkCsrf } from "../../../csrf";
 import { deriveJoinedAt, hasSignedUp } from "../../../admin-query";
 import { buildInvitationBody, invitationSubject } from "../../../magic-link-email";
 import { emailDelivers, sendEmail } from "../../../send-email";
+import { configuredAppUrl } from "../../../auth-env";
 import { profile } from "../../../profile";
 
 // ---------------------------------------------------------------------------
@@ -206,7 +207,7 @@ export async function POST(req: Request) {
         // The configured origin, else the deployment's canonical one, else the
         // origin the admin is using now.
         const origin =
-          process.env.AUTH_URL || process.env.NEXTAUTH_URL || profile.site.canonicalOrigin || new URL(req.url).origin;
+          configuredAppUrl() ?? profile.site.canonicalOrigin ?? new URL(req.url).origin;
         const loginUrl = origin + "/login";
 
         const { html, text } = buildInvitationBody(profile, email, loginUrl);

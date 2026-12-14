@@ -54,6 +54,25 @@ describe("security helpers", () => {
       });
       expect(checkCsrf(req, { strict: true })).toBeNull();
     });
+
+    it("takes the app's origin from AUTH_URL, Auth.js v5's name, without NEXTAUTH_URL", () => {
+      delete process.env.NEXTAUTH_URL;
+      process.env.AUTH_URL = "https://surfer.example.org";
+      try {
+        const own = new Request("https://surfer.example.org/api/test", {
+          method: "POST",
+          headers: { origin: "https://surfer.example.org" },
+        });
+        const other = new Request("https://surfer.example.org/api/test", {
+          method: "POST",
+          headers: { origin: "http://localhost:3000" },
+        });
+        expect(checkCsrf(own, { strict: true })).toBeNull();
+        expect(checkCsrf(other, { strict: true })?.status).toBe(403);
+      } finally {
+        delete process.env.AUTH_URL;
+      }
+    });
   });
 
   describe("deriveJoinedAt", () => {

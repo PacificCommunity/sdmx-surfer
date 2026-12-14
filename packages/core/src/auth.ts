@@ -54,6 +54,7 @@ import {
   recordLoginFailure,
 } from "./password";
 import { isCredentialAttemptThrottled } from "./auth-throttle";
+import { configuredAppUrl } from "./auth-env";
 
 // ---------------------------------------------------------------------------
 // Magic link sender
@@ -66,8 +67,7 @@ async function sendMagicLink(params: {
 }): Promise<void> {
   const { identifier, url } = params;
   const host = new URL(url).host;
-  const baseUrl =
-    process.env.AUTH_URL || process.env.NEXTAUTH_URL || "https://" + host;
+  const baseUrl = configuredAppUrl() ?? "https://" + host;
 
   // Store the callback URL server-side and send only a reference ID in the
   // email. This defeats Outlook SafeLinks, which extracts and pre-fetches URLs

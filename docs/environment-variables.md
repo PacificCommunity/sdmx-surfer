@@ -1,0 +1,150 @@
+# Environment variables
+
+These are the environment variables Data Surfer reads: core, the UI package and the Country Snapshots extension, in the app and in the `surfer` command. Their names are part of Surfer's public API, like its package entries: a deployment sets them by name, so renaming one would break every deployment that set it.
+
+## The stability rule
+
+- **A name is stable within a major version.** Every variable listed below keeps its name and meaning until the next major release of `@sdmx-surfer/core`, except the experimental ones.
+- **A renamed variable keeps its old name as an alias.** The alias works until the next major version, and `surfer check --env` warns when one is set ("NEXTAUTH_URL is the old name of AUTH_URL"), or that it is ignored when the new name is set too.
+- **A deprecated variable is still read until the next major version.** `surfer check --env` warns when one is set and names what to set instead. They are listed under [Deprecated](#deprecated).
+- **An experimental variable may change or go in a minor release.** It is marked as such where it is listed, and setting one gives no warning.
+- **A name one typo away from one of these** (`SMTP_URI`, `CRON_SECERT`) gets a warning from `surfer check --env` as well, since Surfer would otherwise ignore it without a word. Warnings never change the exit code, and never quote a value.
+
+The list is data in `packages/core/src/environment-variables.ts`. `tests/environment-variables.test.ts` reads every environment read in the packages and the apps' own modules with the TypeScript parser, and fails when the code reads a name the list does not have, when the list has a name nothing reads, or when this page and the list disagree. Variables read only by an organisation's own scripts are not part of the API and are not listed.
+
+"Secret" marks a credential: keep it in the host's secret store, never in the repository. `surfer check --env` checks what a deployment needs; run it after changing anything here.
+
+```bash
+npm run surfer -- check --env
+```
+
+## Sign-in
+
+| Variable | Meaning | When unset | Secret |
+|---|---|---|---|
+| `AUTH_URL` | The exact origin users open: scheme, host and port. Requests from any other origin fail the CSRF check, so `next dev -p 3100` needs `http://localhost:3100`. | required | no |
+| `NEXTAUTH_URL` | Alias of `AUTH_URL` (its Auth.js v4 name). | | no |
+| `AUTH_SECRET` | Signs sessions, and keys the hashes derived from it. `openssl rand -base64 32`. | required | yes |
+| `NEXTAUTH_SECRET` | Alias of `AUTH_SECRET` (its Auth.js v4 name). | | yes |
+| `AUTH_GOOGLE_ID` | Google OAuth client id. Google sign-in is offered only when it is set. | no Google sign-in | no |
+| `AUTH_GOOGLE_SECRET` | Google OAuth client secret, read by Auth.js. | required with `AUTH_GOOGLE_ID` | yes |
+| `AUTH_MICROSOFT_ENTRA_ID_ID` | Microsoft Entra ID client id. Microsoft sign-in is offered only when it is set. | no Microsoft sign-in | no |
+| `AUTH_MICROSOFT_ENTRA_ID_SECRET` | Microsoft Entra ID client secret, read by Auth.js. | required with `AUTH_MICROSOFT_ENTRA_ID_ID` | yes |
+| `AUTH_MICROSOFT_ENTRA_ID_ISSUER` | The issuer URL of one tenant, to restrict Microsoft sign-in to it; read by Auth.js. | any tenant | no |
+| `AUTH_GITHUB_ID` | GitHub OAuth client id. GitHub sign-in is offered only when it is set. | no GitHub sign-in | no |
+| `AUTH_GITHUB_SECRET` | GitHub OAuth client secret, read by Auth.js. | required with `AUTH_GITHUB_ID` | yes |
+| `AUTH_OPEN_SIGNUP_PROVIDERS` | Comma-separated providers (`google`, `microsoft-entra-id`, `github`) whose users may sign in without being on any list. | none | no |
+| `AUTH_BOOTSTRAP_ADMINS` | Comma-separated addresses that are always admitted and always administrators. | none | no |
+| `UNVERIFIED_SIGNUP_DOMAINS` | Comma-separated domain rules (`example.org`, or `.example.org` for subdomains) whose addresses may create a password account without proving they own it. | off | no |
+| `INBOUND_EMAIL_DOMAIN` | The Resend Receiving domain for sign-up by email proof: users send one email to `verify-<code>@` it. See `docs/email-proof-signup.md`. | email-proof sign-up off | no |
+| `RESEND_WEBHOOK_SECRET` | Signing secret of the Resend `email.received` webhook, for email proof. | email-proof sign-up off | yes |
+| `RESEND_RECEIVING_API_KEY` | A Resend key that can read received emails, for email proof. | `RESEND_API_KEY` | yes |
+
+## Database
+
+| Variable | Meaning | When unset | Secret |
+|---|---|---|---|
+| `DATABASE_URL` | The Postgres connection string. | required, unless one of the two below is set | yes |
+| `POSTGRES_URL` | The connection string as Vercel's Neon integration names it; taken before `DATABASE_URL`. | | yes |
+| `POSTGRES_URL_NON_POOLING` | The direct (unpooled) connection string from the same integration; taken first. | | yes |
+
+## The stack
+
+What the environment chooses of the services a deployment runs on, for each part its `surfer.stack.ts` leaves out. Each can be set; when it is not, it follows from what the environment provides.
+
+| Variable | Meaning | When unset | Secret |
+|---|---|---|---|
+| `DATABASE_DRIVER` | `neon-http` (Neon's HTTP API) or `postgres` (a `pg` pool of at most 10 connections). | `neon-http` for a `*.neon.tech` host, else `postgres` | no |
+| `EMAIL_TRANSPORT` | Outgoing email: `resend`, `smtp` or `log`. | `resend` with `RESEND_API_KEY`, `smtp` with `SMTP_URL`, else `log` | no |
+| `BOT_PROTECTION` | Bot check on self-service sign-up: `vercel-botid` or `off`. Read at build time too, so a change needs a rebuild. | `vercel-botid` on Vercel, else `off` | no |
+| `MODEL_GATEWAY` | How the platform model is reached: `vercel`, `openrouter`, `cloudflare` or `direct`. | `vercel` with `USE_AI_GATEWAY=1` and `AI_GATEWAY_API_KEY`, else `direct` | no |
+| `PLATFORM_MODEL` | The model a user without a key of their own gets, as `<provider>/<model>`. | `openai/gpt-6.1-terra` on `vercel` and `openrouter`, else `anthropic/claude-sonnet-5-5` | no |
+
+## Models
+
+| Variable | Meaning | When unset | Secret |
+|---|---|---|---|
+| `ANTHROPIC_API_KEY` | The platform's Anthropic key, on the `direct` and `cloudflare` routes. | required when the platform model is Anthropic's on those routes | yes |
+| `OPENAI_API_KEY` | The platform's OpenAI key, on the `direct` and `cloudflare` routes. | required when the platform model is OpenAI's on those routes | yes |
+| `OPENAI_BASE_URL` | An OpenAI-compatible server (Azure OpenAI, a local model) for the platform's OpenAI key, `direct` route only. Users' own keys always go to OpenAI. | `api.openai.com` | no |
+| `MISTRAL_API_KEY` | The platform's Mistral key, on the `direct` and `cloudflare` routes. | required when the platform model is Mistral's on those routes | yes |
+| `GOOGLE_AI_API_KEY` | Google AI key: embeddings for semantic catalogue search, and the platform's Google key. | no semantic search (warned) | yes |
+| `AI_GATEWAY_API_KEY` | Vercel AI Gateway key. | required on the `vercel` route | yes |
+| `OPENROUTER_API_KEY` | OpenRouter inference key. | required on the `openrouter` route | yes |
+| `OPENROUTER_MANAGEMENT_KEY` | OpenRouter management key, for the credit balance on the admin page. | no balance shown (warned) | yes |
+| `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account of the AI Gateway. | required on the `cloudflare` route | no |
+| `CLOUDFLARE_AI_GATEWAY_ID` | The Cloudflare AI Gateway's id. | required on the `cloudflare` route | no |
+| `CLOUDFLARE_AI_GATEWAY_TOKEN` | Authenticates to the Cloudflare AI Gateway. Without it, anyone with the gateway's URL can use it. | warned | yes |
+| `ENCRYPTION_SECRET` | 32-byte hex key that encrypts users' own model keys at rest. `openssl rand -hex 32`. | required | yes |
+| `ENCRYPTION_SECRET_PREVIOUS` | The previous `ENCRYPTION_SECRET` during a rotation, still accepted for decryption. | | yes |
+
+## Email
+
+| Variable | Meaning | When unset | Secret |
+|---|---|---|---|
+| `RESEND_API_KEY` | Resend key for outgoing email. | required with `EMAIL_TRANSPORT=resend` | yes |
+| `SMTP_URL` | SMTP server: `smtp://user:pass@host:587`, or `smtps://user:pass@host:465`. | required with `EMAIL_TRANSPORT=smtp` | yes |
+| `EMAIL_FROM` | The From address of outgoing email (a verified sender for Resend). | `noreply@example.com` (warned) | no |
+
+With neither transport configured, the development server prints emails in its log and production refuses to send.
+
+## The SDMx gateway
+
+| Variable | Meaning | When unset | Secret |
+|---|---|---|---|
+| `MCP_GATEWAY_URL` | The gateway's streamable-HTTP MCP endpoint, e.g. `https://gateway.example.org/mcp`. See `docs/gateway-contract.md`. | required (the app tries `http://localhost:8000/mcp`) | no |
+| `MCP_AUTH_TOKEN` | Sent to the gateway as `Authorization: Bearer <token>`. | no `Authorization` header | yes |
+| `MCP_GATEWAY_HEADERS` | A JSON object of extra headers, for a gateway that authenticates another way. | | yes |
+| `MCP_TOOL_ALLOWLIST` | Comma-separated gateway tools offered to the agent, or `off` for all of them. | the discovery workflow's tools | no |
+
+## Data providers
+
+| Variable | Meaning | When unset | Secret |
+|---|---|---|---|
+| `SDMX_STATSNZ_KEY` | Stats NZ subscription key, added by `/api/sdmx-proxy` to requests to `api.data.stats.govt.nz`. | Stats NZ data unavailable | yes |
+
+## Caps and switches
+
+| Variable | Meaning | When unset | Secret |
+|---|---|---|---|
+| `OPEN_TIER_DAILY_TURNS` | Agent turns per user per rolling 24 hours. Administrators are exempt. | `20` | no |
+| `OPEN_TIER_MAX_DASHBOARDS` | Published dashboards per user. Administrators are exempt. | `5` | no |
+| `AI_BUDGET_CAP_USD` | Service-wide AI spend ceiling in USD. Once reached, new agent turns are refused for everyone. | `1000` | no |
+| `AI_BUDGET_EPOCH` | ISO date the budget window starts from; a fresh date starts a fresh budget. | `2026-05-12`, when cost records became accurate | no |
+| `AI_CHAT_DISABLED` | `1` turns AI chat off everywhere. Published dashboards, the gallery and sessions keep working. | chat on | no |
+
+## Country Snapshots
+
+| Variable | Meaning | When unset | Secret |
+|---|---|---|---|
+| `SNAPSHOT_CHAT_DAILY_TURNS` | Snapshot-chat turns per user per rolling 24 hours, builder turns included. | `10` | no |
+| `SNAPSHOT_CATALOGUE_MODE` | `prompt` puts the snapshot catalogue in the system prompt; `tool` gives the agent a tool to read it. | `prompt` | no |
+
+## Retention
+
+| Variable | Meaning | When unset | Secret |
+|---|---|---|---|
+| `CRON_SECRET` | Bearer secret of `/api/cron/retention`, the daily purge. Vercel Cron sends it once it is set. | the route refuses every call; run `surfer retention run` daily instead (warned) | yes |
+
+## Training-day access
+
+**Experimental:** these may change or go in a minor release, like the feature they switch on.
+
+| Variable | Meaning | When unset | Secret |
+|---|---|---|---|
+| `TRAINING_MODE` | `1` opens `/training`, where workshop participants claim temporary accounts. See `docs/training-day.md`. | off | no |
+| `TRAINING_ACCESS_CODE` | The shared code `/training` asks for. | required with `TRAINING_MODE=1` | yes |
+
+## Deprecated
+
+Still read until the next major version; `surfer check --env` warns when one is set.
+
+| Variable | Meaning | Set instead | Secret |
+|---|---|---|---|
+| `USE_AI_GATEWAY` | `1` selects the Vercel AI Gateway when `MODEL_GATEWAY` is unset. | `MODEL_GATEWAY=vercel` | no |
+
+## Set by the host
+
+Surfer also reads two variables a deployment does not set: `NODE_ENV`, which Next.js sets to `production` for a build and for `next start` (turning on HSTS and secure cookies, and making the `log` email transport refuse to send), and `VERCEL`, which Vercel sets to `1` (making BotID the default bot protection). They are listed in the registry with the status `platform`, and are not Surfer's to rename.
+
+The test suite reads `TEST_DATABASE_URL`, a throwaway Postgres database the integration tests empty; without it they are skipped. It is not part of a deployment.

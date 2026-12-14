@@ -24,6 +24,7 @@ import {
   type ClientAgentEvent,
 } from "./agent-event-schema";
 import type { SDMXDashboardConfig, SDMXVisualConfig } from "./types";
+import { authSecret } from "./auth-env";
 
 export interface AgentEventRow {
   kind: string;
@@ -54,7 +55,7 @@ function isObject(value: unknown): value is JsonObject {
  * or when no secret is configured, so nothing reversible is ever stored.
  */
 export function sessionRef(sessionId: string | null | undefined): string | null {
-  const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+  const secret = authSecret();
   if (!sessionId || sessionId === "anonymous" || !secret) return null;
   return createHmac("sha256", secret).update("agent-events:" + sessionId).digest("hex").slice(0, 32);
 }

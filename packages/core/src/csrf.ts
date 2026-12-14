@@ -1,3 +1,5 @@
+import { configuredAppUrl } from "./auth-env";
+
 /**
  * Simple CSRF check for mutating API routes.
  * Verifies the Origin header matches the expected app URL.
@@ -8,7 +10,7 @@ export function checkCsrf(
   options?: { strict?: boolean },
 ): Response | null {
   const origin = req.headers.get("origin");
-  const appUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+  const appUrl = configuredAppUrl() ?? "http://localhost:3000";
   const expected = new URL(appUrl).origin;
   const strict = options?.strict ?? false;
 

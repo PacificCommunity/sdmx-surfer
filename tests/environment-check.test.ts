@@ -8,8 +8,8 @@ const STACK = defineStack({});
 // A deployment with everything the direct route and SMTP need.
 const COMPLETE = {
   DATABASE_URL: "postgres://surfer:secret@db.internal:5432/surfer",
-  NEXTAUTH_SECRET: "s",
-  NEXTAUTH_URL: "https://surfer.example.org",
+  AUTH_SECRET: "s",
+  AUTH_URL: "https://surfer.example.org",
   MCP_GATEWAY_URL: "https://gateway.example.org/mcp",
   ENCRYPTION_SECRET: "e",
   ANTHROPIC_API_KEY: "k",
@@ -31,16 +31,46 @@ describe("checkEnvironment", () => {
   it("names every variable an empty environment is missing", () => {
     const { problems } = checkEnvironment({}, STACK);
     const text = problems.join("\n");
-    for (const name of ["DATABASE_URL", "NEXTAUTH_SECRET", "NEXTAUTH_URL", "MCP_GATEWAY_URL", "ENCRYPTION_SECRET", "ANTHROPIC_API_KEY"]) {
+    for (const name of ["DATABASE_URL", "AUTH_SECRET", "AUTH_URL", "MCP_GATEWAY_URL", "ENCRYPTION_SECRET", "ANTHROPIC_API_KEY"]) {
       expect(text).toContain(name);
     }
   });
 
   it("reports an invalid explicit choice and still checks the rest", () => {
-    const { stack, problems } = checkEnvironment({ ...COMPLETE, DATABASE_DRIVER: "mysql", NEXTAUTH_SECRET: "" }, STACK);
+    const { stack, problems } = checkEnvironment({ ...COMPLETE, DATABASE_DRIVER: "mysql", AUTH_SECRET: "" }, STACK);
     expect(stack).toBeNull();
     expect(problems.some((p) => p.includes("DATABASE_DRIVER"))).toBe(true);
-    expect(problems.some((p) => p.includes("NEXTAUTH_SECRET"))).toBe(true);
+    expect(problems.some((p) => p.startsWith("AUTH_SECRET is not set"))).toBe(true);
+  });
+
+  it("accepts the old sign-in names, and warns that they are old", () => {
+    const { AUTH_SECRET, AUTH_URL, ...rest } = COMPLETE;
+    const report = checkEnvironment({ ...rest, NEXTAUTH_SECRET: AUTH_SECRET, NEXTAUTH_URL: AUTH_URL }, STACK);
+    expect(report.problems).toEqual([]);
+    expect(report.warnings).toEqual([
+      expect.stringMatching(/^NEXTAUTH_URL is the old name of AUTH_URL/),
+      expect.stringMatching(/^NEXTAUTH_SECRET is the old name of AUTH_SECRET/),
+    ]);
+  });
+
+  it("warns that an alias is ignored when its canonical name is set too", () => {
+    const { warnings } = checkEnvironment({ ...COMPLETE, NEXTAUTH_URL: "https://old.example.org" }, STACK);
+    expect(warnings).toEqual([expect.stringMatching(/^NEXTAUTH_URL is ignored: AUTH_URL is set/)]);
+  });
+
+  it("warns about a deprecated variable and names its replacement, but not about an experimental one", () => {
+    const { warnings } = checkEnvironment({ ...COMPLETE, USE_AI_GATEWAY: "1", TRAINING_MODE: "1", TRAINING_ACCESS_CODE: "t" }, STACK);
+    expect(warnings).toEqual([
+      "USE_AI_GATEWAY is deprecated: set MODEL_GATEWAY=vercel; it is read until the next major version.",
+    ]);
+  });
+
+  it("warns about a name one typo away from a variable it reads, never quoting the value", () => {
+    const { SMTP_URL, ...rest } = COMPLETE;
+    const { warnings } = checkEnvironment({ ...rest, SMTP_URI: SMTP_URL, CRON_SECERT: "c" }, STACK);
+    expect(warnings).toContain("SMTP_URI is not a variable Surfer reads: did you mean SMTP_URL?");
+    expect(warnings).toContain("CRON_SECERT is not a variable Surfer reads: did you mean CRON_SECRET?");
+    expect(warnings.join("\n")).not.toContain("mail.example.org");
   });
 
   it("asks for the key of the platform default's provider on the direct route", () => {

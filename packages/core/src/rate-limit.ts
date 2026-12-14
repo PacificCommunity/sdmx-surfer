@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { and, eq, lt, sql } from "drizzle-orm";
 import { db, rateLimitCounters } from "./db";
+import { authSecret } from "./auth-env";
 
 /**
  * Sliding-window rate limiting backed by Postgres, so the count holds across
@@ -117,8 +118,7 @@ export function retryAfterSeconds(
  */
 export function hashRateLimitKey(
   key: string,
-  secret: string | undefined = process.env.AUTH_SECRET ??
-    process.env.NEXTAUTH_SECRET,
+  secret: string | undefined = authSecret(),
 ): string {
   if (!secret) return createHash("sha256").update(key, "utf8").digest("hex");
   return createHmac("sha256", secret)
