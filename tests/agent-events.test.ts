@@ -34,7 +34,7 @@ import {
 } from "@sdmx-surfer/core/internal/agent-events";
 import { classifyDashboardChange } from "@sdmx-surfer/core/internal/dashboard-change";
 import { POST } from "@sdmx-surfer/core/routes/api/sessions/[id]/events";
-import type { SDMXDashboardConfig, SDMXVisualConfig } from "@sdmx-surfer/core/types";
+import type { SDMXDashboardConfig, SDMXVisualConfig } from "@sdmx-surfer/core/dashboard/types";
 
 const APP = "http://localhost:3000";
 const PDH = "https://stats-sdmx-disseminate.pacificdata.org/rest/data/DF_POP_PROJ/A.FJ..?startPeriod=2020";

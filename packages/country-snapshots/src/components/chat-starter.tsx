@@ -3,12 +3,12 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
-import { SDMXDashboardDynamic } from "@sdmx-surfer/ui/components/sdmx-dashboard-dynamic";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
+import { SDMXDashboardDynamic } from "@sdmx-surfer/ui/components/dashboard";
 import { snapshotCopy } from "../copy";
 import { ChatMarkdown } from "./chat-markdown";
-import { CHAT_UI_THROTTLE_MS } from "@sdmx-surfer/core/chat-ui";
-import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@sdmx-surfer/core/chat-availability";
+import { CHAT_UI_THROTTLE_MS } from "@sdmx-surfer/core/assistant/ui";
+import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@sdmx-surfer/core/assistant/availability";
 
 // Curated examples from the app's content: regionally neutral, varied across themes.
 const EXAMPLES = snapshotCopy.chatSuggestions;

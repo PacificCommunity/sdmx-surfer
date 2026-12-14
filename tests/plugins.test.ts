@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { isPluginEnabled, NAVIGATION } from "@sdmx-surfer/core/deployment";
-import { createDeployment } from "@sdmx-surfer/core/deployment-config";
+import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { checkedPlugins } from "@sdmx-surfer/core/internal/plugins";
-import { PLUGIN_API_VERSION, type NavContribution, type SurferPlugin } from "@sdmx-surfer/core/plugins/types";
+import { PLUGIN_API_VERSION, type NavContribution, type SurferPlugin } from "@sdmx-surfer/core/plugin";
 import { composeNavigation, coreNavigation } from "@sdmx-surfer/core/internal/navigation";
 import { profile } from "@sdmx-surfer/core/profile";
 

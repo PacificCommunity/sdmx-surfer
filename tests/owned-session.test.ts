@@ -65,7 +65,7 @@ vi.mock("@sdmx-surfer/core/internal/db", async () => {
 });
 
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
-import { createOwnedSession, saveConversationTurn, validateSessionMessages } from "@sdmx-surfer/core/owned-session";
+import { createOwnedSession, saveConversationTurn, validateSessionMessages } from "@sdmx-surfer/core/sessions";
 import { loadSession } from "@sdmx-surfer/core/internal/session";
 import { GET as readSession } from "@sdmx-surfer/core/routes/api/sessions/[id]";
 import { POST as autosave } from "@sdmx-surfer/core/routes/api/sessions";

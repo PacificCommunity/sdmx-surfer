@@ -4,7 +4,7 @@
 // the generic rest.
 
 import type { SurferAgentProfile } from "@sdmx-surfer/core/profile/types";
-import type { DashboardAuthoringConfig } from "@sdmx-surfer/core/dashboard-authoring";
+import type { DashboardAuthoringConfig } from "@sdmx-surfer/core/dashboard/authoring";
 
 const REGIONAL_NEUTRALITY = `## Regional Neutrality
 

@@ -10,12 +10,12 @@ import {
   renderStylesheet,
   syncRoutes,
 } from "@sdmx-surfer/core/internal/cli/routes";
-import { createDeployment } from "@sdmx-surfer/core/deployment-config";
+import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { withSurfer } from "@sdmx-surfer/core/next/with-surfer";
-import { PLUGIN_API_VERSION, type SurferPlugin } from "@sdmx-surfer/core/plugins/types";
+import { PLUGIN_API_VERSION, type SurferPlugin } from "@sdmx-surfer/core/plugin";
 import { checkPluginRoutes } from "@sdmx-surfer/core/internal/routes/plugin-routes";
 import { profile } from "@sdmx-surfer/core/profile";
-import type { AppRoutes, RouteManifest, SurferExtension } from "@sdmx-surfer/core/routes/types";
+import type { AppRoutes, RouteManifest, SurferExtension } from "@sdmx-surfer/core/routes";
 import { defineStack, noBotProtection, vercelBotId } from "@sdmx-surfer/core/stack";
 import { ROUTES as PDH_ROUTES } from "../surfer.routes";
 import { ROUTES as REFERENCE_ROUTES } from "../apps/reference/surfer.routes";

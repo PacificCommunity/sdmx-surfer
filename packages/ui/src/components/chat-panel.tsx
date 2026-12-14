@@ -3,7 +3,7 @@
 import { useRef, useEffect, useState } from "react";
 import type { UIMessage, ChatStatus } from "ai";
 import { MessageBubble } from "./message-bubble";
-import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@sdmx-surfer/core/chat-availability";
+import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@sdmx-surfer/core/assistant/availability";
 import { useSurferProfile } from "./surfer-profile";
 
 interface ChatPanelProps {

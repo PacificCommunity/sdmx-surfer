@@ -10,7 +10,7 @@ import { DataSourcesPanel, DashboardSourceFooter } from "../../../components/dat
 import { DashboardExportMenu } from "../../../components/dashboard-export-menu";
 import { AppHeader } from "../../../components/app-header";
 import { AppFooter } from "../../../components/app-footer";
-import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 import { prepareStoredDashboard, type PreparedDashboard } from "@sdmx-surfer/core/internal/dashboard-preparation";
 import { publishedDashboardNotice } from "@sdmx-surfer/core/internal/published-notice";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";

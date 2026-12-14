@@ -456,6 +456,32 @@ Not done, and why: adopter-provided endpoints need the shared gateway to
 reach a provider it does not know, which it cannot today; until it can, a
 provider is added to core's registry and to the gateway together.
 
+### Entry renames before 1.0 (2026-12-14)
+
+Before the exports freeze at 1.0, the vague or inconsistent entry keys were
+renamed (keys only; the files stayed). Names above are as they were then.
+
+| Old | New |
+| --- | --- |
+| `core/types` | `core/dashboard/types` |
+| `core/dashboard-authoring` | `core/dashboard/authoring` |
+| `core/dashboard-schema` | `core/dashboard/schema` |
+| `core/dashboard-safety` | `core/dashboard/safety` |
+| `core/owned-session` | `core/sessions` |
+| `core/mcp-connection` | `core/gateway` |
+| `core/deployment-config` | `core/deployment/define` |
+| `core/deployment-providers` | `core/deployment/providers` |
+| `core/plugins/types` | `core/plugin` |
+| `core/routes/types` | `core/routes` |
+| `core/chat-availability` | `core/assistant/availability` |
+| `core/chat-ui` | `core/assistant/ui` |
+| `ui/lib/brand-theme` | `ui/brand-theme` |
+| `ui/lib/export-dashboard` | `ui/export` |
+| `ui/lib/time-axis` | `ui/time-axis` |
+| `ui/components/sdmx-dashboard-dynamic` | `ui/components/dashboard` |
+| `core/dataflow-names` | `core/catalogue/names` |
+| `ui/components/surfer-profile` | `ui/profile` |
+
 ## Open questions
 
 - **For C3:** the minimum settings an adopter must give;

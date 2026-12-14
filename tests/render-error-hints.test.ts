@@ -3,7 +3,7 @@ import {
   describeRenderError,
   findStackedTreemaps,
 } from "@sdmx-surfer/core/internal/render-error-hints";
-import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 
 const config: SDMXDashboardConfig = {
   id: "revenue",

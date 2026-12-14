@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { swapCanvasesForImages } from "@sdmx-surfer/ui/lib/export-dashboard";
+import { swapCanvasesForImages } from "@sdmx-surfer/ui/export";
 import { snapshotCopy } from "../copy";
 
 /**

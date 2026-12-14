@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Deployment } from "@sdmx-surfer/core/deployment-config";
+import type { Deployment } from "@sdmx-surfer/core/deployment/define";
 import type { SurferProfile } from "@sdmx-surfer/core/profile/types";
 import { BrandField } from "./brand-field";
 

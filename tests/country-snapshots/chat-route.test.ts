@@ -50,7 +50,7 @@ vi.mock("@sdmx-surfer/core/internal/logger", () => ({
     flush: vi.fn(async () => {}),
   }),
 }));
-vi.mock("@sdmx-surfer/core/owned-session", () => ({ saveConversationTurn: mock.saveConversationTurn }));
+vi.mock("@sdmx-surfer/core/sessions", () => ({ saveConversationTurn: mock.saveConversationTurn }));
 vi.mock("ai", async (importOriginal) => ({
   ...(await importOriginal<typeof Ai>()),
   streamText: mock.streamText,

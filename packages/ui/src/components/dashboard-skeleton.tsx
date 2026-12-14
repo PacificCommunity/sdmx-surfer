@@ -1,6 +1,6 @@
 "use client";
 
-import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 
 export function DashboardSkeleton({ config }: { config: SDMXDashboardConfig }) {
   const colCount = config.colCount || 3;

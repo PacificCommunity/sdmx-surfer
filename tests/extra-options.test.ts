@@ -4,7 +4,7 @@ import {
   translateExtraOptions,
   translateStoredSession,
 } from "@sdmx-surfer/core/internal/extra-options";
-import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 
 function translate(extraOptions: Record<string, unknown>, type = "line") {
   return translateExtraOptions(extraOptions, type);

@@ -6,9 +6,9 @@ import { DefaultChatTransport } from "ai";
 import type { SnapshotContext } from "../system-prompt";
 import { ChatMarkdown } from "./chat-markdown";
 import { forkLabel } from "../fork-label";
-import { useSurferProfile } from "@sdmx-surfer/ui/components/surfer-profile";
-import { CHAT_UI_THROTTLE_MS } from "@sdmx-surfer/core/chat-ui";
-import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@sdmx-surfer/core/chat-availability";
+import { useSurferProfile } from "@sdmx-surfer/ui/profile";
+import { CHAT_UI_THROTTLE_MS } from "@sdmx-surfer/core/assistant/ui";
+import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@sdmx-surfer/core/assistant/availability";
 
 export function ChatOverlay({
   snapshotContext,

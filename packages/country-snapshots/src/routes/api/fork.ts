@@ -3,7 +3,7 @@ import { auth } from "@sdmx-surfer/core/auth";
 import { checkCsrf } from "@sdmx-surfer/core/csrf";
 import { loginPathWithCallback } from "@sdmx-surfer/core/login-redirect";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
-import { createOwnedSession } from "@sdmx-surfer/core/owned-session";
+import { createOwnedSession } from "@sdmx-surfer/core/sessions";
 import {
   getSnapshotCatalogue,
   getCountry,

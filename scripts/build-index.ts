@@ -37,9 +37,9 @@ config({ path: ".env.local" });
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createMCPClient } from "@ai-sdk/mcp";
-import { executeTool, mcpTransportConfig } from "@sdmx-surfer/core/mcp-connection";
-import type { McpTools } from "@sdmx-surfer/core/mcp-connection";
-import { deploymentProviders } from "@sdmx-surfer/core/deployment-providers";
+import { executeTool, mcpTransportConfig } from "@sdmx-surfer/core/gateway";
+import type { McpTools } from "@sdmx-surfer/core/gateway";
+import { deploymentProviders } from "@sdmx-surfer/core/deployment/providers";
 
 // The app's configuration, by path: the profile alias resolves only in Next,
 // vitest and tsc. Its providers decide which gateway calls may be made.

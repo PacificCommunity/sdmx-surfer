@@ -17,7 +17,7 @@ import type {
   SDMXLocalizedText,
   SDMXTextConfig,
   SDMXVisualConfig,
-} from "@sdmx-surfer/core/types";
+} from "@sdmx-surfer/core/dashboard/types";
 import { useSurferProfile } from "./surfer-profile";
 
 const TYPE_LABELS: Record<SDMXComponentType, string> = {

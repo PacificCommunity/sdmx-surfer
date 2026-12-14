@@ -32,33 +32,33 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   "@sdmx-surfer/core/profile/define": { status: "supported", why: "a profile from an adopter's settings, with neutral defaults" },
   "@sdmx-surfer/core/profile/define-agent": { status: "supported", why: "an agent profile with neutral defaults" },
   "@sdmx-surfer/core/deployment": { status: "supported", why: "isPluginEnabled and the resolved deployment" },
-  "@sdmx-surfer/core/deployment-config": { status: "supported", why: "the Deployment the rules take" },
+  "@sdmx-surfer/core/deployment/define": { status: "supported", why: "the Deployment the rules take" },
   "@sdmx-surfer/core/profile/agent": { status: "supported", why: "the deployment's agent profile, for its prompt" },
-  "@sdmx-surfer/core/deployment-providers": { status: "supported", why: "the providers a profile's data settings allow" },
-  "@sdmx-surfer/core/plugins/types": { status: "supported", why: "the plugin contract" },
-  "@sdmx-surfer/core/routes/types": { status: "supported", why: "the route manifest contract" },
+  "@sdmx-surfer/core/deployment/providers": { status: "supported", why: "the providers a profile's data settings allow" },
+  "@sdmx-surfer/core/plugin": { status: "supported", why: "the plugin contract" },
+  "@sdmx-surfer/core/routes": { status: "supported", why: "the route manifest contract" },
   // Supported: requests
   "@sdmx-surfer/core/auth": { status: "supported", why: "the signed-in user of a request" },
   "@sdmx-surfer/core/csrf": { status: "supported", why: "same-origin check for state-changing requests" },
   "@sdmx-surfer/core/login-redirect": { status: "supported", why: "sign-in that returns to the page asked for" },
   // Supported: dashboards and sessions
-  "@sdmx-surfer/core/types": { status: "supported", why: "dashboard config types" },
-  "@sdmx-surfer/core/dashboard-authoring": { status: "supported", why: "the authoring config an agent profile sets" },
-  "@sdmx-surfer/core/dashboard-schema": { status: "supported", why: "the native dashboard schema" },
-  "@sdmx-surfer/core/dashboard-safety": { status: "supported", why: "the data and link rules for dashboards" },
-  "@sdmx-surfer/core/owned-session": { status: "supported", why: "a builder session from a prepared dashboard" },
+  "@sdmx-surfer/core/dashboard/types": { status: "supported", why: "dashboard config types" },
+  "@sdmx-surfer/core/dashboard/authoring": { status: "supported", why: "the authoring config an agent profile sets" },
+  "@sdmx-surfer/core/dashboard/schema": { status: "supported", why: "the native dashboard schema" },
+  "@sdmx-surfer/core/dashboard/safety": { status: "supported", why: "the data and link rules for dashboards" },
+  "@sdmx-surfer/core/sessions": { status: "supported", why: "a builder session from a prepared dashboard" },
   // Supported: the gateway, under a deployment's providers, outside Next
-  "@sdmx-surfer/core/mcp-connection": { status: "supported", why: "gateway calls for commands and scripts" },
+  "@sdmx-surfer/core/gateway": { status: "supported", why: "gateway calls for commands and scripts" },
   // Supported: UI
   "@sdmx-surfer/ui/components/app-header": { status: "supported", why: "the product bar" },
   "@sdmx-surfer/ui/components/app-footer": { status: "supported", why: "the footer" },
   "@sdmx-surfer/ui/components/root-layout": { status: "supported", why: "the app's root layout" },
   "@sdmx-surfer/ui/components/brand-field": { status: "supported", why: "the patterned brand field" },
-  "@sdmx-surfer/ui/components/sdmx-dashboard-dynamic": { status: "supported", why: "renders a dashboard config" },
-  "@sdmx-surfer/ui/components/surfer-profile": { status: "supported", why: "the deployment's client profile, for client components" },
-  "@sdmx-surfer/ui/lib/brand-theme": { status: "supported", why: "the theme as values for charts and export" },
-  "@sdmx-surfer/ui/lib/export-dashboard": { status: "supported", why: "PDF and image export of a rendered dashboard" },
-  "@sdmx-surfer/ui/lib/time-axis": { status: "supported", why: "time axis formatting for charts" },
+  "@sdmx-surfer/ui/components/dashboard": { status: "supported", why: "renders a dashboard config" },
+  "@sdmx-surfer/ui/profile": { status: "supported", why: "the deployment's client profile, for client components" },
+  "@sdmx-surfer/ui/brand-theme": { status: "supported", why: "the theme as values for charts and export" },
+  "@sdmx-surfer/ui/export": { status: "supported", why: "PDF and image export of a rendered dashboard" },
+  "@sdmx-surfer/ui/time-axis": { status: "supported", why: "time axis formatting for charts" },
 
   // Supported: the Country Snapshots extension, for the app that uses it
   "@sdmx-surfer/country-snapshots/extension": { status: "supported", why: "the extension an app registers in surfer.routes.ts" },
@@ -78,9 +78,9 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   // tools, limits); core runs it (assistant.ts). Its client components use
   // the shared chat constants and the catalogue's dataflow names.
   "@sdmx-surfer/core/assistant": { status: "supported", why: "chat and cache-warm handlers for an extension's assistant" },
-  "@sdmx-surfer/core/chat-availability": { status: "supported", why: "the assistant's disabled state, for its chat UI" },
-  "@sdmx-surfer/core/chat-ui": { status: "supported", why: "chat UI timing shared by every assistant" },
-  "@sdmx-surfer/core/dataflow-names": { status: "supported", why: "dataflow names from the catalogue index" },
+  "@sdmx-surfer/core/assistant/availability": { status: "supported", why: "the assistant's disabled state, for its chat UI" },
+  "@sdmx-surfer/core/assistant/ui": { status: "supported", why: "chat UI timing shared by every assistant" },
+  "@sdmx-surfer/core/catalogue/names": { status: "supported", why: "dataflow names from the catalogue index" },
 
   // Supported: the deployment stack an app defines in surfer.stack.ts
   "@sdmx-surfer/core/stack": {

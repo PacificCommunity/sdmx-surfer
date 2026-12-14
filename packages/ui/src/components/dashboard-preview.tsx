@@ -18,7 +18,7 @@ import { useDashboardExport, type ExportAction } from "./dashboard-export-menu";
 import {
   getTextConfigValue,
 } from "@sdmx-surfer/core/internal/dashboard-text";
-import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 import type { VisualRenderStatus } from "sdmx-dashboard-components";
 import { visualsById, type ClientAgentEvent } from "@sdmx-surfer/core/internal/agent-event-schema";
 import { classifyDashboardChange } from "@sdmx-surfer/core/internal/dashboard-change";
@@ -27,7 +27,7 @@ import {
   findStackedTreemaps,
 } from "@sdmx-surfer/core/internal/render-error-hints";
 import { prepareStoredDashboard } from "@sdmx-surfer/core/internal/dashboard-preparation";
-import type { Deployment } from "@sdmx-surfer/core/deployment-config";
+import type { Deployment } from "@sdmx-surfer/core/deployment/define";
 
 const SDMXDashboard = SDMXDashboardDynamic;
 

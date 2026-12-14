@@ -12,7 +12,7 @@
 // Track in: PacificCommunity/sdmx-dashboard-components
 
 import { getInstanceByDom } from "echarts/core";
-import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 import {
   getDashboardSubtitle,
   getDashboardTitle,

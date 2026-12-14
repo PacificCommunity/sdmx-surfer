@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createDeployment } from "@sdmx-surfer/core/deployment-config";
+import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { defineAgentProfile } from "@sdmx-surfer/core/profile/define-agent";
 import { defineProfile } from "@sdmx-surfer/core/profile/define";
 import { NEUTRAL_THEME } from "@sdmx-surfer/core/internal/profile/defaults";

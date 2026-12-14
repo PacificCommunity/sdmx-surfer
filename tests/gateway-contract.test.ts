@@ -10,8 +10,8 @@ import {
   type ListedGatewayTool,
 } from "@sdmx-surfer/core/internal/gateway-check";
 import { DEFAULT_MODEL_FACING_MCP_TOOLS } from "@sdmx-surfer/core/internal/mcp-tool-policy";
-import { ENDPOINT_ARGUMENTS, deploymentProviders } from "@sdmx-surfer/core/deployment-providers";
-import { gatewayHeaders } from "@sdmx-surfer/core/mcp-connection";
+import { ENDPOINT_ARGUMENTS, deploymentProviders } from "@sdmx-surfer/core/deployment/providers";
+import { gatewayHeaders } from "@sdmx-surfer/core/gateway";
 
 const ROOT = process.cwd();
 

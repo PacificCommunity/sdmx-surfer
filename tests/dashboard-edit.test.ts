@@ -8,7 +8,7 @@ import {
   withText,
 } from "@sdmx-surfer/core/internal/dashboard-edit";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
-import type { SDMXDashboardConfig, SDMXVisualConfig } from "@sdmx-surfer/core/types";
+import type { SDMXDashboardConfig, SDMXVisualConfig } from "@sdmx-surfer/core/dashboard/types";
 
 const PDH =
   "https://stats-sdmx-disseminate.pacificdata.org/rest/data/DF_POP_PROJ/A..MIDYEARPOPEST._T._T?dimensionAtObservation=AllDimensions";

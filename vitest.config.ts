@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 import path from "node:path";
 import { tsImport } from "tsx/esm/api";
 import { appModuleAliases } from "@sdmx-surfer/core/routes/app-routes";
-import type { AppRoutes } from "@sdmx-surfer/core/routes/types";
+import type { AppRoutes } from "@sdmx-surfer/core/routes";
 
 // Vite leaves the packages out of this file's bundle and Node loads them as
 // they are, which cannot follow the extensionless imports of the packages'

@@ -2,14 +2,14 @@
 
 import type { ComponentProps } from "react";
 import dynamic from "next/dynamic";
-import { useSurferProfile } from "@sdmx-surfer/ui/components/surfer-profile";
-import { brandChartTheme } from "@sdmx-surfer/ui/lib/brand-theme";
-import { applyTimeAxisDefaults } from "@sdmx-surfer/ui/lib/time-axis";
+import { useSurferProfile } from "@sdmx-surfer/ui/profile";
+import { brandChartTheme } from "@sdmx-surfer/ui/brand-theme";
+import { applyTimeAxisDefaults } from "@sdmx-surfer/ui/time-axis";
 
 /**
  * Dynamic wrappers for the library components so ECharts and OpenLayers
  * (browser-only) don't run during SSR. Mirrors the pattern used by
- * @sdmx-surfer/ui/components/sdmx-dashboard-dynamic.tsx, including the `.sdmx-scope` wrapper
+ * packages/ui/src/components/sdmx-dashboard-dynamic.tsx, including the `.sdmx-scope` wrapper
  * for the Bootstrap utility shim, the brand chart palette and the time axis
  * preprocessor.
  */

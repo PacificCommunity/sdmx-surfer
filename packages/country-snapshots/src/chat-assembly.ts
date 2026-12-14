@@ -4,11 +4,11 @@ import {
   compileDashboardToolConfig,
   dashboardToolConfigSchema,
   type DashboardToolConfig,
-} from "@sdmx-surfer/core/dashboard-authoring";
-import { resolveDataflowNamesFromConfig } from "@sdmx-surfer/core/dataflow-names";
-import { droppedOptionsNotice, sanitizeDashboard, validateDashboard } from "@sdmx-surfer/core/dashboard-safety";
-import type { Deployment } from "@sdmx-surfer/core/deployment-config";
-import { getConfigTitle } from "@sdmx-surfer/core/dashboard-schema";
+} from "@sdmx-surfer/core/dashboard/authoring";
+import { resolveDataflowNamesFromConfig } from "@sdmx-surfer/core/catalogue/names";
+import { droppedOptionsNotice, sanitizeDashboard, validateDashboard } from "@sdmx-surfer/core/dashboard/safety";
+import type { Deployment } from "@sdmx-surfer/core/deployment/define";
+import { getConfigTitle } from "@sdmx-surfer/core/dashboard/schema";
 import { getMode, catalogueTool } from "./catalogue-access";
 import {
   buildSnapshotSystemPromptParts,

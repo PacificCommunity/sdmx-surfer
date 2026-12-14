@@ -1,9 +1,9 @@
 // The pages and layouts UI provides, for `surfer routes sync` (see
-// @sdmx-surfer/core/routes/types). The root layout is not among them: it
+// @sdmx-surfer/core/routes). The root layout is not among them: it
 // imports the app's own stylesheet, so each app writes its own around
 // SurferRootLayout.
 
-import type { RouteManifest } from "@sdmx-surfer/core/routes/types";
+import type { RouteManifest } from "@sdmx-surfer/core/routes";
 
 export const UI_ROUTES: RouteManifest = {
   source: "@sdmx-surfer/ui",

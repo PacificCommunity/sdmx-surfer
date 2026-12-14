@@ -4,7 +4,7 @@ import {
   UNAVAILABLE_PANEL_NOTE,
 } from "@sdmx-surfer/core/internal/dashboard-preparation";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
-import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 
 const SPC = "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ.MIDYEARPOPEST._T._T";
 

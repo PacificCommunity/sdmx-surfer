@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // reads the app's providers, so they are narrowed the same way for it.
 const NARROWED = vi.hoisted(() => ({ defaultEndpoint: "SPC", endpoints: ["SPC", "BIS"] }));
 vi.mock("@sdmx-surfer/core/deployment", async () => {
-  const { deploymentProviders } = await import("@sdmx-surfer/core/deployment-providers");
+  const { deploymentProviders } = await import("@sdmx-surfer/core/deployment/providers");
   return { DEPLOYMENT_PROVIDERS: deploymentProviders(NARROWED) };
 });
 
@@ -33,13 +33,13 @@ vi.mock("@ai-sdk/mcp", () => ({
   createMCPClient: async () => ({ tools: async () => GATEWAY_TOOLS, close: async () => {} }),
 }));
 
-import { deploymentProviders, endpointArgumentRefusal } from "@sdmx-surfer/core/deployment-providers";
+import { deploymentProviders, endpointArgumentRefusal } from "@sdmx-surfer/core/deployment/providers";
 import { contentSecurityPolicy } from "@sdmx-surfer/core/internal/content-security-policy";
-import { createDeployment } from "@sdmx-surfer/core/deployment-config";
+import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { ENDPOINTS } from "@sdmx-surfer/core/internal/endpoints-registry";
 import { profile as appProfile } from "@sdmx-surfer/core/profile";
 import { agentProfile } from "@sdmx-surfer/core/profile/agent";
-import { disallowedDataHosts } from "@sdmx-surfer/core/dashboard-safety";
+import { disallowedDataHosts } from "@sdmx-surfer/core/dashboard/safety";
 import { dataUrlRefusal } from "@sdmx-surfer/core/internal/gateway-request";
 import { callSharedMcpTool } from "@sdmx-surfer/core/internal/mcp-client";
 import { filterMcpTools } from "@sdmx-surfer/core/internal/mcp-tool-policy";

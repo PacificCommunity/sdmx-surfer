@@ -7,7 +7,7 @@
 // `plugin` goes in profile.plugins (profiles/pdh).
 
 import { CORE_ROUTES } from "@sdmx-surfer/core/routes/manifest";
-import type { AppRoutes } from "@sdmx-surfer/core/routes/types";
+import type { AppRoutes } from "@sdmx-surfer/core/routes";
 import { UI_ROUTES } from "@sdmx-surfer/ui/pages/manifest";
 import { countrySnapshots } from "@sdmx-surfer/country-snapshots/extension";
 

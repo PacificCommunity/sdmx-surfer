@@ -22,7 +22,7 @@ import {
   chatDisabled,
   isChatDisabledError,
   CHAT_DISABLED_MESSAGE,
-} from "@sdmx-surfer/core/chat-availability";
+} from "@sdmx-surfer/core/assistant/availability";
 import { POST } from "@sdmx-surfer/core/routes/api/chat";
 
 const APP = "http://localhost:3000";

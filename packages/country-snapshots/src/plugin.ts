@@ -6,7 +6,7 @@
 // Client-safe and reached from next.config.ts through surfer.config.ts, where
 // no alias applies, so it imports types only.
 
-import type { SurferPlugin } from "@sdmx-surfer/core/plugins/types";
+import type { SurferPlugin } from "@sdmx-surfer/core/plugin";
 
 export const COUNTRY_SNAPSHOTS_PLUGIN_ID = "countrysnapshots";
 

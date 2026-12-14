@@ -4,7 +4,7 @@
 // core's system prompt supplies the generic rest.
 
 import { defineAgentProfile } from "@sdmx-surfer/core/profile/define-agent";
-import type { DashboardAuthoringConfig } from "@sdmx-surfer/core/dashboard-authoring";
+import type { DashboardAuthoringConfig } from "@sdmx-surfer/core/dashboard/authoring";
 
 const BIS_CONVENTIONS = `## SDMx Conventions for the default provider (BIS)
 

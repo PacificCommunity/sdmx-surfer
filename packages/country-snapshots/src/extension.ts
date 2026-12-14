@@ -13,7 +13,7 @@
 // tsx, where no alias applies, so it reaches nothing server-only or aliased:
 // the plugin descriptor and the route manifest only.
 
-import type { SurferExtension } from "@sdmx-surfer/core/routes/types";
+import type { SurferExtension } from "@sdmx-surfer/core/routes";
 import { countrySnapshotsPlugin } from "./plugin";
 import { COUNTRY_SNAPSHOTS_ROUTES } from "./routes/manifest";
 

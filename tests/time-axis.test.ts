@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTimeAxisDefaults } from "@sdmx-surfer/ui/lib/time-axis";
+import { applyTimeAxisDefaults } from "@sdmx-surfer/ui/time-axis";
 
 const DAY = 24 * 60 * 60 * 1000;
 

@@ -5,10 +5,10 @@ import dynamic from "next/dynamic";
 import { json as jsonLang } from "@codemirror/lang-json";
 import { EditorView } from "@codemirror/view";
 import { prepareDashboardEdit } from "@sdmx-surfer/core/internal/dashboard-edit";
-import { validateDashboard } from "@sdmx-surfer/core/dashboard-safety";
-import type { Deployment } from "@sdmx-surfer/core/deployment-config";
+import { validateDashboard } from "@sdmx-surfer/core/dashboard/safety";
+import type { Deployment } from "@sdmx-surfer/core/deployment/define";
 import { DashboardFormEditor } from "./dashboard-form-editor";
-import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 
 const LazyCodeMirror = dynamic(() => import("@uiw/react-codemirror"), {
   ssr: false,

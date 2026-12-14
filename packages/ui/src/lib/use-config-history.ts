@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
-import { sanitizeDashboard } from "@sdmx-surfer/core/dashboard-safety";
-import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import { sanitizeDashboard } from "@sdmx-surfer/core/dashboard/safety";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 
 // Every dashboard the builder holds passes through this history: a new
 // reply, a reopened session, a fork, a hand edit. Entries are sanitised as

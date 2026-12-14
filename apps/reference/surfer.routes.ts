@@ -3,7 +3,7 @@
 // only: this app uses no plugins, and has no public assets.
 
 import { CORE_ROUTES } from "@sdmx-surfer/core/routes/manifest";
-import type { AppRoutes } from "@sdmx-surfer/core/routes/types";
+import type { AppRoutes } from "@sdmx-surfer/core/routes";
 import { UI_ROUTES } from "@sdmx-surfer/ui/pages/manifest";
 
 export const ROUTES: AppRoutes = {

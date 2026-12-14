@@ -9,7 +9,7 @@ import { ChatPanel } from "../../components/chat-panel";
 import { DashboardPreview } from "../../components/dashboard-preview";
 import { PublishDialog } from "../../components/publish-dialog";
 import { AppHeader } from "../../components/app-header";
-import type { SDMXDashboardConfig } from "@sdmx-surfer/core/types";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 import { useConfigHistory } from "../../lib/use-config-history";
 import {
   generateSessionId,
@@ -26,7 +26,7 @@ import {
 } from "@sdmx-surfer/core/internal/session";
 import { getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard-text";
 import { extractDashboardConfig } from "@sdmx-surfer/core/internal/dashboard-messages";
-import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "@sdmx-surfer/core/chat-ui";
+import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "@sdmx-surfer/core/assistant/ui";
 import { PLATFORM_MODELS } from "@sdmx-surfer/core/internal/platform-models";
 import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/agent-event-schema";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";

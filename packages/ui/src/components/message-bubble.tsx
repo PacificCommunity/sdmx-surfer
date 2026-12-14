@@ -3,7 +3,7 @@
 import { Fragment } from "react";
 import type { UIMessage } from "ai";
 import Markdown from "react-markdown";
-import { PREVIEW_REPAIR_PREFIX } from "@sdmx-surfer/core/chat-ui";
+import { PREVIEW_REPAIR_PREFIX } from "@sdmx-surfer/core/assistant/ui";
 import { useSurferProfile } from "./surfer-profile";
 
 // What each tool call means to someone who has never heard of SDMx. A tool
