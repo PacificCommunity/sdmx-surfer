@@ -143,6 +143,7 @@ async function check(appDir: string, withEnvironment: boolean): Promise<number> 
     for (const problem of report.problems) console.error("environment: " + problem);
     for (const warning of report.warnings) console.warn("warning: " + warning);
     failures += report.problems.length;
+    console.log("note: the sign-in page and root layout read their settings (OAuth ids, email proof, UNVERIFIED_SIGNUP_DOMAINS, BOT_PROTECTION) when the app builds; changing them needs a rebuild.");
   }
 
   if (failures > 0) return 1;

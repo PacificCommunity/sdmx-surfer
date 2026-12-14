@@ -12,6 +12,8 @@ These are the environment variables Data Surfer reads: core, the UI package and 
 
 The list is data in `packages/core/src/environment-variables.ts`. `tests/environment-variables.test.ts` reads every environment read in the packages and the apps' own modules with the TypeScript parser, and fails when the code reads a name the list does not have, when the list has a name nothing reads, or when this page and the list disagree. Variables read only by an organisation's own scripts are not part of the API and are not listed.
 
+**Some settings are fixed when the app builds.** The sign-in page and the root layout are rendered once, during the build, so the variables they read take effect only after a rebuild and redeploy: the OAuth client ids (`AUTH_GOOGLE_ID`, `AUTH_MICROSOFT_ENTRA_ID_ID`, `AUTH_GITHUB_ID`, which decide the sign-in buttons), email-proof sign-up (`INBOUND_EMAIL_DOMAIN`, `RESEND_WEBHOOK_SECRET`, `RESEND_RECEIVING_API_KEY`), `UNVERIFIED_SIGNUP_DOMAINS`, and `BOT_PROTECTION` (the bot-protection meta tag). The server checks behind them read the environment per request, so a deployment changed without a rebuild shows a sign-in page that disagrees with what the server accepts.
+
 "Secret" marks a credential: keep it in the host's secret store, never in the repository. `surfer check --env` checks what a deployment needs; run it after changing anything here.
 
 ```bash
@@ -56,7 +58,7 @@ What the environment chooses of the services a deployment runs on, for each part
 |---|---|---|---|
 | `DATABASE_DRIVER` | `neon-http` (Neon's HTTP API) or `postgres` (a `pg` pool of at most 10 connections). | `neon-http` for a `*.neon.tech` host, else `postgres` | no |
 | `EMAIL_TRANSPORT` | Outgoing email: `resend`, `smtp` or `log`. | `resend` with `RESEND_API_KEY`, `smtp` with `SMTP_URL`, else `log` | no |
-| `BOT_PROTECTION` | Bot check on self-service sign-up, when the app's `surfer.stack.ts` leaves it to the environment: `vercel-botid` or `off`. Read at run time. | `vercel-botid` on Vercel, else `off` | no |
+| `BOT_PROTECTION` | Bot check on self-service sign-up, when the app's `surfer.stack.ts` leaves it to the environment: `vercel-botid` or `off`. Read when the app builds: a change needs a rebuild and redeploy. | `vercel-botid` on Vercel, else `off` | no |
 | `MODEL_GATEWAY` | How the platform model is reached: `vercel`, `openrouter`, `cloudflare` or `direct`. | `vercel` with `USE_AI_GATEWAY=1` and `AI_GATEWAY_API_KEY`, else `direct` | no |
 | `PLATFORM_MODEL` | The model a user without a key of their own gets, as `<provider>/<model>`. | `openai/gpt-6.1-terra` on `vercel` and `openrouter`, else `anthropic/claude-sonnet-5-5` | no |
 

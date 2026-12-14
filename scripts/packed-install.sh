@@ -50,14 +50,14 @@ copy_app() {
   local app="$1" dest="$2"
   case "$app" in
     reference)
-      rsync -a --exclude node_modules --exclude .next --exclude tsconfig.tsbuildinfo "$REPO/apps/reference/" "$dest/"
+      rsync -a --exclude node_modules --exclude .next --exclude tsconfig.tsbuildinfo --exclude next-env.d.ts "$REPO/apps/reference/" "$dest/"
       ;;
     pdh)
       mkdir -p "$dest"
       rsync -a --exclude .next \
         "$REPO"/{app,profiles,content,public,models} \
         "$REPO"/{surfer.config.ts,surfer.agent.ts,surfer.stack.ts,surfer.routes.ts,next.config.ts,proxy.ts,instrumentation-client.ts} \
-        "$REPO"/{postcss.config.mjs,tsconfig.json,next-env.d.ts,package.json,vercel.json} \
+        "$REPO"/{postcss.config.mjs,tsconfig.json,package.json,vercel.json} \
         "$dest/"
       ;;
     *) fail "unknown app $app (reference or pdh)" ;;
@@ -108,6 +108,9 @@ check_app() {
   css="$(cat "$dir"/.next/static/css/*.css)"
   grep -q -- "--color-primary" <<<"$css" || fail "$app: UI's tokens are missing from the CSS"
   grep -q "sdmx-scope" <<<"$css" || fail "$app: UI's dashboard rules are missing from the CSS"
+  # A utility used only by a UI package component: proves the app's
+  # @source scanning reaches into the installed package.
+  grep -qF -- "lg\\:w-\\[46\\%\\]" <<<"$css" || fail "$app: utilities from UI package components are missing from the CSS"
   if [ "$app" = pdh ]; then
     grep -q "snapshot-value" <<<"$css" || fail "pdh: the plugin's CSS is missing"
   fi
