@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPluginEnabled, NAVIGATION } from "@sdmx-surfer/core/deployment";
+import { isPluginEnabled, NAVIGATION } from "@sdmx-surfer/core/internal/deployment";
 import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { checkedPlugins } from "@sdmx-surfer/core/internal/plugins";
 import { PLUGIN_API_VERSION, type NavContribution, type SurferPlugin } from "@sdmx-surfer/core/plugin";
@@ -20,7 +20,7 @@ const ids = (items: readonly NavContribution[]) => items.map((item) => item.id);
 describe("plugin checks", () => {
   it("refuse a plugin written for another plugin API", () => {
     expect(() => checkedPlugins([plugin("maps", [], PLUGIN_API_VERSION + 1)])).toThrow(
-      "Plugin maps was written for plugin API " + (PLUGIN_API_VERSION + 1) + "; this core provides " + PLUGIN_API_VERSION,
+      "Plugin maps in profile.plugins was written for plugin API " + (PLUGIN_API_VERSION + 1) + "; this core provides " + PLUGIN_API_VERSION,
     );
   });
 

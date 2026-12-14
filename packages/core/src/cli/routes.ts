@@ -8,10 +8,14 @@
 //   - instrumentation-client.ts, which loads the browser half of the
 //     stack's bot protection, when it has one;
 //   - the alias entries of compilerOptions.paths in tsconfig.json: the
-//     modules the app supplies to core and its extensions. Sync owns the
-//     entries it derives and any other "@sdmx-surfer/" entry (a stale one,
-//     left by an extension the app dropped); the app's own, such as "@/*",
-//     are kept as they are.
+//     modules the app supplies to core and its extensions. Sync records the
+//     entries it writes under "surfer.generatedPaths" in tsconfig.json,
+//     which TypeScript ignores. It owns every "@sdmx-surfer/" entry, a scope
+//     reserved to the packages' modules, and every other entry it recorded,
+//     while unchanged: those it rewrites, and removes once no extension
+//     supplies them (an extension the app dropped). The app's own, such as
+//     "@/*", are kept as they are; one under the name of an extension's
+//     module stops sync and check rather than being replaced.
 //
 // Every file this writes starts with GENERATED_HEADER (CSS_GENERATED_HEADER
 // in a stylesheet). Sync writes the files the manifests describe and deletes
@@ -54,6 +58,8 @@ export interface RouteDifference {
   path: string;
   /** missing: not on disk; differs: on disk with other content; stale: generated but no longer listed. */
   problem: "missing" | "differs" | "stale";
+  /** What differs inside the file, when the path alone does not say: for tsconfig.json, which aliases. */
+  detail?: string;
 }
 
 const SEGMENT_KEYS: ReadonlyArray<keyof SegmentConfig> = ["runtime", "dynamic", "maxDuration", "revalidate"];
@@ -245,14 +251,29 @@ export function planRouteFiles(routes: AppRoutes, stack: SurferStack): PlannedFi
   return planned;
 }
 
-/** The compilerOptions.paths entries sync owns: each module the app supplies, as "./file". */
+/** The compilerOptions.paths entries sync writes: each module the app supplies, as "./file". */
 export function tsconfigPaths(routes: AppRoutes): Record<string, string[]> {
   return Object.fromEntries(Object.entries(appModules(routes)).map(([name, file]) => [name, ["./" + file]]));
 }
 
+type TsconfigPaths = Readonly<Record<string, unknown>>;
+
 interface TsconfigJson {
-  compilerOptions?: { paths?: Record<string, unknown>; [option: string]: unknown };
+  compilerOptions?: { paths?: TsconfigPaths; [option: string]: unknown };
+  /**
+   * Sync's own field, which TypeScript ignores. generatedPaths: the paths
+   * entries sync last wrote. Outside the packages' scope a name such as
+   * "@example/words" can be the app's alias as well as an extension's
+   * module, and only this record tells sync which entries are its own.
+   */
+  surfer?: { generatedPaths?: TsconfigPaths; [field: string]: unknown };
   [field: string]: unknown;
+}
+
+function checkObject(value: unknown, what: string): void {
+  if (value !== undefined && (typeof value !== "object" || value === null || Array.isArray(value))) {
+    throw new Error(TSCONFIG + ": " + what + " must be an object");
+  }
 }
 
 /** The app's tsconfig.json, or null when it has none. */
@@ -268,38 +289,81 @@ function readTsconfig(appDir: string): TsconfigJson | null {
         (error instanceof Error ? error.message : String(error)),
     );
   }
-  const paths = config.compilerOptions?.paths;
-  if (paths !== undefined && (typeof paths !== "object" || paths === null || Array.isArray(paths))) {
-    throw new Error(TSCONFIG + ": compilerOptions.paths must be an object");
-  }
+  checkObject(config.compilerOptions?.paths, "compilerOptions.paths");
+  checkObject(config.surfer, "surfer");
+  checkObject(config.surfer?.generatedPaths, "surfer.generatedPaths");
   return config;
 }
 
-/** Whether sync owns a paths entry: one it derives, or any other in the packages' scope (a stale one). */
-function ownsPath(name: string, derived: Readonly<Record<string, unknown>>): boolean {
-  return name in derived || name.startsWith(SURFER_SCOPE);
+/** Whether two paths targets are the same, as JSON: arrays of strings in the app's file. */
+function sameTarget(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Whether the app's tsconfig paths differ from ROUTES in the entries sync owns. */
-function tsconfigDiffers(config: TsconfigJson, routes: AppRoutes): boolean {
-  const current = config.compilerOptions?.paths ?? {};
-  const derived = tsconfigPaths(routes);
-  const owned = Object.keys(current).filter((name) => ownsPath(name, derived));
-  return (
-    owned.length !== Object.keys(derived).length ||
-    Object.entries(derived).some(([name, target]) => JSON.stringify(current[name]) !== JSON.stringify(target))
+/**
+ * The paths entries sync owns: any in the packages' scope, and any other it
+ * recorded writing, while unchanged. An entry the app changed is the app's.
+ */
+function ownedPaths(config: TsconfigJson | null): Set<string> {
+  const current = config?.compilerOptions?.paths ?? {};
+  const recorded = config?.surfer?.generatedPaths ?? {};
+  return new Set(
+    Object.keys(current).filter(
+      (name) => name.startsWith(SURFER_SCOPE) || (Object.hasOwn(recorded, name) && sameTarget(current[name], recorded[name])),
+    ),
   );
 }
 
-/** The app's tsconfig.json with sync's paths: the app's own entries first, as they were, then the derived ones. */
+/** Throws when a module the app supplies would replace a paths entry that is the app's own. */
+function checkAliasCollisions(config: TsconfigJson | null, routes: AppRoutes): void {
+  const current = config?.compilerOptions?.paths ?? {};
+  const owned = ownedPaths(config);
+  const taken = Object.keys(tsconfigPaths(routes)).filter((name) => Object.hasOwn(current, name) && !owned.has(name));
+  if (taken.length > 0) {
+    throw new Error(
+      TSCONFIG + "'s paths entries " + taken.join(", ") + " are the app's own (`surfer routes sync` did not write " +
+        "them, or they changed since), and an extension supplies modules under those names; rename or remove the entries, then sync",
+    );
+  }
+}
+
+/** How the app's tsconfig paths differ from ROUTES in the entries sync owns, and from its record; empty when they match. */
+function tsconfigProblems(config: TsconfigJson, routes: AppRoutes): string[] {
+  const current = config.compilerOptions?.paths ?? {};
+  const recorded = config.surfer?.generatedPaths ?? {};
+  const derived = tsconfigPaths(routes);
+  const problems: string[] = [];
+  for (const [name, target] of Object.entries(derived)) {
+    if (!Object.hasOwn(current, name)) problems.push("missing alias " + name);
+    else if (!sameTarget(current[name], target)) problems.push("alias " + name + " differs");
+  }
+  for (const name of ownedPaths(config)) {
+    if (!Object.hasOwn(derived, name)) problems.push("stale alias " + name);
+  }
+  const recordMatches =
+    Object.keys(recorded).length === Object.keys(derived).length &&
+    Object.entries(derived).every(([name, target]) => Object.hasOwn(recorded, name) && sameTarget(recorded[name], target));
+  if (!recordMatches) problems.push("surfer.generatedPaths differs");
+  return problems;
+}
+
+/**
+ * The app's tsconfig.json with sync's paths: the app's own entries first, as
+ * they were, then the derived ones, which become the record.
+ */
 function renderTsconfig(config: TsconfigJson | null, routes: AppRoutes): string {
   const derived = tsconfigPaths(routes);
   const current = config?.compilerOptions?.paths ?? {};
+  const owned = ownedPaths(config);
   const paths = {
-    ...Object.fromEntries(Object.entries(current).filter(([name]) => !ownsPath(name, derived))),
+    ...Object.fromEntries(Object.entries(current).filter(([name]) => !owned.has(name))),
     ...derived,
   };
-  const next: TsconfigJson = { ...config, compilerOptions: { ...config?.compilerOptions, paths } };
+  const next: TsconfigJson = {
+    ...config,
+    compilerOptions: { ...config?.compilerOptions, paths },
+    surfer: { ...config?.surfer, generatedPaths: derived },
+  };
   return JSON.stringify(next, null, 2) + "\n";
 }
 
@@ -386,6 +450,8 @@ export function checkRoutes(appDir: string, routes: AppRoutes, stack: SurferStac
   if (missing.length > 0) {
     throw new Error("Modules the app supplies, not found in the app: " + missing.join(", "));
   }
+  const tsconfig = readTsconfig(appDir);
+  checkAliasCollisions(tsconfig, routes);
   const planned = planRouteFiles(routes, stack);
   const exposed = appRoutesMadePublic(appDir, routes, new Set(planned.map((file) => file.path)));
   if (exposed.length > 0) {
@@ -401,9 +467,11 @@ export function checkRoutes(appDir: string, routes: AppRoutes, stack: SurferStac
   for (const path of generatedFilesOnDisk(appDir)) {
     if (!plannedPaths.has(path)) differences.push({ path, problem: "stale" });
   }
-  const tsconfig = readTsconfig(appDir);
   if (tsconfig === null) differences.push({ path: TSCONFIG, problem: "missing" });
-  else if (tsconfigDiffers(tsconfig, routes)) differences.push({ path: TSCONFIG, problem: "differs" });
+  else {
+    const problems = tsconfigProblems(tsconfig, routes);
+    if (problems.length > 0) differences.push({ path: TSCONFIG, problem: "differs", detail: problems.join("; ") });
+  }
   return differences;
 }
 

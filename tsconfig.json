@@ -54,5 +54,24 @@
     "node_modules",
     "scripts/**",
     "apps/**"
-  ]
+  ],
+  "surfer": {
+    "generatedPaths": {
+      "@sdmx-surfer/profile": [
+        "./surfer.config.ts"
+      ],
+      "@sdmx-surfer/agent-profile": [
+        "./surfer.agent.ts"
+      ],
+      "@sdmx-surfer/stack": [
+        "./surfer.stack.ts"
+      ],
+      "@sdmx-surfer/country-snapshots-content": [
+        "./content/country-snapshots/index.ts"
+      ],
+      "@sdmx-surfer/country-snapshots-copy": [
+        "./content/country-snapshots/copy.ts"
+      ]
+    }
+  }
 }

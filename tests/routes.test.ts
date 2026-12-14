@@ -265,22 +265,101 @@ describe("routes sync", () => {
       }),
     );
     const routes = app([chat]);
-    expect(checkRoutes(appDir, routes, BARE)).toContainEqual({ path: "tsconfig.json", problem: "differs" });
+    expect(checkRoutes(appDir, routes, BARE)).toContainEqual({
+      path: "tsconfig.json",
+      problem: "differs",
+      detail:
+        "alias @sdmx-surfer/profile differs; missing alias @sdmx-surfer/agent-profile; missing alias @sdmx-surfer/stack; " +
+        "stale alias @sdmx-surfer/country-snapshots-content; surfer.generatedPaths differs",
+    });
 
     syncRoutes(appDir, routes, BARE);
+    const derived = {
+      "@sdmx-surfer/profile": ["./surfer.config.ts"],
+      "@sdmx-surfer/agent-profile": ["./surfer.agent.ts"],
+      "@sdmx-surfer/stack": ["./surfer.stack.ts"],
+    };
     expect(tsconfig()).toEqual({
-      compilerOptions: {
-        strict: true,
-        paths: {
-          "@/*": ["./*"],
-          "@sdmx-surfer/profile": ["./surfer.config.ts"],
-          "@sdmx-surfer/agent-profile": ["./surfer.agent.ts"],
-          "@sdmx-surfer/stack": ["./surfer.stack.ts"],
-        },
-      },
+      compilerOptions: { strict: true, paths: { "@/*": ["./*"], ...derived } },
       include: ["**/*.ts"],
+      surfer: { generatedPaths: derived },
     });
     expect(checkRoutes(appDir, routes, BARE)).toEqual([]);
+  });
+
+  describe("an extension's aliases outside the packages' scope", () => {
+    const CORE_PATHS = {
+      "@sdmx-surfer/profile": ["./surfer.config.ts"],
+      "@sdmx-surfer/agent-profile": ["./surfer.agent.ts"],
+      "@sdmx-surfer/stack": ["./surfer.stack.ts"],
+    };
+    const withWords = (modules: Record<string, string>): AppRoutes => ({
+      ...app([chat]),
+      extensions: [mapsExtension({ modules })],
+    });
+    const paths = () => tsconfig().compilerOptions.paths;
+
+    beforeEach(() => {
+      writeFileSync(join(appDir, "words.ts"), "export {};\n");
+      writeFileSync(join(appDir, "lexicon.ts"), "export {};\n");
+      writeFileSync(
+        join(appDir, "tsconfig.json"),
+        JSON.stringify({ compilerOptions: { paths: { "@/*": ["./*"], "@example/dictionary": ["./dictionary.ts"] } } }),
+      );
+    });
+
+    it("are written on install, replaced on rename and removed with the extension, leaving the app's own", () => {
+      syncRoutes(appDir, withWords({ "@example/words": "words.ts" }), BARE);
+      expect(paths()["@example/words"]).toEqual(["./words.ts"]);
+
+      const renamed = withWords({ "@example/lexicon": "lexicon.ts" });
+      expect(checkRoutes(appDir, renamed, BARE)).toEqual([
+        {
+          path: "tsconfig.json",
+          problem: "differs",
+          detail: "missing alias @example/lexicon; stale alias @example/words; surfer.generatedPaths differs",
+        },
+      ]);
+      syncRoutes(appDir, renamed, BARE);
+      expect(paths()).toEqual({
+        "@/*": ["./*"],
+        "@example/dictionary": ["./dictionary.ts"],
+        ...CORE_PATHS,
+        "@example/lexicon": ["./lexicon.ts"],
+      });
+
+      const removed = app([chat]);
+      expect(checkRoutes(appDir, removed, BARE)).toContainEqual({
+        path: "tsconfig.json",
+        problem: "differs",
+        detail: "stale alias @example/lexicon; surfer.generatedPaths differs",
+      });
+      syncRoutes(appDir, removed, BARE);
+      expect(paths()).toEqual({ "@/*": ["./*"], "@example/dictionary": ["./dictionary.ts"], ...CORE_PATHS });
+      expect(tsconfig().surfer).toEqual({ generatedPaths: CORE_PATHS });
+      expect(checkRoutes(appDir, removed, BARE)).toEqual([]);
+    });
+
+    it("never replace an alias the app wrote or changed, and stop sync before it writes anything", () => {
+      const before = readFileSync(join(appDir, "tsconfig.json"), "utf8");
+      const dictionary = withWords({ "@example/dictionary": "words.ts" });
+      expect(() => syncRoutes(appDir, dictionary, BARE)).toThrow(
+        "tsconfig.json's paths entries @example/dictionary are the app's own",
+      );
+      expect(readFileSync(join(appDir, "tsconfig.json"), "utf8")).toBe(before);
+      expect(existsSync(join(appDir, "app/maps/page.tsx"))).toBe(false);
+
+      // An alias sync wrote becomes the app's once the app points it elsewhere.
+      const words = withWords({ "@example/words": "words.ts" });
+      syncRoutes(appDir, words, BARE);
+      const config = tsconfig();
+      config.compilerOptions.paths["@example/words"] = ["./lexicon.ts"];
+      writeFileSync(join(appDir, "tsconfig.json"), JSON.stringify(config));
+      expect(() => checkRoutes(appDir, words, BARE)).toThrow("tsconfig.json's paths entries @example/words are the app's own");
+      syncRoutes(appDir, app([chat]), BARE);
+      expect(paths()["@example/words"]).toEqual(["./lexicon.ts"]);
+      expect(checkRoutes(appDir, app([chat]), BARE)).toEqual([]);
+    });
   });
 
   it("refuses a tsconfig.json it cannot rewrite faithfully", () => {
@@ -299,6 +378,17 @@ describe("plugins and their extensions", () => {
     );
     expect(() => checkPluginRoutes(createDeployment({ ...profile, plugins: [] }), PDH_ROUTES)).toThrow(
       "Extensions of plugins the profile does not list: countrysnapshots",
+    );
+  });
+
+  it("refuses an extension whose own plugin object was written for another plugin API, though the profile's is current", () => {
+    const [snapshots] = PDH_ROUTES.extensions;
+    // An extension package built against plugin API 1, bringing its own plugin object.
+    const oldPlugin: SurferPlugin = { id: "countrysnapshots", name: "Country Snapshots", apiVersion: 1, nav: [] };
+    const old: AppRoutes = { ...PDH_ROUTES, extensions: [{ ...snapshots, plugin: oldPlugin }] };
+    expect(() => checkPluginRoutes(deployment, old)).toThrow(
+      "Plugin countrysnapshots in ROUTES.extensions (surfer.routes.ts) was written for plugin API 1; this core provides " +
+        PLUGIN_API_VERSION,
     );
   });
 

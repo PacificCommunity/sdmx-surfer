@@ -43,5 +43,18 @@
   ],
   "exclude": [
     "node_modules"
-  ]
+  ],
+  "surfer": {
+    "generatedPaths": {
+      "@sdmx-surfer/profile": [
+        "./surfer.config.ts"
+      ],
+      "@sdmx-surfer/agent-profile": [
+        "./surfer.agent.ts"
+      ],
+      "@sdmx-surfer/stack": [
+        "./surfer.stack.ts"
+      ]
+    }
+  }
 }

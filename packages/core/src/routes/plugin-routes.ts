@@ -2,6 +2,7 @@
 // when Next starts and by `surfer check`.
 
 import type { Deployment } from "../deployment-config";
+import { checkPlugin } from "../plugins";
 import type { AppRoutes } from "./types";
 
 /**
@@ -10,7 +11,9 @@ import type { AppRoutes } from "./types";
  * do not exist, and an extension without its plugin serves pages the
  * deployment switched off. Each extension's routes must be its own plugin's,
  * and plugin routes come only through an extension, so the plugin's modules
- * and styles come with them.
+ * and styles come with them. The extension's plugin is checked against the
+ * plugin API like the profile's: an extension package can bring its own
+ * plugin object, older than the one the profile lists.
  */
 export function checkPluginRoutes(deployment: Deployment, routes: AppRoutes): void {
   for (const manifest of routes.manifests) {
@@ -23,6 +26,7 @@ export function checkPluginRoutes(deployment: Deployment, routes: AppRoutes): vo
   }
   const extended = new Set<string>();
   for (const { plugin, routes: manifest } of routes.extensions) {
+    checkPlugin(plugin, "ROUTES.extensions (surfer.routes.ts)");
     if (manifest.plugin !== plugin.id) {
       throw new Error(
         "The extension of plugin " + plugin.id + " brings routes for " +
