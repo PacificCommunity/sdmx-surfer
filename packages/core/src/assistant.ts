@@ -1,4 +1,4 @@
-// The assistant workflow: request handlers for an assistant an extension
+// The assistant workflow: the request handler for an assistant an extension
 // offers next to the builder's own (Country Snapshots' chat is one). The
 // extension supplies what makes its assistant its own: how to read a request,
 // its system messages and tools, its step limit, its daily turn cap and the
@@ -6,20 +6,16 @@
 //
 //   1. same-origin check (403), signed-in user (401), the chat kill switch;
 //   2. the global AI budget (503), then the extension's daily turn cap (429);
-//   3. the request, read by the extension; a malformed one is a 500 below;
+//   3. the request, read by the extension; a malformed one is refused (400)
+//      without a usage row, so it costs no turn;
 //   4. the conversation, repaired after a database round-trip and validated
 //      as UIMessages;
 //   5. the gateway's tools, narrowed to the model-facing set and guarded by
 //      the deployment's providers, and core's system prompt, handed to the
 //      extension's setup;
-//   6. the user's model, a step-limited stream, usage and cost recorded, the
-//      conversation kept in a session the user owns.
-//
-// The warm handler primes the provider's prompt cache with the same prefix
-// (tools, then system messages up to the cache breakpoint) so a person's
-// first turn already reads it. Both handlers build the setup context the same
-// way (setupContext), so a warm and a turn that set up the same mode send a
-// byte-identical prefix.
+//   6. the user's model, a step-limited stream, usage and cost recorded as
+//      each step ends (so a failed or aborted turn still counts what it
+//      spent), the conversation kept in a session the user owns.
 //
 // The deployment and agent profile are arguments: the extension's route
 // passes the app's.
@@ -27,13 +23,11 @@
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
-  generateText,
   isStepCount,
   streamText,
   toUIMessageStream,
   validateUIMessages,
   type LanguageModelUsage,
-  type ProviderMetadata,
   type SystemModelMessage,
   type ToolSet,
   type UIMessage,
@@ -46,7 +40,6 @@ import { createRequestLogger } from "./logger";
 import { sharedMcpTools } from "./mcp-client";
 import { filterMcpTools } from "./mcp-tool-policy";
 import { getModelForUser, STREAM_TIMEOUT } from "./model-router";
-import type { ModelConfig } from "./model-router";
 import { saveConversationTurn } from "./owned-session";
 import type { SurferAgentProfile } from "./profile/types";
 import { sanitizeToolInputs } from "./sanitize-messages";
@@ -100,24 +93,6 @@ export interface AssistantChatOptions {
   read(body: unknown): AssistantTurn;
 }
 
-/** One warm request, as the extension read it. */
-export interface AssistantWarm {
-  /** The prefix being warmed: each mode has its own tools and so its own cache entry. */
-  mode: string;
-  setup(context: AssistantContext): AssistantPrefix;
-}
-
-export interface AssistantWarmOptions {
-  /** Prefix of the handler's log lines, e.g. "country-snapshots/warm". */
-  name: string;
-  deployment: Deployment;
-  agentProfile: SurferAgentProfile;
-  /** One warm per mode per this many milliseconds; keep it under the cache's lifetime. */
-  debounceMs: number;
-  /** Reads the request body; throws when it is malformed. */
-  read(body: unknown): AssistantWarm;
-}
-
 async function setupContext(deployment: Deployment, agentProfile: SurferAgentProfile): Promise<AssistantContext> {
   // filterMcpTools types a narrowed map as Partial; every name it keeps has a tool.
   const gatewayTools: ToolSet = {};
@@ -144,19 +119,6 @@ async function admit(req: Request): Promise<{ userId: string } | Response> {
 function lastUserText(messages: readonly UIMessage[]): string {
   const lastUser = messages.filter((message) => message.role === "user").pop();
   return lastUser?.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join(" ") ?? "";
-}
-
-/** The platform's cost for the turn, summed over its steps; null when no step had one. */
-function turnCostUsd(
-  modelConfig: ModelConfig,
-  steps: ReadonlyArray<{ providerMetadata: ProviderMetadata | undefined; usage: LanguageModelUsage }>,
-): number | null {
-  let total: number | null = null;
-  for (const step of steps) {
-    const cost = modelConfig.stepCostUsd(step);
-    if (cost !== null) total = (total ?? 0) + cost;
-  }
-  return total;
 }
 
 /**
@@ -198,13 +160,19 @@ export function assistantChatHandler(options: AssistantChatOptions): (req: Reque
       }
     }
 
+    let turn: AssistantTurn;
+    try {
+      turn = options.read(await req.json());
+    } catch {
+      return Response.json({ error: "invalid request" }, { status: 400 });
+    }
+
     // usage_logs.session_id is a foreign key to dashboard_sessions, and the
     // conversation's row is only written after the log is flushed, so the log
     // is not tied to it.
     const logger = createRequestLogger(userId, "anonymous");
 
     try {
-      const turn = options.read(await req.json());
       const messages = await validateUIMessages<UIMessage>({ messages: sanitizeToolInputs(turn.messages) });
       logger.setUserMessage(lastUserText(messages));
       const modelMessages = await convertToModelMessages(messages, { ignoreIncompleteToolCalls: true });
@@ -222,6 +190,9 @@ export function assistantChatHandler(options: AssistantChatOptions): (req: Reque
         timeout: STREAM_TIMEOUT,
         tools,
         stopWhen: isStepCount(maxSteps),
+        // Each completed step is recorded as it ends: onError and onAbort
+        // flush the row too, with what the platform already paid.
+        onStepEnd: (step) => logger.recordStep(modelConfig.stepCost(step), step.usage),
         onEnd: async ({ steps, usage }) => {
           // read ≫ write on later turns means the cache breakpoint works.
           const cache = cacheTokens(usage);
@@ -231,8 +202,7 @@ export function assistantChatHandler(options: AssistantChatOptions): (req: Reque
                 " uncached=" + cache.uncached + " across " + steps.length + " steps",
             );
           }
-          logger.setCostUsd(turnCostUsd(modelConfig, steps));
-          await logger.flush({ input: usage.inputTokens ?? 0, output: usage.outputTokens ?? 0 });
+          await logger.flush();
 
           if (!turn.conversation) return;
           // The reply is stored as a UIMessage like the client's own messages:
@@ -258,12 +228,12 @@ export function assistantChatHandler(options: AssistantChatOptions): (req: Reque
         onError: async ({ error }) => {
           console.error("[" + name + "] streamText error", error);
           logger.recordError(error instanceof Error ? error.message : String(error));
-          await logger.flush().catch(() => {});
+          await logger.flush();
         },
         // The AI SDK calls onAbort, not onEnd, when the client disconnects
         // mid-stream, e.g. on navigating away while the assistant replies.
         onAbort: async () => {
-          await logger.flush().catch(() => {});
+          await logger.flush();
         },
       });
 
@@ -273,66 +243,6 @@ export function assistantChatHandler(options: AssistantChatOptions): (req: Reque
       logger.recordError(error instanceof Error ? error.message : String(error));
       await logger.flush();
       return Response.json({ error: "The chat request failed. Please try again." }, { status: 500 });
-    }
-  };
-}
-
-/**
- * POST handler that pre-warms the provider's prompt cache for an assistant,
- * so a person's first turn already reads the cached prefix. The cache is
- * keyed on the byte-exact prefix and shared by everyone on the platform key;
- * a cold warm pays the cache write the first turn would have paid, a refresh
- * costs a cache read and one output token.
- *
- * Sign-in is required, and one warm per mode per `debounceMs` absorbs reload
- * spam. The debounce is held per instance: on Fluid Compute instances are
- * reused, so it absorbs most duplicates, and parallel instances warming once
- * each is harmless (the second write is a cache hit).
- */
-export function assistantWarmHandler(options: AssistantWarmOptions): (req: Request) => Promise<Response> {
-  const { name, deployment, agentProfile, debounceMs } = options;
-  const lastWarmAt = new Map<string, number>();
-
-  return async (req) => {
-    const admitted = await admit(req);
-    if (admitted instanceof Response) return admitted;
-
-    let warm: AssistantWarm;
-    try {
-      warm = options.read(await req.json());
-    } catch {
-      return Response.json({ error: "invalid mode" }, { status: 400 });
-    }
-    const { mode } = warm;
-
-    const now = Date.now();
-    if (now - (lastWarmAt.get(mode) ?? 0) < debounceMs) {
-      return Response.json({ warmed: false, reason: "debounced" });
-    }
-    lastWarmAt.set(mode, now);
-
-    try {
-      const { instructions, tools } = warm.setup(await setupContext(deployment, agentProfile));
-      const modelConfig = await getModelForUser(admitted.userId);
-
-      const result = await generateText({
-        model: modelConfig.model,
-        instructions,
-        messages: [{ role: "user", content: "." }],
-        providerOptions: modelConfig.providerOptions || {},
-        tools,
-        maxOutputTokens: 1,
-      });
-
-      const cache = cacheTokens(result.usage);
-      console.info("[" + name + "] mode=" + mode + " cacheRead=" + cache.read + " cacheWrite=" + cache.write);
-      return Response.json({ warmed: true, mode, cacheRead: cache.read, cacheWrite: cache.write });
-    } catch (error) {
-      // A failed warm never reaches the user: the first turn pays the cache
-      // write as it would have anyway. Allow a retry before the window ends.
-      console.warn("[" + name + "] failed", error);
-      lastWarmAt.delete(mode);
-      return Response.json({ warmed: false, reason: "error" });
     }
   };
 }

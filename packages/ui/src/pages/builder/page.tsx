@@ -27,8 +27,9 @@ import {
 import { getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard-text";
 import { extractDashboardConfig } from "@sdmx-surfer/core/internal/dashboard-messages";
 import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "@sdmx-surfer/core/assistant/ui";
-import { PLATFORM_MODELS } from "@sdmx-surfer/core/internal/platform-models";
 import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/agent-event-schema";
+import type { ModelOption } from "@sdmx-surfer/core/internal/model-options";
+import { modelUnavailableMessage } from "@sdmx-surfer/core/internal/model-options";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 
@@ -98,22 +99,6 @@ function syncDashboardConfigIntoMessages(
   ];
 }
 
-interface ModelOption {
-  provider: string;
-  model: string;
-  label: string;
-}
-
-// Placeholder until /api/settings/keys resolves on mount, after which the
-// server's list replaces it. Gateway deployments list the platform models in
-// catalogue order, so starting on the first one keeps the picker from
-// flashing another model while the list loads.
-const FALLBACK_OPTION: ModelOption = {
-  provider: PLATFORM_MODELS[0].providerId,
-  model: PLATFORM_MODELS[0].modelId,
-  label: PLATFORM_MODELS[0].label,
-};
-
 export default function BuilderPage() {
   const [sessionId, setSessionId] = useState<string>("");
   const [sessionLoaded, setSessionLoaded] = useState(false);
@@ -127,8 +112,11 @@ export default function BuilderPage() {
   const [authorDisplayName, setAuthorDisplayName] = useState<string | null>(null);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [publishBusy, setPublishBusy] = useState(false);
-  const [availableModels, setAvailableModels] = useState<ModelOption[]>([FALLBACK_OPTION]);
-  const [selectedModel, setSelectedModel] = useState<ModelOption>(FALLBACK_OPTION);
+  // Null until /api/settings/keys answers. No choice yet sends no model, so
+  // the server's default applies (the user's most recent key, else the
+  // platform's default).
+  const [availableModels, setAvailableModels] = useState<ModelOption[] | null>(null);
+  const [selectedModel, setSelectedModel] = useState<ModelOption | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autosaveSessionRef = useRef<string | null>(null);
   const pendingPreviewErrorRef = useRef<string | null>(null);
@@ -197,10 +185,15 @@ export default function BuilderPage() {
             previewError: outgoingPreviewErrorRef.current ?? undefined,
             dataflowContext: ctx ?? undefined,
             currentConfig: history[pointer] ?? undefined,
-            modelOverride: {
-              provider: selectedModelRef.current.provider,
-              model: selectedModelRef.current.model,
-            },
+            // The option's route goes with it, so the server never changes
+            // who pays for a pair offered on both routes.
+            modelOverride: selectedModelRef.current === null
+              ? undefined
+              : {
+                  source: selectedModelRef.current.source,
+                  provider: selectedModelRef.current.provider,
+                  model: selectedModelRef.current.model,
+                },
           },
           headers: {
             ...(typeof headers === "object" && headers !== null && !Array.isArray(headers) ? headers : {}),
@@ -230,74 +223,30 @@ export default function BuilderPage() {
   const statusRef = useRef(status);
   statusRef.current = status;
 
-  // ── Load available models on mount ──
-  useEffect(() => {
+  // ── The picker's options: on mount, and again when the chat refuses a route ──
+  const loadModels = useCallback(() => {
     fetch("/api/settings/keys")
       .then((r) => r.json())
-      .then((data) => {
-        const models: ModelOption[] = [];
-
-        // Platform-tier models available to everyone. Server filters the
-        // catalog by what's actually reachable in the current env.
-        const platform = (data.platformModels ?? []) as Array<{
-          providerId: string;
-          modelId: string;
-          label: string;
-        }>;
-        for (const m of platform) {
-          models.push({
-            provider: m.providerId,
-            model: m.modelId,
-            label: m.label,
-          });
-        }
-        if (models.length === 0) models.push(FALLBACK_OPTION);
-
-        // BYOK models layered on top — per-provider model lists remain
-        // available when the user has added their own key.
-        const BYOK_MODELS: Record<string, Array<{ id: string; label: string }>> = {
-          anthropic: [
-            { id: "claude-haiku-4-5", label: "Claude Haiku 4.5 (BYOK)" },
-            { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6 (BYOK)" },
-            { id: "claude-opus-4-6", label: "Claude Opus 4.6 (BYOK)" },
-          ],
-          openai: [
-            { id: "gpt-4.1-nano", label: "GPT-4.1 Nano (BYOK)" },
-            { id: "gpt-4.1-mini", label: "GPT-4.1 Mini (BYOK)" },
-            { id: "gpt-5.4", label: "GPT-5.4 (BYOK)" },
-          ],
-          google: [
-            { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash (BYOK)" },
-            { id: "gemini-3-flash-preview", label: "Gemini 3 Flash (BYOK)" },
-            { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro (BYOK)" },
-          ],
-          mistral: [
-            { id: "mistral-large-latest", label: "Mistral Large (BYOK)" },
-            { id: "mistral-medium-latest", label: "Mistral Medium (BYOK)" },
-            { id: "mistral-small-latest", label: "Mistral Small (BYOK)" },
-            { id: "codestral-latest", label: "Codestral (BYOK)" },
-            { id: "ministral-8b-latest", label: "Ministral 8B (BYOK)" },
-          ],
-        };
-        // A key that no longer decrypts would only fall back to the platform model.
-        const providers = new Set<string>(
-          (data.keys || [])
-            .filter((k: { unreadable?: boolean }) => !k.unreadable)
-            .map((k: { provider: string }) => k.provider),
-        );
-        for (const provider of providers) {
-          const providerModels = BYOK_MODELS[provider];
-          if (!providerModels) continue;
-          for (const m of providerModels) {
-            models.push({ provider, model: m.id, label: m.label });
-          }
-        }
-
+      .then((data: { modelOptions?: ModelOption[] }) => {
+        const models = data.modelOptions ?? [];
         setAvailableModels(models);
-        setSelectedModel((prev) => (prev === FALLBACK_OPTION ? models[0] : prev));
+        // A choice no longer listed stays selected, shown as unavailable,
+        // until the user picks another: no turn changes payer unasked.
+        setSelectedModel((prev) =>
+          prev === null ? (models[0] ?? null) : (models.find((m) => m.id === prev.id) ?? prev),
+        );
       })
       .catch(() => {});
   }, []);
+  useEffect(() => {
+    loadModels();
+  }, [loadModels]);
+  const modelRefused = status === "error" && modelUnavailableMessage(error?.message) !== null;
+  useEffect(() => {
+    if (modelRefused) loadModels();
+  }, [modelRefused, loadModels]);
+  const selectedListed =
+    selectedModel !== null && (availableModels ?? []).some((m) => m.id === selectedModel.id);
 
   // ── Session restore on mount (handles ?session=, ?prompt=, ?fork= query params) ──
   useEffect(() => {
@@ -797,12 +746,9 @@ export default function BuilderPage() {
           <div className="flex items-center gap-2">
             {/* Model picker */}
             <select
-              value={selectedModel.provider + ":" + selectedModel.model}
+              value={selectedModel?.id ?? ""}
               onChange={(e) => {
-                const [provider, model] = e.target.value.split(":");
-                const found = availableModels.find(
-                  (m) => m.provider === provider && m.model === model,
-                );
+                const found = (availableModels ?? []).find((m) => m.id === e.target.value);
                 if (!found) return;
 
                 // If there's an active conversation, switching models starts a new session
@@ -811,7 +757,7 @@ export default function BuilderPage() {
                 );
                 if (hasUserMessages) {
                   if (!confirmLeavingDraft()) {
-                    e.target.value = selectedModel.provider + ":" + selectedModel.model;
+                    e.target.value = selectedModel?.id ?? "";
                     return;
                   }
                   const ok = window.confirm(
@@ -819,7 +765,7 @@ export default function BuilderPage() {
                     "Your current session will be saved. Continue?",
                   );
                   if (!ok) {
-                    e.target.value = selectedModel.provider + ":" + selectedModel.model;
+                    e.target.value = selectedModel?.id ?? "";
                     return;
                   }
                   clearScheduledSave();
@@ -843,8 +789,18 @@ export default function BuilderPage() {
               title="Active model"
               aria-label="AI model"
             >
-              {availableModels.map((m) => (
-                <option key={m.provider + ":" + m.model} value={m.provider + ":" + m.model}>
+              {selectedModel === null && (
+                <option value="" disabled>
+                  {availableModels === null ? "Loading models…" : "No models available"}
+                </option>
+              )}
+              {selectedModel !== null && !selectedListed && (
+                <option value={selectedModel.id} disabled>
+                  {selectedModel.label + " (unavailable)"}
+                </option>
+              )}
+              {(availableModels ?? []).map((m) => (
+                <option key={m.id} value={m.id}>
                   {m.label}
                 </option>
               ))}

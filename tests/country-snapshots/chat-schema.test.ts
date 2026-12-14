@@ -5,7 +5,6 @@ import {
   snapshotContextSchema,
   chatRequestSchema,
   buildSystemMessages,
-  buildStableSystemMessage,
   buildSnapshotTools,
 } from "@sdmx-surfer/country-snapshots/internal/chat-assembly";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
@@ -75,16 +74,17 @@ describe("chatRequestSchema", () => {
 });
 
 // The Anthropic prompt cache keys on the byte-exact prefix (tools → stable
-// system message). Any drift between the warm route and the chat route
-// silently breaks cache hits.
-describe("snapshot chat / warm cache prefix parity", () => {
+// system message). The stable message must not vary with the page, or every
+// snapshot page would write a cache entry of its own.
+describe("snapshot chat cache prefix", () => {
   const pageCtx = { countryCodes: ["TO"], themeSlug: "health", indicatorIds: ["II.1"] };
+  const indexCtx = { countryCodes: [], themeSlug: "index", indicatorIds: [] };
 
-  it("keeps the warm stable system message byte-identical to chat's first system message with message-level cacheControl", () => {
-    const warmStable = buildStableSystemMessage(BASE_PROMPT, "Test Surfer");
+  it("keeps the stable system message byte-identical across pages, with message-level cacheControl", () => {
+    const [indexStable] = buildSystemMessages(indexCtx, BASE_PROMPT, "Test Surfer");
     const [chatStable, chatDynamic] = buildSystemMessages(pageCtx, BASE_PROMPT, "Test Surfer");
 
-    expect(warmStable).toEqual(chatStable);
+    expect(indexStable).toEqual(chatStable);
     expect(chatStable.providerOptions).toEqual({
       anthropic: { cacheControl: { type: "ephemeral" } },
     });

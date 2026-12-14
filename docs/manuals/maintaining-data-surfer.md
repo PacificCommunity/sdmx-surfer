@@ -223,11 +223,11 @@ breaking change for adopters once published.
   dimensions, so a flow new in the spreadsheet needs the import first.
   Re-running the import wipes the consolidation. The dimensions and
   augmentation scripts call the gateway with the settings in `.env.local`.
-- Its chat and warm routes are core's assistant handlers
+- Its chat route is core's assistant handler
   (`packages/core/src/assistant.ts`); the plugin's
   `packages/country-snapshots/src/chat-assembly.ts` builds its prompt and
-  tools, and chat and warm must produce the same prefix for the prompt
-  cache.
+  tools, and keeps the cached prefix (tools, stable system message) the same
+  on every page of a mode. Nothing pre-warms the prompt cache.
 
 ### Change the database
 
@@ -260,9 +260,11 @@ breaking change for adopters once published.
   source, credit balance); `model-router.ts` picks among them from the stack.
   A new catalogue model needs its slug and ZDR availability checked on each
   gateway (`https://ai-gateway.vercel.sh/v1/models`,
-  `https://openrouter.ai/api/v1/models` and `/api/v1/endpoints/zdr`). A model
-  without a list price (`listPriceUsd`) records no cost on the estimated
-  routes and escapes the budget cap. After changing them,
+  `https://openrouter.ai/api/v1/models` and `/api/v1/endpoints/zdr`). Its
+  list price goes in `model-pricing.ts`: a step neither the gateway reports
+  nor a list price covers has an unknown cost, which the budget cap cannot
+  see (the server log names it and `surfer check --env` warns). After
+  changing them,
   `npx tsx scripts/smoke-gateway.ts` calls each platform model through the
   Vercel AI Gateway and Anthropic directly (needs `AI_GATEWAY_API_KEY` and
   `ANTHROPIC_API_KEY` in `.env.local`; the calls are billed). It does not
@@ -309,7 +311,9 @@ npm run surfer -- check --gateway --probe
 It compares the server's tool list and schemas with the contract, checks
 that `list_available_endpoints` serves every provider the deployment uses
 from a registered host, and with `--probe` lists one dataflow per provider.
-Required parts missing fail it; agent-only ones warn.
+Required parts missing fail it, as does a provider the gateway cannot list
+under `--probe` (its Explore page and the index refresh would fail too);
+agent-only parts warn.
 
 To change the contract, change `gateway-contract.ts` with the code that
 calls the gateway: `tests/gateway-contract.test.ts` parses every gateway call

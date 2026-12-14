@@ -33,14 +33,28 @@ const PRICING: Record<string, ModelPrice> = {
   "gemini-3.1-pro-preview": { input: 2.0, output: 12.0 },
   "gemini-3.8-flash": { input: 0.75, output: 3.75 },
   "gemini-4-argon": { input: 2.0, output: 10.0 },
+  // Mistral, standard global inference, from the per-model table at
+  // https://docs.mistral.ai/inference/pricing (linked from
+  // https://mistral.ai/pricing), read 14 Dec 2026. The aliases resolve per
+  // https://docs.mistral.ai/models: large-latest to Mistral Large 4,
+  // small-latest to Mistral Small 4. mistral-medium-latest (Mistral Medium
+  // 3.5, deprecated) has no price on that page, so it is left out and its
+  // cost is unknown.
+  "mistral-large-latest": { input: 0.7, output: 2.1 },
+  "mistral-small-latest": { input: 0.15, output: 0.6 },
 };
 
+/** Whether a model has a list price here, so its steps can be costed without a gateway's report. */
+export function hasListPrice(modelId: string): boolean {
+  return PRICING[modelId] !== undefined;
+}
+
 /**
- * A step's cost at list price; null for a model missing from PRICING, which
- * then counts nothing against AI_BUDGET_CAP_USD. Every input token is charged
- * at the input rate: cached input bills lower at the provider (and Anthropic
- * cache writes a little higher), so this overstates a cache-heavy turn, the
- * safe side for a budget.
+ * A step's cost at list price; null for a model missing from PRICING, whose
+ * cost is then unknown. Every input token is charged at the input rate:
+ * cached input bills lower at the provider (and Anthropic cache writes a
+ * little higher), so this overstates a cache-heavy turn, the safe side for
+ * a budget.
  */
 export function listPriceUsd(modelId: string, usage: LanguageModelUsage): number | null {
   const price: ModelPrice | undefined = PRICING[modelId];

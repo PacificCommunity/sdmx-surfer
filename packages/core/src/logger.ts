@@ -1,5 +1,6 @@
 import { db, usageLogs } from "./db";
-import type { KeySource } from "./model-gateways";
+import type { LanguageModelUsage } from "ai";
+import type { KeySource, StepCost } from "./model-gateways";
 import type { TurnTimings } from "./turn-timings";
 
 export interface ChatLogEntry {
@@ -55,8 +56,48 @@ export function createRequestLogger(userId: string, sessionId: string) {
   let model: string | undefined;
   let provider: string | undefined;
   let keySource: KeySource | undefined;
-  let costUsd: number | null = null;
+  // What the turn's completed steps cost the platform and used, summed as
+  // each step ends, so a turn that fails or is aborted still records them.
+  // cost_usd stays null when no step had a figure: on a platform key source
+  // that means unknown, on "byok" that the platform paid nothing.
+  let paidUsd: number | null = null;
+  let unknownCostSteps = 0;
+  let tokens: { input: number; output: number } | null = null;
+  let written: Promise<void> | null = null;
   let stepTimings: TurnTimings | null = null;
+
+  async function write(): Promise<void> {
+    if (unknownCostSteps > 0) {
+      console.warn(
+        "[logger] " + unknownCostSteps + " step(s) of " + provider + "/" + model + " on " + keySource +
+          " had no reported cost and no list price: AI_BUDGET_CAP_USD does not count them (request " + requestId + ")",
+      );
+    }
+    try {
+      await db.insert(usageLogs).values({
+        user_id: userId,
+        session_id: sessionId === "anonymous" ? null : sessionId,
+        request_id: requestId,
+        user_message: preview(userMessage, 500),
+        ai_response: preview(aiResponse, 1000),
+        tool_calls: toolCalls,
+        dashboard_config_ids: dashboardConfigIds,
+        errors: errors,
+        input_tokens: tokens?.input ?? null,
+        output_tokens: tokens?.output ?? null,
+        duration_ms: Date.now() - startTime,
+        step_count: stepCount,
+        model: model ?? null,
+        provider: provider ?? null,
+        key_source: keySource ?? null,
+        cost_usd: paidUsd === null ? null : paidUsd.toString(),
+        step_timings: stepTimings,
+      });
+    } catch (err) {
+      // Never let logging failures affect the request
+      console.warn("[logger] Failed to insert usage log:", err);
+    }
+  }
 
   return {
     requestId,
@@ -71,8 +112,14 @@ export function createRequestLogger(userId: string, sessionId: string) {
       keySource = ks;
     },
 
-    setCostUsd(cost: number | null) {
-      costUsd = cost;
+    /** A completed agent step, whatever later ends the turn. */
+    recordStep(cost: StepCost, usage: LanguageModelUsage) {
+      tokens = {
+        input: (tokens?.input ?? 0) + (usage.inputTokens ?? 0),
+        output: (tokens?.output ?? 0) + (usage.outputTokens ?? 0),
+      };
+      if (cost.kind === "paid") paidUsd = (paidUsd ?? 0) + cost.usd;
+      else if (cost.kind === "unknown") unknownCostSteps += 1;
     },
 
     setStepTimings(timings: TurnTimings) {
@@ -109,33 +156,14 @@ export function createRequestLogger(userId: string, sessionId: string) {
       aiResponse = text;
     },
 
-    async flush(
-      tokenUsage?: { input: number; output: number },
-    ): Promise<void> {
-      try {
-        await db.insert(usageLogs).values({
-          user_id: userId,
-          session_id: sessionId === "anonymous" ? null : sessionId,
-          request_id: requestId,
-          user_message: preview(userMessage, 500),
-          ai_response: preview(aiResponse, 1000),
-          tool_calls: toolCalls,
-          dashboard_config_ids: dashboardConfigIds,
-          errors: errors,
-          input_tokens: tokenUsage?.input ?? null,
-          output_tokens: tokenUsage?.output ?? null,
-          duration_ms: Date.now() - startTime,
-          step_count: stepCount,
-          model: model ?? null,
-          provider: provider ?? null,
-          key_source: keySource ?? null,
-          cost_usd: costUsd === null ? null : costUsd.toString(),
-          step_timings: stepTimings,
-        });
-      } catch (err) {
-        // Never let logging failures affect the request
-        console.warn("[logger] Failed to insert usage log:", err);
-      }
+    /**
+     * Writes the turn's usage row, once: a stream can end through more than
+     * one callback (an error, then an abort), and a second row would count a
+     * second turn against the daily cap. Never rejects.
+     */
+    flush(): Promise<void> {
+      written ??= write();
+      return written;
     },
   };
 }

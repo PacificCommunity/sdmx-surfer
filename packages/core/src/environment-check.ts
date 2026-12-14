@@ -14,6 +14,7 @@ import { authSecret, configuredAppUrl } from "./auth-env";
 import { resolveStack } from "./stack";
 import { environmentNameWarnings } from "./environment-variables";
 import { resolveAdapters } from "./stack-adapters";
+import { hasListPrice } from "./model-pricing";
 import type { SurferStack } from "./define-stack";
 import type { EnvironmentChoices } from "./stack";
 import type { StackAdapters } from "./stack-adapters";
@@ -68,6 +69,22 @@ export function checkEnvironment(env: Environment, appStack: SurferStack): Envir
     const { models, platformDefault, email, botProtection } = stack.adapters;
     problems.push(...models.problems(platformDefault.provider, platformDefault.model));
     warnings.push(...(models.warnings?.() ?? []));
+    // The budget always applies (AI_BUDGET_CAP_USD, else its default), and
+    // sums usage_logs.cost_usd: a step with neither figure records none.
+    if (models.reportedCostUsd === undefined) {
+      const unpriced = new Set(
+        [platformDefault, ...(models.offeredModels ?? [])]
+          .filter((choice) => !hasListPrice(choice.model))
+          .map((choice) => choice.provider + "/" + choice.model),
+      );
+      if (unpriced.size > 0) {
+        warnings.push(
+          "No list price for " + [...unpriced].join(", ") + " and " + models.name + " reports no cost: " +
+            "AI_BUDGET_CAP_USD cannot see what turns on " + (unpriced.size === 1 ? "it" : "them") + " spend. " +
+            "Choose priced models (PLATFORM_MODEL), a gateway that reports cost, or cap spend at the provider.",
+        );
+      }
+    }
     problems.push(...(email.problems?.() ?? []));
     warnings.push(...(email.warnings?.() ?? []));
     problems.push(...(botProtection.problems?.() ?? []));

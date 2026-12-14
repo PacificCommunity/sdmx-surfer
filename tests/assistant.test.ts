@@ -4,28 +4,37 @@ import { z } from "zod";
 import type * as Ai from "ai";
 import type * as UsageCaps from "@sdmx-surfer/core/internal/usage-caps";
 
-// The assistant workflow an extension's chat and warm routes are built from
-// (assistant.ts). The model, the gateway, the usage log and the database are
-// mocked; the refusals, the gateway tool filter, message validation and the
-// handlers' order are the real ones.
+// The assistant workflow an extension's chat routes are built from
+// (assistant.ts). The model, the gateway and the database are mocked; the
+// refusals, the gateway tool filter, message validation, the usage log and
+// its costing, and the handlers' order are the real ones.
 
 const mock = vi.hoisted(() => ({
   session: { user: { userId: "u1" } } as { user?: { userId?: string } } | null,
   budgetAllowed: true,
   turns: 0,
   streamText: vi.fn(),
-  generateText: vi.fn(),
   getModelForUser: vi.fn(),
   sharedMcpTools: vi.fn(),
   saveConversationTurn: vi.fn(async (turn: unknown) => {
     void turn;
   }),
-  setCostUsd: vi.fn(),
-  flush: vi.fn(async () => {}),
+  // The usage_logs rows the real logger writes.
+  usageRows: [] as Array<Record<string, unknown>>,
 }));
 
 vi.mock("@sdmx-surfer/core/auth", () => ({ auth: vi.fn(async () => mock.session) }));
-vi.mock("@sdmx-surfer/core/internal/db", () => ({ db: {}, usageLogs: {}, dashboardSessions: {} }));
+vi.mock("@sdmx-surfer/core/internal/db", () => ({
+  db: {
+    insert: () => ({
+      values: async (row: Record<string, unknown>) => {
+        mock.usageRows.push(row);
+      },
+    }),
+  },
+  usageLogs: {},
+  dashboardSessions: {},
+}));
 vi.mock("@sdmx-surfer/core/internal/usage-caps", async (importOriginal) => ({
   ...(await importOriginal<typeof UsageCaps>()),
   checkGlobalBudget: vi.fn(async () => ({ allowed: mock.budgetAllowed, spentUsd: 0, capUsd: 1 })),
@@ -36,30 +45,39 @@ vi.mock("@sdmx-surfer/core/internal/model-router", () => ({
   STREAM_TIMEOUT: { chunkMs: 1000 },
 }));
 vi.mock("@sdmx-surfer/core/internal/mcp-client", () => ({ sharedMcpTools: mock.sharedMcpTools }));
-vi.mock("@sdmx-surfer/core/internal/logger", () => ({
-  createRequestLogger: () => ({
-    setUserMessage: vi.fn(),
-    setModelInfo: vi.fn(),
-    setCostUsd: mock.setCostUsd,
-    recordError: vi.fn(),
-    flush: mock.flush,
-  }),
-}));
 vi.mock("@sdmx-surfer/core/sessions", () => ({ saveConversationTurn: mock.saveConversationTurn }));
 vi.mock("ai", async (importOriginal) => ({
   ...(await importOriginal<typeof Ai>()),
   streamText: mock.streamText,
-  generateText: mock.generateText,
 }));
 
-import {
-  assistantChatHandler,
-  assistantWarmHandler,
-  type AssistantContext,
-  type AssistantTurn,
-} from "@sdmx-surfer/core/assistant";
+import { assistantChatHandler, type AssistantContext, type AssistantTurn } from "@sdmx-surfer/core/assistant";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { agentProfile } from "@sdmx-surfer/core/profile/agent";
+import { platformModel } from "@sdmx-surfer/core/internal/model-gateways";
+import type { ModelGateway } from "@sdmx-surfer/core/stack";
+
+// A platform gateway that reports each step's cost as the Vercel gateway does.
+const REPORTING: ModelGateway = {
+  id: "test",
+  name: "Test gateway",
+  problems: () => [],
+  model: () => "fake-model",
+  reportedCostUsd: (step) => {
+    const cost = step.providerMetadata?.gateway?.cost;
+    return typeof cost === "string" ? Number(cost) : null;
+  },
+};
+
+/** A completed step as the AI SDK hands it to onStepEnd. */
+function paidStep(cost: string, inputTokens = 10, outputTokens = 2) {
+  return {
+    text: "",
+    providerMetadata: { gateway: { cost } },
+    usage: { inputTokens, outputTokens, inputTokenDetails: {}, outputTokenDetails: {} },
+    response: {},
+  };
+}
 
 const APP = "http://localhost:3000";
 const PRODUCT = DEPLOYMENT.profile.product.name;
@@ -99,25 +117,6 @@ function chatHandler(seen: AssistantContext[] = []) {
   });
 }
 
-function warmHandler(seen: AssistantContext[] = []) {
-  return assistantWarmHandler({
-    name: "test/warm",
-    deployment: DEPLOYMENT,
-    agentProfile,
-    debounceMs: 60_000,
-    read(body) {
-      const { mode } = z.object({ mode: z.enum(["index", "page"]) }).parse(body);
-      return {
-        mode,
-        setup: (context) => {
-          seen.push(context);
-          return { instructions: [{ role: "system", content: "Be brief." }], tools: context.gatewayTools };
-        },
-      };
-    },
-  });
-}
-
 beforeEach(() => {
   vi.stubEnv("NEXTAUTH_URL", APP);
   vi.stubEnv("AI_CHAT_DISABLED", "");
@@ -125,25 +124,17 @@ beforeEach(() => {
   mock.budgetAllowed = true;
   mock.turns = 0;
   mock.streamText.mockReset().mockImplementation(() => ({ stream: new ReadableStream({ start: (controller) => controller.close() }) }));
-  mock.generateText.mockReset().mockResolvedValue({
-    usage: { inputTokenDetails: { cacheReadTokens: 900, cacheWriteTokens: 0 } },
-  });
   mock.getModelForUser.mockReset().mockResolvedValue({
-    model: { id: "fake-model" },
-    modelId: "m",
+    ...platformModel(REPORTING, "p", "unpriced-model"),
+    modelId: "unpriced-model",
     providerId: "p",
-    keySource: "platform-gateway",
-    providerOptions: undefined,
-    // What the gateway reported for the step, as the Vercel gateway's routed model reads it.
-    stepCostUsd: (step: { providerMetadata?: { gateway?: { cost?: string } } }) =>
-      step.providerMetadata?.gateway?.cost === undefined ? null : Number(step.providerMetadata.gateway.cost),
   });
   mock.sharedMcpTools.mockReset().mockResolvedValue({
     list_dataflows: tool({ description: "list", inputSchema: z.object({}) }),
     get_structure_diagram: tool({ description: "app-only", inputSchema: z.object({}) }),
   });
   mock.saveConversationTurn.mockClear();
-  mock.setCostUsd.mockClear();
+  mock.usageRows = [];
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
 
@@ -190,14 +181,27 @@ describe("assistantChatHandler", () => {
     expect(mock.streamText).not.toHaveBeenCalled();
   });
 
-  it("answers a malformed request with the generic 500", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+  it("refuses a request the extension cannot read with 400, recording no turn", async () => {
     const POST = chatHandler();
-    for (const body of [{ messages: "none" }, { messages: [{ role: "user", content: "bare" }] }]) {
-      const res = await POST(post(body));
-      expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ error: "The chat request failed. Please try again." });
+    const unreadable = new Request(APP + "/api/assistant", {
+      method: "POST",
+      headers: { origin: APP, "content-type": "application/json" },
+      body: "{not json",
+    });
+    for (const req of [post({ messages: "none" }), unreadable]) {
+      const res = await POST(req);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid request" });
     }
+    expect(mock.usageRows).toEqual([]);
+    expect(mock.streamText).not.toHaveBeenCalled();
+  });
+
+  it("answers a conversation that does not validate with the generic 500", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await chatHandler()(post({ messages: [{ role: "user", content: "bare" }] }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "The chat request failed. Please try again." });
     expect(mock.streamText).not.toHaveBeenCalled();
   });
 
@@ -214,14 +218,12 @@ describe("assistantChatHandler", () => {
     expect(args.messages.map((message: { role: string }) => message.role)).toEqual(["user"]);
     expect(Object.keys(args.tools)).toEqual(["list_dataflows"]);
 
-    await args.onEnd({
-      steps: [
-        { text: "", providerMetadata: { gateway: { cost: "0.25" } } },
-        { text: "About 100,000.", providerMetadata: { gateway: { cost: "0.5" } } },
-      ],
-      usage: { inputTokens: 10, outputTokens: 2, inputTokenDetails: {} },
-    });
-    expect(mock.setCostUsd).toHaveBeenCalledWith(0.75);
+    const steps = [paidStep("0.25"), { ...paidStep("0.5"), text: "About 100,000." }];
+    for (const step of steps) args.onStepEnd(step);
+    await args.onEnd({ steps, usage: { inputTokens: 20, outputTokens: 4, inputTokenDetails: {} } });
+    expect(mock.usageRows).toEqual([
+      expect.objectContaining({ cost_usd: "0.75", input_tokens: 20, output_tokens: 4, key_source: "platform-test" }),
+    ]);
     expect(mock.saveConversationTurn).toHaveBeenCalledWith({
       ownerId: "u1",
       sessionId: "c1",
@@ -230,52 +232,39 @@ describe("assistantChatHandler", () => {
     });
   });
 
-  it("does not keep a conversation the client gave no id", async () => {
-    await chatHandler()(post({ messages: [userMessage] }));
-    await mock.streamText.mock.calls[0][0].onEnd({ steps: [{ text: "Hi", providerMetadata: undefined }], usage: { inputTokenDetails: {} } });
-    expect(mock.setCostUsd).toHaveBeenCalledWith(null);
-    expect(mock.saveConversationTurn).not.toHaveBeenCalled();
-  });
-});
+  it("bills a paid step once when the stream then fails or is aborted", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const end of ["error", "abort"] as const) {
+      mock.usageRows = [];
+      mock.streamText.mockClear();
+      await chatHandler()(post({ messages: [userMessage] }));
+      const args = mock.streamText.mock.calls[0][0];
 
-describe("assistantWarmHandler", () => {
-  it("refuses like the chat, and rejects an unknown mode", async () => {
-    const POST = warmHandler();
-    expect((await POST(post({ mode: "index" }, "https://evil.example"))).status).toBe(403);
-    mock.session = null;
-    expect((await POST(post({ mode: "index" }))).status).toBe(401);
-    mock.session = { user: { userId: "u1" } };
-    const invalid = await POST(post({ mode: "everything" }));
-    expect(invalid.status).toBe(400);
-    expect(await invalid.json()).toEqual({ error: "invalid mode" });
-    expect(mock.generateText).not.toHaveBeenCalled();
+      args.onStepEnd(paidStep("0.25"));
+      if (end === "error") await args.onError({ error: new Error("provider down") });
+      // A stream can end through both callbacks; the turn is still one row.
+      await args.onAbort({ steps: [] });
+
+      expect(mock.usageRows).toEqual([expect.objectContaining({ cost_usd: "0.25", input_tokens: 10 })]);
+    }
   });
 
-  it("warms each mode once per debounce window, and allows a retry after a failure", async () => {
+  it("records a reported zero as zero, and an unpriced, unreported step as no cost rather than zero", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const POST = warmHandler();
+    await chatHandler()(post({ messages: [userMessage] }));
+    const free = mock.streamText.mock.calls[0][0];
+    free.onStepEnd(paidStep("0"));
+    await free.onEnd({ steps: [{ text: "Hi" }], usage: { inputTokenDetails: {} } });
 
-    expect(await (await POST(post({ mode: "index" }))).json()).toEqual({ warmed: true, mode: "index", cacheRead: 900, cacheWrite: 0 });
-    expect(await (await POST(post({ mode: "index" }))).json()).toEqual({ warmed: false, reason: "debounced" });
+    await chatHandler()(post({ messages: [userMessage] }));
+    const unknown = mock.streamText.mock.calls[1][0];
+    unknown.onStepEnd({ ...paidStep("0"), providerMetadata: undefined });
+    await unknown.onEnd({ steps: [{ text: "Hi" }], usage: { inputTokenDetails: {} } });
 
-    mock.generateText.mockRejectedValueOnce(new Error("provider down"));
-    expect(await (await POST(post({ mode: "page" }))).json()).toEqual({ warmed: false, reason: "error" });
-    expect(await (await POST(post({ mode: "page" }))).json()).toMatchObject({ warmed: true, mode: "page" });
-    expect(mock.generateText).toHaveBeenCalledTimes(3);
-  });
-
-  it("primes the prefix a chat turn sends: same gateway tools and base prompt, instructions before a one-token call", async () => {
-    const chatSeen: AssistantContext[] = [];
-    const warmSeen: AssistantContext[] = [];
-    await chatHandler(chatSeen)(post({ messages: [userMessage] }));
-    await warmHandler(warmSeen)(post({ mode: "index" }));
-
-    expect(warmSeen[0].baseSystemPrompt).toBe(chatSeen[0].baseSystemPrompt);
-    expect(Object.keys(warmSeen[0].gatewayTools)).toEqual(Object.keys(chatSeen[0].gatewayTools));
-
-    const args = mock.generateText.mock.calls[0][0];
-    expect(args.instructions).toEqual([{ role: "system", content: "Be brief." }]);
-    expect(args.messages).toEqual([{ role: "user", content: "." }]);
-    expect(args.maxOutputTokens).toBe(1);
+    expect(mock.usageRows).toEqual([
+      expect.objectContaining({ cost_usd: "0", key_source: "platform-test" }),
+      expect.objectContaining({ cost_usd: null, key_source: "platform-test", input_tokens: 10 }),
+    ]);
+    expect(mock.saveConversationTurn).not.toHaveBeenCalled();
   });
 });

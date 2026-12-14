@@ -134,6 +134,17 @@ describe("checkEnvironment", () => {
     expect(report.warnings).toEqual(["LiteLLM keeps logs."]);
     expect(report.stack?.adapters.models.name).toBe("LiteLLM");
   });
+
+  it("warns when the budget cannot see a platform model's spend: no list price and no reported cost", () => {
+    const unpriced = { ...COMPLETE, PLATFORM_MODEL: "mistral/mistral-medium-latest", MISTRAL_API_KEY: "m" };
+    expect(checkEnvironment(unpriced, STACK).warnings).toEqual([
+      expect.stringMatching(/^No list price for mistral\/mistral-medium-latest and direct reports no cost: AI_BUDGET_CAP_USD/),
+    ]);
+    // A priced Mistral model, or a gateway that reports what it billed, is seen.
+    expect(checkEnvironment({ ...unpriced, PLATFORM_MODEL: "mistral/mistral-large-latest" }, STACK).warnings).toEqual([]);
+    const reporting = { ...unpriced, MODEL_GATEWAY: "openrouter", OPENROUTER_API_KEY: "o", OPENROUTER_MANAGEMENT_KEY: "m" };
+    expect(checkEnvironment(reporting, STACK).warnings).toEqual([]);
+  });
 });
 
 describe("databaseLocation", () => {

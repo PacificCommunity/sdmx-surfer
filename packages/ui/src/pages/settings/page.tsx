@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppFooter } from "../../components/app-footer";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
+import { OWN_KEY_PROVIDERS } from "@sdmx-surfer/core/internal/model-options";
 import { DangerZone } from "./danger-zone";
 
 // ---------------------------------------------------------------------------
@@ -36,34 +37,28 @@ const PROVIDERS: ProviderConfig[] = [
     id: "anthropic",
     name: "Anthropic",
     badge: "Claude",
-    models: ["claude-haiku-4-5", "claude-sonnet-4-6", "claude-opus-4-6"],
+    models: OWN_KEY_PROVIDERS.anthropic.models.map((m) => m.model),
     placeholder: "sk-ant-...",
   },
   {
     id: "openai",
     name: "OpenAI",
     badge: "GPT",
-    models: ["gpt-4.1-nano", "gpt-4.1-mini", "gpt-5.4"],
+    models: OWN_KEY_PROVIDERS.openai.models.map((m) => m.model),
     placeholder: "sk-...",
   },
   {
     id: "google",
     name: "Google",
     badge: "Gemini",
-    models: ["gemini-2.5-flash", "gemini-3-flash-preview", "gemini-3.1-pro-preview"],
+    models: OWN_KEY_PROVIDERS.google.models.map((m) => m.model),
     placeholder: "AIza...",
   },
   {
     id: "mistral",
     name: "Mistral",
     badge: "Mistral",
-    models: [
-      "mistral-large-latest",
-      "mistral-medium-latest",
-      "mistral-small-latest",
-      "codestral-latest",
-      "ministral-8b-latest",
-    ],
+    models: OWN_KEY_PROVIDERS.mistral.models.map((m) => m.model),
     placeholder: "sk-...",
   },
 ];

@@ -16,13 +16,11 @@ import {
 } from "./system-prompt";
 
 /**
- * Shared request assembly for the snapshot chat — used by BOTH the chat
- * route and the cache-warm route. The Anthropic prompt cache is keyed on
- * the byte-exact prefix (tools → system up to the breakpoint), so the two
- * routes must assemble tools and the stable system message identically or
- * warming silently stops working. Keep every prefix-affecting decision in
- * this module; core's assistant workflow hands both routes the same gateway
- * tools and base prompt.
+ * Request assembly for the snapshot chat. The Anthropic prompt cache is
+ * keyed on the byte-exact prefix (tools → system up to the breakpoint), so
+ * the tools and the stable system message must come out identically on
+ * every turn of a mode, whichever page asks. Keep every prefix-affecting
+ * decision in this module.
  */
 
 export type SnapshotChatMode = "index" | "page";
@@ -84,18 +82,6 @@ export function buildSystemMessages(ctx: SnapshotContext, baseSystemPrompt: stri
   ];
 }
 
-/**
- * The stable system message alone — the minimal prefix a warm needs. It is
- * the same for every snapshot context; the index context stands in.
- */
-export function buildStableSystemMessage(baseSystemPrompt: string, productName: string) {
-  return buildSystemMessages(
-    { countryCodes: [], themeSlug: "index", indicatorIds: [] },
-    baseSystemPrompt,
-    productName,
-  )[0];
-}
-
 export function buildUpdateDashboardTool(deployment: Deployment) {
   return tool({
     description:
@@ -143,8 +129,7 @@ export function buildUpdateDashboardTool(deployment: Deployment) {
  *
  * Tool identity, ordering, and JSON schemas are part of the cache prefix;
  * any change here invalidates existing cache entries (harmless, just a
- * cold turn) but a DIFFERENCE between chat and warm assembly would break
- * warming permanently — which is why both call this.
+ * cold turn).
  */
 export function buildSnapshotTools(
   gatewayTools: ToolSet,

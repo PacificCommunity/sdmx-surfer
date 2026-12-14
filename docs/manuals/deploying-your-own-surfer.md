@@ -311,6 +311,16 @@ may change in a minor release.
 | `SMTP_URL` or `RESEND_API_KEY`, and `EMAIL_FROM` | outgoing email; without either, development prints emails in the server log and production refuses to send |
 | `AUTH_BOOTSTRAP_ADMINS` | your address: always admitted, always an administrator |
 
+**Settings fixed at build.** The sign-in page and the root layout are
+rendered while the app builds, so what they read takes effect only after a
+rebuild and redeploy, not on a restart: the OAuth client ids (which sign-in
+buttons appear), email-proof sign-up (`INBOUND_EMAIL_DOMAIN`,
+`RESEND_WEBHOOK_SECRET`, `RESEND_RECEIVING_API_KEY`),
+`UNVERIFIED_SIGNUP_DOMAINS` and `BOT_PROTECTION`. Set them in the build
+environment too (on Vercel, environment variables apply to the next
+deployment). The brand is part of the app's files, so it changes with a
+build anyway.
+
 `NEXTAUTH_SECRET` and `NEXTAUTH_URL`, the Auth.js v4 names, are still read
 as aliases of `AUTH_SECRET` and `AUTH_URL`; `surfer check --env` warns when
 they are set.
@@ -339,8 +349,12 @@ through one of four routes:
 `OPENAI_BASE_URL` (direct only) points the platform's OpenAI key at an
 OpenAI-compatible server such as Azure OpenAI or a local model. The model
 picker offers only the models the route can serve. Users' own keys always go
-to the provider directly. Costs count against `AI_BUDGET_CAP_USD`; a model
-without a list price records none.
+to the provider directly. Costs count against `AI_BUDGET_CAP_USD`: the
+gateway's reported cost when it gives one, else the model's list price. A
+model with neither has an unknown cost, which the cap cannot see: the usage
+log records no cost for it (a user's own key records none either, and its
+`key_source` is `byok`), and `surfer check --env` warns when the platform's
+models are in that case.
 
 ```bash
 npx surfer check --env   # prints the stack, lists missing variables; exit 1 if any is required
@@ -376,7 +390,7 @@ the built-in factories, from `@sdmx-surfer/core/stack`:
 
 | Part | Interface | Members | Built-ins |
 |---|---|---|---|
-| `models` | `ModelGateway` | `id`, `name`, `problems(provider, model)`, `model(provider, model)`; optional `providerOptions`, `reportedCostUsd`, `credits`, `warnings`, `platformDefault` | `vercelGateway`, `openRouterGateway`, `cloudflareGateway`, `directModels` |
+| `models` | `ModelGateway` | `id`, `name`, `problems(provider, model)`, `model(provider, model)`; optional `providerOptions`, `reportedCostUsd`, `credits`, `warnings`, `platformDefault`, `offeredModels` | `vercelGateway`, `openRouterGateway`, `cloudflareGateway`, `directModels` |
 | `email` | `EmailTransport` | `name`, `send(email)`; optional `problems`, `warnings` | `resendEmail`, `smtpEmail`, `logEmail` |
 | `botProtection` | `BotProtection` | `name`, `isAutomated(request)`, `browserModule`; optional `problems`, `warnings` | `vercelBotId`, `noBotProtection` |
 
@@ -449,14 +463,27 @@ const litellmGateway: ModelGateway = {
     return litellm.chat(providerId + "/" + modelId);   // the proxy's model names
   },
   platformDefault: { provider: "anthropic", model: "claude-sonnet-5-5" },
+  // LiteLLM reports what it billed in a response header.
+  reportedCostUsd(step) {
+    const cost = Number(step.responseHeaders?.["x-litellm-response-cost"]);
+    return Number.isFinite(cost) ? cost : null;
+  },
 };
 
 export const stack = defineStack({ models: litellmGateway });
 ```
 
-The model picker offers only models `problems` returns nothing for.
-`PLATFORM_MODEL`, when set, still overrides `platformDefault`. Without
-`reportedCostUsd`, each turn is costed at the model's list price.
+The model picker offers only models `problems` returns nothing for: the
+platform default plus `offeredModels` when the gateway lists them (each
+`{ provider, model, label }`, e.g. two local aliases), else core's
+catalogue. The server routes by the same list, and a choice it no longer
+serves is refused with a message to the user, never moved to another payer.
+`PLATFORM_MODEL`, when set, still overrides `platformDefault`. A step
+`reportedCostUsd` returns null for, and every step without it, is costed at
+the model's list price; the step it reads carries the provider and model the
+platform chose and the response's headers. `providerOptions`, when given, is
+merged over core's per-provider fixes (Mistral's one tool call per step), so
+a gateway's own options do not drop them.
 (`POSTMARK_SERVER_TOKEN`, `LITELLM_URL` and `LITELLM_KEY` are the
 examples' own variables, not Surfer's.)
 
@@ -470,8 +497,9 @@ them. `surfer routes sync` writes the app's `instrumentation-client.ts` to
 load that module (none when `browserModule` is null), so run it after
 changing the stack's bot protection. The browser half starts only on pages
 where the server renders the bot-protection meta tag, which it does when the
-deployment's protection has a browser half; switching `BOT_PROTECTION` needs
-no rebuild.
+deployment's protection has a browser half. The root layout renders that tag
+while the app builds, so switching `BOT_PROTECTION` needs a rebuild and
+redeploy.
 
 ## 11. Database
 
@@ -585,7 +613,7 @@ deployment (`@sdmx-surfer/core/profile`, `/deployment`), requests
 (`/auth`, `/csrf`, `/login-redirect`), dashboards (`/dashboard/schema`,
 `/dashboard/safety`, `/sessions` to open a dashboard in the builder),
 the plugin types (`/plugin`), assistants (`/assistant`:
-`assistantChatHandler`, `assistantWarmHandler`; `/assistant/availability`),
+`assistantChatHandler`; `/assistant/availability`),
 and UI's components (`@sdmx-surfer/ui/components/…`, e.g.
 `@sdmx-surfer/ui/components/dashboard`).
 

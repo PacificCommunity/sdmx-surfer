@@ -33,8 +33,8 @@ export const POST = assistantChatHandler({
     return {
       messages,
       conversation: sessionId ? { sessionId, title: conversationTitle(snapshotContext) } : undefined,
-      // Tools and the stable system message form the cache prefix; the warm
-      // route assembles them through the same chat-assembly.ts functions.
+      // Tools and the stable system message form the cache prefix
+      // (chat-assembly.ts keeps it the same on every page of a mode).
       setup: ({ gatewayTools, deployment, baseSystemPrompt }) => ({
         instructions: buildSystemMessages(snapshotContext, baseSystemPrompt, deployment.profile.product.name),
         tools: buildSnapshotTools(gatewayTools, mode, deployment),

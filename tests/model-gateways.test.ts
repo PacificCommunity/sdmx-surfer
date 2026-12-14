@@ -10,6 +10,7 @@ import {
 import { resolveAdapters } from "@sdmx-surfer/core/internal/stack-adapters";
 import { defineStack } from "@sdmx-surfer/core/stack";
 import type { RoutedModel } from "@sdmx-surfer/core/internal/model-gateways";
+import type { CostedStep, ModelGateway } from "@sdmx-surfer/core/stack";
 import type { ModelRoute } from "@sdmx-surfer/core/internal/stack";
 
 // Every request below goes to a stubbed fetch: nothing leaves the test.
@@ -110,7 +111,7 @@ describe("openrouter", () => {
       if (part.value.type === "finish") providerMetadata = part.value.providerMetadata;
     }
 
-    expect(built.stepCostUsd({ providerMetadata, usage })).toBe(0.00042);
+    expect(built.stepCost({ providerMetadata, usage, response: {} })).toEqual({ kind: "paid", usd: 0.00042 });
   });
 });
 
@@ -170,28 +171,99 @@ describe("a step's cost", () => {
   };
   const routed = (route: ModelRoute, model = "claude-sonnet-5-5") =>
     platformModel(builtInGateway(route, env), "anthropic", model);
+  const unreported = { providerMetadata: undefined, usage, response: {} };
 
-  it("takes Vercel's billed cost and ignores tokens", () => {
-    const step = { providerMetadata: { gateway: { cost: "0.25" } }, usage };
-    expect(routed("vercel").stepCostUsd(step)).toBe(0.25);
+  it("takes Vercel's billed cost and ignores tokens, a billed zero included", () => {
+    expect(routed("vercel").stepCost({ ...unreported, providerMetadata: { gateway: { cost: "0.25" } } })).toEqual({
+      kind: "paid",
+      usd: 0.25,
+    });
+    expect(routed("vercel").stepCost({ ...unreported, providerMetadata: { gateway: { cost: "0" } } })).toEqual({
+      kind: "paid",
+      usd: 0,
+    });
   });
 
   it("counts direct and Cloudflare steps at list price, so they reach the budget", () => {
     // claude-sonnet-5-5: $2 in, $10 out per million tokens.
-    const step = { providerMetadata: undefined, usage };
-    expect(routed("direct").stepCostUsd(step)).toBeCloseTo(3);
-    expect(routed("cloudflare").stepCostUsd(step)).toBeCloseTo(3);
-    expect(routed("direct", "unpriced-model").stepCostUsd(step)).toBeNull();
+    for (const route of ["direct", "cloudflare"] as const) {
+      const cost = routed(route).stepCost(unreported);
+      expect(cost.kind === "paid" && cost.usd).toBeCloseTo(3);
+    }
   });
 
-  it("has no cost when OpenRouter reports none", () => {
-    expect(routed("openrouter").stepCostUsd({ providerMetadata: undefined, usage })).toBeNull();
+  it("falls back to the list price when a reporting gateway's step carries no figure", () => {
+    for (const route of ["vercel", "openrouter"] as const) {
+      const cost = routed(route).stepCost(unreported);
+      expect(cost.kind === "paid" && cost.usd).toBeCloseTo(3);
+    }
+  });
+
+  it("calls a step of a model with neither a figure nor a list price unknown, not free", () => {
+    expect(routed("openrouter", "unpriced-model").stepCost(unreported)).toEqual({ kind: "unknown" });
+    expect(routed("direct", "unpriced-model").stepCost(unreported)).toEqual({ kind: "unknown" });
   });
 
   it("charges the platform nothing for a user's own key", () => {
     const own = ownKeyRoutedModel("anthropic", "claude-sonnet-5-5", "k");
     expect(own?.keySource).toBe("byok");
-    expect(own?.stepCostUsd({ providerMetadata: undefined, usage })).toBeNull();
+    expect(own?.stepCost(unreported)).toEqual({ kind: "own-key" });
+  });
+});
+
+describe("an app's own gateway", () => {
+  const base: ModelGateway = {
+    id: "litellm",
+    name: "LiteLLM",
+    problems: () => [],
+    model: () => "litellm-model",
+  };
+
+  it("prices a step from the selected model and the response's headers (LiteLLM's cost header)", () => {
+    const seen: CostedStep[] = [];
+    const litellm: ModelGateway = {
+      ...base,
+      reportedCostUsd: (step) => {
+        seen.push(step);
+        const header = step.responseHeaders?.["x-litellm-response-cost"];
+        return header === undefined ? null : Number(header);
+      },
+    };
+    const routedModel = platformModel(litellm, "openai", "local-large");
+    const cost = routedModel.stepCost({
+      providerMetadata: undefined,
+      usage,
+      response: { headers: { "x-litellm-response-cost": "0.0123" } },
+    });
+    expect(cost).toEqual({ kind: "paid", usd: 0.0123 });
+    expect(seen[0]).toMatchObject({
+      provider: "openai",
+      model: "local-large",
+      responseHeaders: { "x-litellm-response-cost": "0.0123" },
+      usage,
+    });
+  });
+
+  it("keeps core's Mistral fix under its own provider options, its own value winning", () => {
+    const tagged = platformModel(
+      { ...base, providerOptions: () => ({ mistral: { safePrompt: true }, litellm: { tags: ["surfer"] } }) },
+      "mistral",
+      "mistral-large-latest",
+    );
+    expect(tagged.providerOptions).toEqual({
+      mistral: { parallelToolCalls: false, safePrompt: true },
+      litellm: { tags: ["surfer"] },
+    });
+
+    const overriding = platformModel(
+      { ...base, providerOptions: () => ({ mistral: { parallelToolCalls: true } }) },
+      "mistral",
+      "mistral-large-latest",
+    );
+    expect(overriding.providerOptions).toEqual({ mistral: { parallelToolCalls: true } });
+    expect(platformModel(base, "mistral", "mistral-large-latest").providerOptions).toEqual({
+      mistral: { parallelToolCalls: false },
+    });
   });
 });
 

@@ -25,8 +25,7 @@
 // A bot protection's browser half is a separate module, named by
 // `browserModule`, which the app's generated instrumentation-client.ts loads.
 
-import type { ProviderOptions } from "@ai-sdk/provider-utils";
-import type { LanguageModel, LanguageModelUsage, ProviderMetadata } from "ai";
+import type { JSONValue, LanguageModel, LanguageModelUsage, ProviderMetadata } from "ai";
 
 /** A model by provider and id, as the model catalogue names it: e.g. { provider: "anthropic", model: "claude-sonnet-5-5" }. */
 export interface ModelChoice {
@@ -34,10 +33,31 @@ export interface ModelChoice {
   model: string;
 }
 
+/** A model the platform offers in the picker, with the name it is shown by: e.g. { provider: "openai", model: "local:large", label: "Local large" }. */
+export interface OfferedModel extends ModelChoice {
+  label: string;
+}
+
+/**
+ * A model call's provider options, keyed by the provider (or gateway) that
+ * reads them: e.g. { gateway: { zeroDataRetention: true } }. The shape the
+ * AI SDK's `providerOptions` takes.
+ */
+export type ModelProviderOptions = Record<string, { [option: string]: JSONValue | undefined }>;
+
 /** The parts of an agent step its cost is read from. */
 export interface CostedStep {
+  /** The model the step ran on, as the catalogue names it (not a gateway's slug for it). */
+  provider: string;
+  model: string;
   providerMetadata: ProviderMetadata | undefined;
   usage: LanguageModelUsage;
+  /**
+   * The headers of the step's HTTP response, lowercase; undefined when the
+   * provider made no HTTP request. LiteLLM reports cost in
+   * x-litellm-response-cost.
+   */
+  responseHeaders: Readonly<Record<string, string>> | undefined;
 }
 
 /** An account's credit, as the admin page shows it. */
@@ -69,15 +89,18 @@ export interface ModelGateway {
   /** The model, for a pair `problems` has none for. */
   model(providerId: string, modelId: string): LanguageModel;
   /**
-   * streamText's providerOptions for the model: privacy controls and
-   * per-provider fixes. Absent: core's per-provider fixes (Mistral makes one
-   * tool call per step, which the agent loop needs).
+   * streamText's providerOptions for the model: privacy controls, tags.
+   * Merged over core's per-provider fixes (Mistral makes one tool call per
+   * step, which the agent loop needs) one provider key at a time, so an
+   * option of its own wins over a fix of the same name and leaves the
+   * others. Absent: the fixes alone.
    */
-  providerOptions?(providerId: string, modelId: string): ProviderOptions | undefined;
+  providerOptions?(providerId: string, modelId: string): ModelProviderOptions | undefined;
   /**
-   * What the gateway reported a step cost, in USD; null when the step
-   * carries no figure. Absent: core counts the model's list price. Either
-   * way the cost counts against AI_BUDGET_CAP_USD.
+   * What the gateway reported a step cost, in USD (zero included); null
+   * when the step carries no figure. On null, or when absent, core counts
+   * the model's list price, and a model without one as of unknown cost,
+   * which AI_BUDGET_CAP_USD cannot see (`surfer check --env` warns).
    */
   reportedCostUsd?(step: CostedStep): number | null;
   /** The account's credit balance for the admin page; null when it cannot be read. Absent: no tile. */
@@ -86,6 +109,13 @@ export interface ModelGateway {
   warnings?(): string[];
   /** The model a user without a key of their own gets, unless PLATFORM_MODEL names one. Absent: anthropic/claude-sonnet-5-5. */
   platformDefault?: ModelChoice;
+  /**
+   * The models the platform offers through it, in the picker's order (a
+   * deployment's own aliases, say). The picker lists, and the chat accepts on
+   * the platform's account, exactly these and the platform default (first),
+   * each while `problems` has none for it. Absent: core's model catalogue.
+   */
+  offeredModels?: readonly OfferedModel[];
 }
 
 /** One outgoing message. */
@@ -167,7 +197,23 @@ export function defineStack(parts: SurferStack): SurferStack {
   if (botProtection !== undefined && botProtection.browserModule !== null && !botProtection.browserModule.trim()) {
     throw new Error("The bot protection's browserModule must be a module specifier, or null when it has none");
   }
+  if (models?.offeredModels !== undefined) checkOfferedModels(models.offeredModels);
   return { models, email, botProtection };
+}
+
+// Each offered model is a picker entry and a pair the chat accepts: a blank
+// field or a repeated pair would make entries nobody can tell apart.
+function checkOfferedModels(offered: readonly OfferedModel[]): void {
+  const seen = new Set<string>();
+  for (const { provider, model, label } of offered) {
+    const name = provider + "/" + model;
+    if (!provider.trim() || !model.trim() || !label.trim()) {
+      throw new Error("The model gateway's offered model " + JSON.stringify(name) + " needs a provider, a model and a label");
+    }
+    const pair = JSON.stringify([provider, model]);
+    if (seen.has(pair)) throw new Error("The model gateway offers " + name + " twice");
+    seen.add(pair);
+  }
 }
 
 export { cloudflareGateway, directModels, openRouterGateway, vercelGateway } from "./model-gateways";

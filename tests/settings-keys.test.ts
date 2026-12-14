@@ -17,6 +17,7 @@ vi.mock("@sdmx-surfer/core/internal/db", () => ({
 
 import { GET } from "@sdmx-surfer/core/routes/api/settings/keys";
 import { encryptApiKey } from "@sdmx-surfer/core/internal/encryption";
+import type { ModelOption } from "@sdmx-surfer/core/internal/model-options";
 
 const SECRET = "settings-keys-test-secret-16-chars";
 
@@ -42,13 +43,16 @@ describe("GET /api/settings/keys", () => {
     ]);
 
     const res = await GET();
-    const body = (await res.json()) as { keys: Array<Record<string, unknown>> };
+    const body: { keys: Array<Record<string, unknown>>; modelOptions: ModelOption[] } = await res.json();
 
     expect(res.status).toBe(200);
     expect(body.keys).toEqual([
       { provider: "openai", modelPreference: null, updatedAt: null, unreadable: false },
       { provider: "anthropic", modelPreference: null, updatedAt: null, unreadable: true },
     ]);
+    // An unreadable key cannot serve a turn, so the picker does not offer its models.
+    const ownKeyProviders = new Set(body.modelOptions.filter((o) => o.source === "byok").map((o) => o.provider));
+    expect(ownKeyProviders).toEqual(new Set(["openai"]));
     expect(JSON.stringify(body)).not.toContain(stale);
   });
 

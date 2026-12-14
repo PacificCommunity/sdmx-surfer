@@ -5,26 +5,14 @@ import { auth } from "../../../auth";
 import { db, userApiKeys } from "../../../db";
 import { checkCsrf } from "../../../csrf";
 import { encryptApiKey, isApiKeyReadable } from "../../../encryption";
-import { platformModelOptions } from "../../../model-router";
+import { modelPickerOptions } from "../../../model-router";
+import { ownKeyOffers } from "../../../model-options";
 
 // ---------------------------------------------------------------------------
 // Input validation schemas
 // ---------------------------------------------------------------------------
 
 const providerEnum = z.enum(["anthropic", "openai", "google", "mistral"]);
-
-const ALLOWED_MODELS: Record<string, string[]> = {
-  anthropic: ["claude-haiku-4-5", "claude-sonnet-4-6", "claude-opus-4-6"],
-  openai: ["gpt-4.1-nano", "gpt-4.1-mini", "gpt-5.4"],
-  google: ["gemini-2.5-flash", "gemini-3-flash-preview", "gemini-3.1-pro-preview"],
-  mistral: [
-    "mistral-large-latest",
-    "mistral-medium-latest",
-    "mistral-small-latest",
-    "codestral-latest",
-    "ministral-8b-latest",
-  ],
-};
 
 const addKeySchema = z
   .object({
@@ -33,11 +21,7 @@ const addKeySchema = z
     modelPreference: z.string().optional(),
   })
   .refine(
-    (data) => {
-      if (!data.modelPreference) return true;
-      const allowed = ALLOWED_MODELS[data.provider];
-      return allowed ? allowed.includes(data.modelPreference) : false;
-    },
+    (data) => !data.modelPreference || ownKeyOffers(data.provider, data.modelPreference),
     { message: "Invalid model for this provider", path: ["modelPreference"] },
   );
 
@@ -77,11 +61,13 @@ export async function GET() {
       unreadable: !isApiKeyReadable(row.encryptedKey, row.provider),
     }));
 
-    // Platform models available to everyone (no BYOK needed): those the
-    // deployment's route and platform keys can actually serve.
-    const platformModels = platformModelOptions();
+    // The builder's model picker: the platform models the deployment can
+    // serve, then the models of each key that still decrypts (a key that
+    // does not cannot serve a turn).
+    const readable = new Set(keys.filter((k) => !k.unreadable).map((k) => k.provider));
+    const modelOptions = modelPickerOptions(readable);
 
-    return NextResponse.json({ keys, platformModels });
+    return NextResponse.json({ keys, modelOptions });
   } catch {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

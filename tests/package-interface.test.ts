@@ -77,7 +77,7 @@ const INTERFACE: Record<string, { status: Status; why: string }> = {
   // Supported: assistants. An extension describes its assistant (prompt,
   // tools, limits); core runs it (assistant.ts). Its client components use
   // the shared chat constants and the catalogue's dataflow names.
-  "@sdmx-surfer/core/assistant": { status: "supported", why: "chat and cache-warm handlers for an extension's assistant" },
+  "@sdmx-surfer/core/assistant": { status: "supported", why: "the chat handler for an extension's assistant" },
   "@sdmx-surfer/core/assistant/availability": { status: "supported", why: "the assistant's disabled state, for its chat UI" },
   "@sdmx-surfer/core/assistant/ui": { status: "supported", why: "chat UI timing shared by every assistant" },
   "@sdmx-surfer/core/catalogue/names": { status: "supported", why: "dataflow names from the catalogue index" },

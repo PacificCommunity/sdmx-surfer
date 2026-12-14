@@ -184,7 +184,7 @@ flowchart TB
 2. User requests a magic link; Resend delivers it; NextAuth verifies the token against `allowed_emails` and creates a session
 3. User types a message in the chat panel
 4. `useChat` POSTs to `/api/chat` with the session ID header; the route verifies the session via NextAuth
-5. The model router selects a model: BYOK key first, then platform Gemini 3 Flash, then env fallback
+5. The model router selects a model: the option the user picked, on the route it names (the platform or their own key; refused, never moved to another payer, when that route cannot serve it), else their own key, else the platform default
 6. `streamText` calls the model with MCP tools + `update_dashboard` custom tool
 7. The model does progressive discovery via MCP (`list_dataflows` → `get_dataflow_structure` → `get_dimension_codes` → `build_data_url` → `probe_data_url` → `suggest_nonempty_queries` if empty)
 8. `probe_data_url` validates a built URL before the model emits a dashboard, and `suggest_nonempty_queries` recovers empty probes without the model guessing relaxations

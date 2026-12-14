@@ -4,6 +4,7 @@ import { useRef, useEffect, useState } from "react";
 import type { UIMessage, ChatStatus } from "ai";
 import { MessageBubble } from "./message-bubble";
 import { CHAT_DISABLED_MESSAGE, isChatDisabledError } from "@sdmx-surfer/core/assistant/availability";
+import { modelUnavailableMessage } from "@sdmx-surfer/core/internal/model-options";
 import { useSurferProfile } from "./surfer-profile";
 
 interface ChatPanelProps {
@@ -120,7 +121,7 @@ export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard,
             <div role="alert" className="rounded-[var(--radius-xl)] bg-red-50 px-4 py-3 text-sm text-red-800">
               {isChatDisabledError(error) ? (
                 CHAT_DISABLED_MESSAGE
-              ) : (
+              ) : modelUnavailableMessage(error) ?? (
                 <>
                   The reply stopped because of an error. Send your message again to retry.
                   <span className="mt-1 block break-words font-mono text-xs text-red-700">{error}</span>

@@ -267,7 +267,10 @@ export async function GET() {
       .select({
         turns: count(usageLogs.id),
         costUsd: sum(usageLogs.cost_usd),
-        turnsWithoutCost: sql<string>`count(*) filter (where ${usageLogs.cost_usd} is null)`,
+        // Platform turns whose completed steps (tokens recorded) had no
+        // cost: the budget cannot see them. A user's own key costs the
+        // platform nothing, and a turn that failed before any step spent none.
+        turnsOfUnknownCost: sql<string>`count(*) filter (where ${usageLogs.cost_usd} is null and ${usageLogs.key_source} like 'platform-%' and ${usageLogs.input_tokens} is not null)`,
       })
       .from(usageLogs)
       .where(last24hWindow);
@@ -324,7 +327,7 @@ export async function GET() {
       last24h: {
         costUsd: Number(last24hTotals?.costUsd ?? 0),
         turns: Number(last24hTotals?.turns ?? 0),
-        turnsWithoutCost: Number(last24hTotals?.turnsWithoutCost ?? 0),
+        turnsOfUnknownCost: Number(last24hTotals?.turnsOfUnknownCost ?? 0),
         byUser: last24hByUser,
       },
       gatewayCredits: await gatewayCreditsPromise,

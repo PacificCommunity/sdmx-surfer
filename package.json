@@ -78,7 +78,6 @@
     "typescript": "^5.9.3"
   },
   "devDependencies": {
-    "@ai-sdk/provider-utils": "^5.0.92",
     "@next/eslint-plugin-next": "^16.2.3",
     "@vitejs/plugin-react": "^6.0.1",
     "drizzle-kit": "^0.31.10",

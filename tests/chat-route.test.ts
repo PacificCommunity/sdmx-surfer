@@ -8,7 +8,8 @@ const mock = vi.hoisted(() => ({
   streamText: vi.fn(),
   getModelForUser: vi.fn(),
   sharedMcpTools: vi.fn(),
-  loggerFlush: vi.fn(async () => {}),
+  // The usage_logs rows the real logger writes.
+  usageRows: [] as unknown[],
   recordAgentEvents: vi.fn<(session: string, rows: unknown[], turn: string) => Promise<void>>(async () => {}),
 }));
 
@@ -29,24 +30,15 @@ vi.mock("@sdmx-surfer/core/internal/mcp-client", () => ({
   sharedMcpTools: mock.sharedMcpTools,
 }));
 
-vi.mock("@sdmx-surfer/core/internal/logger", () => ({
-  createRequestLogger: () => ({
-    setUserMessage: vi.fn(),
-    setModelInfo: vi.fn(),
-    setAiResponse: vi.fn(),
-    setStepTimings: vi.fn(),
-    setCostUsd: vi.fn(),
-    recordToolCall: vi.fn(),
-    recordError: vi.fn(),
-    flush: mock.loggerFlush,
-  }),
-}));
-
 vi.mock("@sdmx-surfer/core/internal/db", async () => {
   const schema = await import("@sdmx-surfer/core/internal/db/schema");
   const db = {
-    insert: () => ({
+    insert: (table: unknown) => ({
       values: async (rows: unknown[]) => {
+        if (table === schema.usageLogs) {
+          mock.usageRows.push(rows);
+          return { rowCount: 1 };
+        }
         await mock.recordAgentEvents("sess-1", rows, "turn-1");
         return { rowCount: Array.isArray(rows) ? rows.length : 1 };
       },
@@ -65,6 +57,22 @@ vi.mock("ai", async (importOriginal) => {
 });
 
 import { POST } from "@sdmx-surfer/core/routes/api/chat";
+import { ModelUnavailableError, modelUnavailableMessage } from "@sdmx-surfer/core/internal/model-options";
+import { platformModel } from "@sdmx-surfer/core/internal/model-gateways";
+import { DASHBOARD_PACING_STEPS } from "@sdmx-surfer/core/internal/system-prompt";
+import type { ModelGateway } from "@sdmx-surfer/core/stack";
+
+// A platform gateway that reports each step's cost as the Vercel gateway does.
+const REPORTING: ModelGateway = {
+  id: "test",
+  name: "Test gateway",
+  problems: () => [],
+  model: () => "fake-model",
+  reportedCostUsd: (step) => {
+    const cost = step.providerMetadata?.gateway?.cost;
+    return typeof cost === "string" ? Number(cost) : null;
+  },
+};
 
 const ORIGIN = "https://surfer.example.com";
 const SPC_URL =
@@ -88,14 +96,12 @@ beforeEach(() => {
   mock.cap = { allowed: true };
   mock.streamText.mockReset();
   mock.getModelForUser.mockReset().mockResolvedValue({
-    model: { id: "fake-model" },
+    ...platformModel(REPORTING, "anthropic", "claude-sonnet-4-6"),
     modelId: "claude-sonnet-4-6",
     providerId: "anthropic",
-    keySource: "platform",
-    providerOptions: undefined,
   });
   mock.sharedMcpTools.mockReset().mockResolvedValue({});
-  mock.loggerFlush.mockClear();
+  mock.usageRows = [];
   mock.recordAgentEvents.mockClear();
 });
 
@@ -209,7 +215,7 @@ describe("POST /api/chat orchestration and safety", () => {
         },
       ],
     });
-    expect(mock.loggerFlush).toHaveBeenCalledTimes(1);
+    expect(mock.usageRows).toHaveLength(1);
     expect(mock.recordAgentEvents).toHaveBeenCalledTimes(1);
     const flushedRows = mock.recordAgentEvents.mock.calls[0][1] as Array<{ kind: string; outcome?: string }>;
     expect(flushedRows.map((r) => `${r.kind}:${r.outcome}`)).toEqual([
@@ -217,5 +223,93 @@ describe("POST /api/chat orchestration and safety", () => {
       "dashboard:applied",
       "turn:finished",
     ]);
+  });
+
+  it("hands the picker's route and a model id with a colon to the router unchanged", async () => {
+    mock.streamText.mockImplementation(() => ({
+      stream: new ReadableStream({ start: (controller) => controller.close() }),
+    }));
+    const modelOverride = { source: "platform", provider: "openai", model: "local:large" };
+
+    await POST(chatRequest({ messages: [], modelOverride }));
+
+    expect(mock.getModelForUser).toHaveBeenCalledWith("u1", modelOverride);
+  });
+
+  it("refuses a route that cannot serve the turn with the reason the builder shows, before any model call", async () => {
+    const reason = "Your own OpenAI key is no longer available.";
+    mock.getModelForUser.mockRejectedValue(new ModelUnavailableError(reason));
+
+    const res = await POST(
+      chatRequest({ messages: [], modelOverride: { source: "byok", provider: "openai", model: "gpt-5.4" } }),
+    );
+
+    expect(res.status).toBe(409);
+    expect(modelUnavailableMessage(await res.text())).toBe(reason);
+    expect(mock.streamText).not.toHaveBeenCalled();
+    expect(mock.usageRows).toEqual([]);
+  });
+
+  it("answers an unreadable body with 400 without resolving a model or using up a turn", async () => {
+    const invalidJson = new Request(ORIGIN + "/api/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: ORIGIN, "x-session-id": "sess-1" },
+      body: "{not json",
+    });
+    expect((await POST(invalidJson)).status).toBe(400);
+    const unknownRoute = chatRequest({ messages: [], modelOverride: { source: "elsewhere", provider: "openai", model: "x" } });
+    expect((await POST(unknownRoute)).status).toBe(400);
+
+    expect(mock.getModelForUser).not.toHaveBeenCalled();
+    expect(mock.usageRows).toEqual([]);
+  });
+
+  it("puts the nudge after the cached base on a nudge step, and sends a normal step's instructions unchanged", async () => {
+    let capturedArgs: Record<string, unknown> = {};
+    mock.streamText.mockImplementation((args: Record<string, unknown>) => {
+      capturedArgs = args;
+      return { stream: new ReadableStream({ start: (controller) => controller.close() }) };
+    });
+    // A preview error makes the volatile block, after the base.
+    await POST(chatRequest({ messages: [], previewError: "The map failed to render." }));
+
+    type Instructions = Array<{ role: string; content: string; providerOptions?: unknown }>;
+    const prepareStep = capturedArgs.prepareStep as (step: { stepNumber: number }) => { instructions: Instructions };
+    const [base, volatile] = capturedArgs.instructions as Instructions;
+    expect(base.providerOptions).toEqual({ anthropic: { cacheControl: { type: "ephemeral" } } });
+    expect(volatile.content).toContain("The map failed to render.");
+
+    expect(prepareStep({ stepNumber: DASHBOARD_PACING_STEPS - 1 }).instructions).toEqual([base, volatile]);
+    const nudged = prepareStep({ stepNumber: DASHBOARD_PACING_STEPS }).instructions;
+    expect(nudged).toHaveLength(3);
+    expect(nudged[0]).toBe(base);
+    expect(nudged[1]).toEqual({ role: "system", content: expect.stringContaining("call update_dashboard NOW") });
+    expect(nudged[2]).toBe(volatile);
+  });
+
+  it("bills a paid step once when the stream then fails or is aborted", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const end of ["error", "abort"] as const) {
+      let capturedArgs: Record<string, unknown> = {};
+      mock.streamText.mockImplementation((args: Record<string, unknown>) => {
+        capturedArgs = args;
+        return { stream: new ReadableStream({ start: (controller) => controller.close() }) };
+      });
+      mock.usageRows = [];
+      await POST(chatRequest({ messages: [] }));
+
+      const onStepEnd = capturedArgs.onStepEnd as (step: unknown) => void;
+      onStepEnd({
+        providerMetadata: { gateway: { cost: "0.25" } },
+        usage: { inputTokens: 10, outputTokens: 2, inputTokenDetails: {}, outputTokenDetails: {} },
+        response: {},
+      });
+      if (end === "error") await (capturedArgs.onError as (event: unknown) => Promise<void>)({ error: new Error("provider down") });
+      // A stream can end through both callbacks; the turn is still one row.
+      await (capturedArgs.onAbort as (event: unknown) => Promise<void>)({ steps: [] });
+
+      expect(mock.usageRows).toEqual([expect.objectContaining({ cost_usd: "0.25", input_tokens: 10, output_tokens: 2 })]);
+    }
+    consoleError.mockRestore();
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import type { SnapshotContext } from "../system-prompt";
@@ -34,17 +34,6 @@ export function ChatOverlay({
       ? crypto.randomUUID()
       : "",
   );
-
-  // Pre-warm the prompt cache for page-mode chats on mount. Fire-and-forget;
-  // the server debounces, and a failed warm only means the first turn pays
-  // the cache write as before.
-  useEffect(() => {
-    void fetch("/api/countrysnapshots/warm", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ mode: "page" }),
-    }).catch(() => {});
-  }, []);
 
   const transport = useMemo(
     () =>

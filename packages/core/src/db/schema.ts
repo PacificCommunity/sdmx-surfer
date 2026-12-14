@@ -190,9 +190,11 @@ export const usageLogs = pgTable(
     //   "platform-direct"      — platform API key, direct provider SDK
     //   "byok"                 — user's own API key
     key_source: text("key_source"),
-    // Per-request USD cost to the platform: as Vercel or OpenRouter reported
-    // it, else at list price (model-pricing.ts). Null for BYOK and for a
-    // model without a price.
+    // Per-request USD cost to the platform, summed over the turn's completed
+    // steps: each as the gateway reported it (zero included), else at list
+    // price (model-pricing.ts). Null when no step had either: with key_source
+    // "byok" the platform paid nothing, with a platform key source the cost
+    // is unknown (and the budget cannot count it).
     cost_usd: numeric("cost_usd", { precision: 12, scale: 6 }),
     // Per-step timing of the turn (turn-timings.ts): model time and tool
     // time per step. No message text, so retention keeps it with the costs.

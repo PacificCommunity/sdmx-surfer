@@ -65,7 +65,7 @@ interface OverviewResponse {
   last24h: {
     costUsd: number;
     turns: number;
-    turnsWithoutCost: number;
+    turnsOfUnknownCost: number;
     byUser: Last24hUserRow[];
   };
   /** The active model gateway's credit; null on routes without one (no tile). */
@@ -237,11 +237,14 @@ export default function AdminOverviewPage() {
             <div className="mt-0.5 text-[10px] text-on-surface-variant">
               {last24h.turns.toLocaleString() +
                 (last24h.turns === 1 ? " turn" : " turns")}
-              {last24h.turnsWithoutCost > 0 && (
-                <span className="ml-1 font-semibold text-amber-700">
-                  · {last24h.turnsWithoutCost.toLocaleString()}{" "}
-                  {last24h.turnsWithoutCost === 1 ? "turn" : "turns"} without
-                  cost
+              {last24h.turnsOfUnknownCost > 0 && (
+                <span
+                  className="ml-1 font-semibold text-amber-700"
+                  title="Platform turns with no reported cost and no list price: the budget cap does not count them"
+                >
+                  · {last24h.turnsOfUnknownCost.toLocaleString()}{" "}
+                  {last24h.turnsOfUnknownCost === 1 ? "turn" : "turns"} of
+                  unknown cost
                 </span>
               )}
             </div>
@@ -413,7 +416,9 @@ export default function AdminOverviewPage() {
                   className="col-span-2 text-right tabular-nums"
                   title={
                     r.costUsd === null
-                      ? "No cost recorded: a user's own key, or a model without a list price"
+                      ? r.keySource === "byok"
+                        ? "A user's own key: the platform pays nothing"
+                        : "Unknown cost: no reported cost and no list price, so the budget cap does not count it"
                       : undefined
                   }
                 >

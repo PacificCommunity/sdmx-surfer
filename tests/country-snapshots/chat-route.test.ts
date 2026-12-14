@@ -4,7 +4,7 @@ import { z } from "zod";
 import type * as Ai from "ai";
 import type * as UsageCaps from "@sdmx-surfer/core/internal/usage-caps";
 
-// Country Snapshots' chat and warm routes on core's assistant workflow
+// Country Snapshots' chat route on core's assistant workflow
 // (tests/assistant.test.ts covers the workflow itself): the refusals in the
 // snapshot chat's words, its turn cap, its prefix and the title its
 // conversations are kept under.
@@ -13,7 +13,6 @@ const mock = vi.hoisted(() => ({
   budgetAllowed: true,
   turns: 0,
   streamText: vi.fn(),
-  generateText: vi.fn(),
   saveConversationTurn: vi.fn(async (turn: unknown) => {
     void turn;
   }),
@@ -32,7 +31,7 @@ vi.mock("@sdmx-surfer/core/internal/model-router", () => ({
     modelId: "m",
     providerId: "p",
     keySource: "platform-direct",
-    stepCostUsd: () => null,
+    stepCost: () => ({ kind: "unknown" }),
   })),
   STREAM_TIMEOUT: { chunkMs: 1000 },
 }));
@@ -45,7 +44,7 @@ vi.mock("@sdmx-surfer/core/internal/logger", () => ({
   createRequestLogger: () => ({
     setUserMessage: vi.fn(),
     setModelInfo: vi.fn(),
-    setCostUsd: vi.fn(),
+    recordStep: vi.fn(),
     recordError: vi.fn(),
     flush: vi.fn(async () => {}),
   }),
@@ -54,11 +53,9 @@ vi.mock("@sdmx-surfer/core/sessions", () => ({ saveConversationTurn: mock.saveCo
 vi.mock("ai", async (importOriginal) => ({
   ...(await importOriginal<typeof Ai>()),
   streamText: mock.streamText,
-  generateText: mock.generateText,
 }));
 
 import { POST as chat } from "@sdmx-surfer/country-snapshots/routes/api/chat";
-import { POST as warm } from "@sdmx-surfer/country-snapshots/routes/api/warm";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 
 const APP = "http://localhost:3000";
@@ -84,7 +81,6 @@ beforeEach(() => {
   mock.budgetAllowed = true;
   mock.turns = 0;
   mock.streamText.mockReset().mockImplementation(() => ({ stream: new ReadableStream({ start: (controller) => controller.close() }) }));
-  mock.generateText.mockReset().mockResolvedValue({ usage: { inputTokenDetails: {} } });
   mock.saveConversationTurn.mockClear();
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
@@ -142,22 +138,5 @@ describe("POST /api/countrysnapshots/chat", () => {
       snapshotContext: { countryCodes: [], themeSlug: "index", indicatorIds: [] },
     }));
     expect(Object.keys(mock.streamText.mock.calls[0][0].tools)).toContain("update_dashboard");
-  });
-});
-
-describe("POST /api/countrysnapshots/warm", () => {
-  it("warms the stable block a chat turn caches, per mode, and refuses an unknown mode", async () => {
-    const invalid = await warm(post("/api/countrysnapshots/warm", { mode: "all" }));
-    expect(invalid.status).toBe(400);
-    expect(await invalid.json()).toEqual({ error: "invalid mode" });
-
-    expect(await (await warm(post("/api/countrysnapshots/warm", { mode: "page" }))).json()).toMatchObject({ warmed: true, mode: "page" });
-    expect(await (await warm(post("/api/countrysnapshots/warm", { mode: "page" }))).json()).toEqual({ warmed: false, reason: "debounced" });
-
-    await chat(post("/api/countrysnapshots/chat", pageTurn));
-    const warmArgs = mock.generateText.mock.calls[0][0];
-    const chatArgs = mock.streamText.mock.calls[0][0];
-    expect(warmArgs.instructions[0]).toEqual(chatArgs.instructions[0]);
-    expect(Object.keys(warmArgs.tools)).toEqual(Object.keys(chatArgs.tools));
   });
 });

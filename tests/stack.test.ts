@@ -137,4 +137,12 @@ describe("an app's stack", () => {
   it("refuses a gateway id key_source could not carry cleanly", () => {
     expect(() => defineStack({ models: { ...directModels(), id: "Lite LLM" } })).toThrow(/lowercase letters, digits and dashes/);
   });
+
+  it("refuses an offered model list the picker could not tell apart", () => {
+    const offering = (offeredModels: ModelGateway["offeredModels"]) => () =>
+      defineStack({ models: { ...directModels(), offeredModels } });
+    const large = { provider: "openai", model: "local:large", label: "Local large" };
+    expect(offering([large, { ...large, label: "Again" }])).toThrow(/offers openai\/local:large twice/);
+    expect(offering([{ ...large, label: " " }])).toThrow(/needs a provider, a model and a label/);
+  });
 });

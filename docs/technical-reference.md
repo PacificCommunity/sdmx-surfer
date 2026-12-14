@@ -104,7 +104,7 @@ The core server-side module. Handles POST requests from the chat client.
 - **Per-request MCP client:** Each request creates a fresh `MCPClient` instance via `createMCPClient`. The client is closed in `onEnd` (or on error). This is safe for multi-user because there is no shared module-level singleton.
 - **`update_dashboard` tool:** Custom tool intercepted by the agent loop (not forwarded to MCP). Accepts either a simplified authoring config or a native config. The authoring config is compiled to native via `compileDashboardToolConfig()` before being returned in the tool output for the client to extract.
 - **`get_indicator_coverage` tool:** App-defined, SPC only. Input `{ dataflow_id?, indicator?, country?, year_from?, year_to? }`; answers from `models/dataflow-coverage.json` through `queryCoverage()` in `packages/core/src/coverage/query.ts`. Shapes: one indicator in one flow (per area); a flow's indicators (± one area); every flow carrying an indicator code, via an inverted index built when the artifact loads (unknown codes fall back to a code/label text search and return candidates); or the flows with data for one area. Areas read `"2000-2005,2010 (12)"` (years with data, then observations). Output is capped by `COVERAGE_LIMITS` (40 indicators per flow, 15 flows per indicator, per-area detail for the biggest 4).
-- **Step budget:** `stopWhen: isStepCount(25)` limits total steps. `prepareStep` at step 20+ injects an urgent system message telling the AI to emit a draft dashboard immediately. The nudge sits closer to the ceiling (5 steps of grace) because the post-2026-04-22 MCP workflow adds an explicit recovery step (`suggest_nonempty_queries`) per empty probe, so multi-panel dashboards need room for recoveries before the draft is forced.
+- **Step budget:** `stopWhen: isStepCount(25)` limits total steps. `prepareStep` at step 20+ injects an urgent system message telling the AI to emit a draft dashboard immediately. It goes right after the cached base system message, so a nudge step still reads the prompt cache. The nudge sits closer to the ceiling (5 steps of grace) because the post-2026-04-22 MCP workflow adds an explicit recovery step (`suggest_nonempty_queries`) per empty probe, so multi-panel dashboards need room for recoveries before the draft is forced.
 - **Prompt caching:** `providerOptions.anthropic.cacheControl` marks the system prompt for Anthropic's native ephemeral caching (~90% cost reduction on the cached prefix for subsequent messages in the same session). Only active when the resolved model is an Anthropic model.
 
 **Zod schemas consumed here:**
@@ -127,7 +127,7 @@ Client component managing the entire builder UI.
 - **Message sync:** `syncDashboardConfigIntoMessages()` patches the latest `update_dashboard` tool output when the user edits config manually via the JSON tab or undo/redo.
 - **Stable callbacks:** All callbacks passed to child components use refs internally to avoid breaking `React.memo` on `DashboardPreview`.
 - **Session persistence:** `useEffect` debounces saves to the DB via `/api/sessions` (1.5s) on every messages/config change.
-- **Model picker:** A `modelOverride` state (`{ provider, model }`) is sent with every request in the `prepareSendMessagesRequest` body, letting users switch models per chat without restarting.
+- **Model picker:** The picker lists the `modelOptions` from `GET /api/settings/keys` (platform options, then one per model a user's stored key serves). Each option has an opaque `id` and a `source` (`"platform"` or `"byok"`); the selected option's `{ source, provider, model }` is sent as `modelOverride` with every request in the `prepareSendMessagesRequest` body, letting users switch models per chat without restarting.
 
 ### `packages/ui/src/components/dashboard-preview.tsx` — Preview + Editor
 
@@ -682,11 +682,11 @@ New users can only sign in if their email is in the `allowed_emails` table. Admi
 
 ### Resolution priority
 
-1. **UI override with BYOK key** — if the user selected a specific provider+model in the model picker AND has a BYOK key for that provider, use it
-2. **UI override with platform key (Google)** — if the user selected Google and no BYOK key is present, use the platform `GOOGLE_AI_API_KEY`
-3. **Most recently updated BYOK key** — if no override, query `user_api_keys` for the user's keys ordered by `updated_at desc`, use the first valid one
-4. **Platform free tier** — if no BYOK keys exist, use `GOOGLE_AI_API_KEY` with `gemini-3-flash-preview`
-5. **Development fallback** — if no platform key either, use `ANTHROPIC_API_KEY` from the environment with `claude-sonnet-4-6`
+1. **Override with `source: "platform"`:** run on the platform if it offers the pair (the platform default, then the gateway's `offeredModels` when given, else core's catalogue, each only while the gateway's `problems` is empty); otherwise refuse.
+2. **Override with `source: "byok"`:** run on the user's stored key for that provider if the key serves that model and still decrypts; otherwise refuse. A refusal is `ModelUnavailableError`, which the chat route answers with 409 `{ error: "model_unavailable", message }` before any work, writing no usage row; the builder shows the message and reloads the options. A turn is never moved to another payer.
+3. **Override without `source`** (requests from before the field existed): the user's key for that provider if present, then the platform if it offers the pair, then the steps below.
+4. **No override:** the user's most recently updated BYOK key (`user_api_keys` ordered by `updated_at desc`) with its `model_preference` or the provider's default model.
+5. **Platform default:** `stack.platformDefault` (`PLATFORM_MODEL`, else the gateway's `platformDefault`, else core's).
 
 ### Default models per provider
 
@@ -708,8 +708,10 @@ Anthropic prompt caching (`providerOptions.anthropic.cacheControl`) is only adde
 interface ModelConfig {
   model: LanguageModel;     // AI SDK model instance
   modelId: string;          // e.g. "claude-sonnet-4-6"
-  providerId: string;       // "anthropic" | "openai" | "google"
-  providerOptions?: ProviderOptions;  // Anthropic cache control if applicable
+  providerId: string;       // "anthropic" | "openai" | "google" | "mistral"
+  keySource: KeySource;     // "platform-<gateway id>" or "byok"
+  providerOptions: ModelProviderOptions | undefined;  // gateway options over per-provider fixes
+  stepCost(step): StepCost; // paid (reported, else list price), unknown, or own-key
 }
 ```
 

@@ -28,7 +28,7 @@ import { generateText, streamText, tool, isStepCount } from "ai";
 import { z } from "zod";
 import { gateway } from "@ai-sdk/gateway";
 import { anthropic } from "@ai-sdk/anthropic";
-import { type ProviderOptions } from "@ai-sdk/provider-utils";
+import type { ModelProviderOptions } from "@sdmx-surfer/core/stack";
 import { toGatewaySlug } from "@sdmx-surfer/core/internal/model-gateways";
 import { PLATFORM_MODELS } from "@sdmx-surfer/core/internal/platform-models";
 
@@ -186,7 +186,7 @@ async function runMultiStepToolChain() {
   // Mirror the per-provider providerOptions the server-side router sets in
   // @sdmx-surfer/core/model-gateways (the vercel adapter). Without these, the smoke is
   // testing raw gateway defaults — not what production code actually sends.
-  const providerOptionsFor = (providerId: string): ProviderOptions | undefined => {
+  const providerOptionsFor = (providerId: string): ModelProviderOptions | undefined => {
     if (providerId === "anthropic") {
       return { anthropic: { cacheControl: { type: "ephemeral" } } };
     }

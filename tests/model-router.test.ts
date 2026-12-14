@@ -30,7 +30,9 @@ vi.mock("@sdmx-surfer/core/internal/encryption", () => ({
 const app = vi.hoisted((): { stack: { models?: ModelGateway } } => ({ stack: {} }));
 vi.mock("@sdmx-surfer/stack", () => app);
 
-import { getModelForUser, platformModelOptions } from "@sdmx-surfer/core/internal/model-router";
+import { getModelForUser, modelPickerOptions, platformModelOptions } from "@sdmx-surfer/core/internal/model-router";
+import { ModelUnavailableError } from "@sdmx-surfer/core/internal/model-options";
+import type { ModelOption } from "@sdmx-surfer/core/internal/model-options";
 import { toGatewaySlug } from "@sdmx-surfer/core/internal/model-gateways";
 import { createRequestLogger } from "@sdmx-surfer/core/internal/logger";
 import type { ModelConfig } from "@sdmx-surfer/core/internal/model-router";
@@ -590,7 +592,7 @@ describe("a model gateway the app supplies", () => {
     (db.insert as ReturnType<typeof vi.fn>).mockReturnValue({ values });
     const logger = createRequestLogger("user-1", "anonymous");
     logger.setModelInfo(config.modelId, config.providerId, config.keySource);
-    logger.setCostUsd(config.stepCostUsd(steps[0]));
+    logger.recordStep(config.stepCost(steps[0]), steps[0].usage);
     await logger.flush();
 
     expect(values).toHaveBeenCalledWith(
@@ -603,6 +605,119 @@ describe("a model gateway the app supplies", () => {
     const offered = platformModelOptions().map((option) => option.providerId);
     expect(offered[0]).toBe("openai");
     expect(new Set(offered)).toEqual(new Set(["openai"]));
+  });
+});
+
+describe("the route a choice names", () => {
+  const openaiKey = [{ provider: "openai", encrypted_key: "fake-encrypted-openai-key", model_preference: null }];
+
+  it("keeps a platform choice on the platform's account when the user also has a key for its provider", async () => {
+    enableGateway();
+    mockByokLookup(openaiKey);
+
+    const config = await getModelForUser("user-with-openai", { source: "platform", provider: "openai", model: "gpt-6.1-terra" });
+
+    expect(config).toMatchObject({ modelId: "gpt-6.1-terra", keySource: "platform-gateway" });
+  });
+
+  it("offers a pair served on both routes as two options, each run on its own route", async () => {
+    enableGateway();
+    process.env.PLATFORM_MODEL = "openai/gpt-5.4";
+    mockByokLookup(openaiKey);
+
+    const both = modelPickerOptions(new Set(["openai"])).filter((o) => o.provider === "openai" && o.model === "gpt-5.4");
+    expect(both.map((o) => o.source)).toEqual(["platform", "byok"]);
+    expect(new Set(both.map((o) => o.id)).size).toBe(2);
+
+    const keySources: string[] = [];
+    for (const { source, provider, model } of both) {
+      keySources.push((await getModelForUser("user-with-openai", { source, provider, model })).keySource);
+    }
+    expect(keySources).toEqual(["platform-gateway", "byok"]);
+  });
+
+  it("keeps the earlier precedence for a request without a source: the user's own key first", async () => {
+    enableGateway();
+    mockByokLookup(openaiKey);
+
+    const config = await getModelForUser("user-with-openai", { provider: "openai", model: "gpt-6.1-terra" });
+
+    expect(config.keySource).toBe("byok");
+  });
+
+  it("refuses an own-key choice whose key is gone, or that the key is not offered for, rather than bill the platform", async () => {
+    enableGateway();
+    mockByokLookup([]);
+    const gone = getModelForUser("user-1", { source: "byok", provider: "openai", model: "gpt-5.4" });
+    await expect(gone).rejects.toBeInstanceOf(ModelUnavailableError);
+    await expect(gone).rejects.toThrow(/OpenAI key is no longer available/);
+
+    mockByokLookup(openaiKey);
+    await expect(
+      getModelForUser("user-with-openai", { source: "byok", provider: "openai", model: "gpt-6.1-terra" }),
+    ).rejects.toThrow(/not offered for your own key/);
+  });
+
+  it("refuses a platform choice the deployment no longer offers", async () => {
+    mockByokLookup([]);
+
+    const refused = getModelForUser("user-1", { source: "platform", provider: "google", model: "gemini-3.8-flash" });
+
+    await expect(refused).rejects.toBeInstanceOf(ModelUnavailableError);
+    await expect(refused).rejects.toThrow(/no longer offers google\/gemini-3.8-flash/);
+  });
+});
+
+describe("a gateway's own list of offered models", () => {
+  // Two local aliases behind an OpenAI-compatible proxy; ids with a colon,
+  // as such proxies name them.
+  const aliases: ModelGateway = {
+    id: "litellm",
+    name: "LiteLLM",
+    problems: (providerId) => (providerId === "openai" ? [] : ["LiteLLM serves OpenAI-compatible models only."]),
+    model: () => new MockLanguageModelV4(),
+    platformDefault: { provider: "openai", model: "local:small" },
+    offeredModels: [
+      { provider: "openai", model: "local:large", label: "Local large" },
+      { provider: "openai", model: "local:small", label: "Local small" },
+      { provider: "anthropic", model: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+    ],
+  };
+
+  it("is what the picker lists, the default first, without the models it cannot serve or the catalogue", () => {
+    app.stack = { models: aliases };
+
+    const options = modelPickerOptions(new Set());
+
+    expect(options.map((o) => [o.source, o.provider, o.model, o.label])).toEqual([
+      ["platform", "openai", "local:small", "Local small"],
+      ["platform", "openai", "local:large", "Local large"],
+    ]);
+    expect(new Set(options.map((o) => o.id)).size).toBe(options.length);
+  });
+
+  it("runs an alias with a colon from the picker's option, as the settings API sends it", async () => {
+    app.stack = { models: aliases };
+    mockByokLookup([]);
+    const options: ModelOption[] = JSON.parse(JSON.stringify(modelPickerOptions(new Set())));
+    const large = options.find((o) => o.model === "local:large");
+    if (large === undefined) throw new Error("local:large is not offered");
+
+    const config = await getModelForUser("user-1", { source: large.source, provider: large.provider, model: large.model });
+
+    expect(config).toMatchObject({ providerId: "openai", modelId: "local:large", keySource: "platform-litellm" });
+  });
+
+  it("is what the server accepts on the platform's account: a catalogue model it does not list is refused", async () => {
+    app.stack = { models: aliases };
+    mockByokLookup([]);
+
+    await expect(
+      getModelForUser("user-1", { source: "platform", provider: "openai", model: "gpt-6.1-terra" }),
+    ).rejects.toBeInstanceOf(ModelUnavailableError);
+    // Without a source, the earlier fallback: the platform default.
+    const legacy = await getModelForUser("user-1", { provider: "openai", model: "gpt-6.1-terra" });
+    expect(legacy.modelId).toBe("local:small");
   });
 });
 

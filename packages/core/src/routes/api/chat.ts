@@ -10,6 +10,7 @@ import {
 } from "ai";
 import { sharedMcpTools } from "../../mcp-client";
 import { getModelForUser, STREAM_TIMEOUT } from "../../model-router";
+import { ModelUnavailableError, modelUnavailableResponse } from "../../model-options";
 import { auth } from "../../auth";
 import { checkCsrf } from "../../csrf";
 import { checkChatAllowed } from "../../usage-caps";
@@ -45,6 +46,7 @@ import {
   dashboardRejectedRow,
   toolEventRow,
 } from "../../agent-events";
+import type { ModelConfig } from "../../model-router";
 import type { SDMXDashboardConfig } from "../../types";
 
 // update_dashboard's input, offering the deployment's map presets by name.
@@ -63,9 +65,12 @@ const chatRequestSchema = z.object({
     .array(z.unknown())
     .max(MAX_MESSAGES, "Too many messages in this turn"),
   previewError: z.string().max(MAX_PREVIEW_ERROR_CHARS).optional(),
+  // The picker's choice. `source` says who pays; without it (older clients)
+  // the router keeps its earlier precedence (model-router.ts, ModelOverride).
   modelOverride: z.object({
     provider: z.string(),
     model: z.string(),
+    source: z.enum(["platform", "byok"]).optional(),
   }).optional(),
   dataflowContext: z.string().max(MAX_DATAFLOW_CONTEXT_CHARS).optional(),
   // The config in the live preview. The model only sees configs it emitted
@@ -145,9 +150,30 @@ export async function POST(req: Request) {
     detail: { steps, model: modelId, nudged },
   });
 
+  // An unreadable body is the client's error, and writes no usage row, so it
+  // does not use up one of the person's daily turns.
+  let body: z.infer<typeof chatRequestSchema>;
   try {
-    const { messages, previewError, modelOverride, dataflowContext, currentConfig } =
-      chatRequestSchema.parse(await req.json());
+    body = chatRequestSchema.parse(await req.json());
+  } catch {
+    return Response.json({ error: "invalid request" }, { status: 400 });
+  }
+
+  try {
+    const { messages, previewError, modelOverride, dataflowContext, currentConfig } = body;
+
+    // Before any other work: a route the user chose that cannot serve the
+    // turn is refused with a reason the builder shows, never moved to
+    // another payer.
+    let modelConfig: ModelConfig;
+    try {
+      modelConfig = await getModelForUser(userId, modelOverride);
+    } catch (error) {
+      if (error instanceof ModelUnavailableError) return modelUnavailableResponse(error);
+      throw error;
+    }
+    modelId = modelConfig.modelId;
+    logger.setModelInfo(modelConfig.modelId, modelConfig.providerId, modelConfig.keySource);
 
     // Extract last user message for logging
     const uiMessages = messages as Array<{ role?: string; parts?: Array<{ type?: string; text?: string }> }>;
@@ -229,13 +255,8 @@ export async function POST(req: Request) {
 
     let dashboardEmitted = false;
     let currentStep = 0;
-    let turnCostUsd: number | null = null;
     // What the preview showed before each update, to classify the change.
     let previousDashboard = (currentConfig ?? null) as SDMXDashboardConfig | null;
-
-    const modelConfig = await getModelForUser(userId, modelOverride);
-    modelId = modelConfig.modelId;
-    logger.setModelInfo(modelConfig.modelId, modelConfig.providerId, modelConfig.keySource);
 
     // SPC's coverage index; only on deployments whose profile carries it.
     // Typed as a record, like the MCP tools, so its absence does not turn
@@ -309,13 +330,12 @@ export async function POST(req: Request) {
         currentStep = stepNumber;
 
         if (stepNumber >= NUDGE_AT && !dashboardEmitted) {
-          // The nudge goes ahead of base + volatile as a separate leading
-          // system block. Cache note: the new leading block changes the
-          // prefix, so nudge steps pay full prefill — acceptable for an
-          // emergency path that fires at most a handful of times per
-          // conversation.
+          // The nudge goes right after the stable base, which keeps its
+          // cache breakpoint: the cached prefix (tools, base) is unchanged,
+          // so a nudge step still reads it and pays only for what follows.
+          const [base, ...volatile] = systemMessages;
           nudged = true;
-          return { instructions: [{ role: "system", content: NUDGE_MESSAGE }, ...systemMessages] };
+          return { instructions: [base, { role: "system", content: NUDGE_MESSAGE }, ...volatile] };
         }
 
         return { instructions: systemMessages };
@@ -327,15 +347,12 @@ export async function POST(req: Request) {
         toolMs.set(toolCall.toolCallId, toolExecutionMs);
         timer.toolFinished(currentStep, toolCall.toolName, toolExecutionMs, toolOutput.type === "tool-result");
       },
-      // Cost is summed as each step ends, so a turn that ends in onError
-      // or onAbort (stream timeout) still records what the platform already
-      // paid.
+      // Cost and tokens are summed as each step ends, so a turn that ends
+      // in onError or onAbort (stream timeout) still records what the
+      // platform already paid.
       onStepEnd: (step) => {
         timer.stepFinished();
-        const cost = modelConfig.stepCostUsd(step);
-        if (cost === null) return;
-        turnCostUsd = (turnCostUsd ?? 0) + cost;
-        logger.setCostUsd(turnCostUsd);
+        logger.recordStep(modelConfig.stepCost(step), step.usage);
       },
       onEnd: async ({ text, usage, steps }) => {
         logger.setAiResponse(text);
@@ -387,13 +404,7 @@ export async function POST(req: Request) {
           console.error("[api/chat] usage analytics failed", err);
           logger.recordError("usage analytics: " + (err instanceof Error ? err.message : String(err)));
         }
-        await Promise.all([
-          logger.flush({
-            input: usage.inputTokens ?? 0,
-            output: usage.outputTokens ?? 0,
-          }),
-          events.flush(),
-        ]);
+        await Promise.all([logger.flush(), events.flush()]);
       },
       // Mid-stream gateway / provider / transport failures land here. onEnd
       // does NOT fire on error, so this is the only place to persist the

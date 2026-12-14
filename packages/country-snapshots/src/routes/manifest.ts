@@ -26,12 +26,6 @@ export const COUNTRY_SNAPSHOTS_ROUTES: RouteManifest = {
       exports: ["POST"],
     },
     {
-      file: "api/countrysnapshots/warm/route.ts",
-      module: "@sdmx-surfer/country-snapshots/routes/api/warm",
-      exports: ["POST"],
-      segment: { maxDuration: 60 },
-    },
-    {
       file: "countrysnapshots/layout.tsx",
       module: "@sdmx-surfer/country-snapshots/pages/layout",
       exports: ["default"],
