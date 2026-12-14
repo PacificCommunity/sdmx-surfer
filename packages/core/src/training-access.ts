@@ -8,8 +8,8 @@
  *
  * Every door here stays shut unless TRAINING_MODE is switched on AND a code is
  * configured, so the route does not exist on an ordinary deployment. Turn the
- * mode off when the workshop ends; `scripts/clear-training-accounts.ts` removes
- * the accounts themselves.
+ * mode off when the workshop ends; `surfer trainees park|delete`
+ * (trainee-accounts.ts) then parks or deletes the accounts themselves.
  *
  * The addresses live on a subdomain that receives no mail: "training." under the
  * deployment's canonical host, or the reserved .invalid domain when it has none.

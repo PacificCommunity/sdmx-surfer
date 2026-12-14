@@ -363,7 +363,11 @@ The session cookie is missing or expired. Sign out and sign in again via the mag
 Ensure Python >= 3.12 and `uv` are installed. Run `uv sync` before starting.
 
 ### Magic links not arriving
-Check that `RESEND_API_KEY` is set and `EMAIL_FROM` is a verified Resend sender. In development, Resend delivers to real addresses — there is no local preview mode.
+Check that `RESEND_API_KEY` is set and `EMAIL_FROM` is a verified Resend sender. In development, Resend delivers to real addresses — there is no local preview mode. To see what an inbox does with the email, send it the real sign-in email with a link that signs nobody in:
+
+```bash
+npm run surfer -- email test you@example.org    # over the configured transport; --from=<sender> overrides EMAIL_FROM
+```
 
 ### "Error while fetching data please provide valid api url"
 The data URL is malformed or returned no data. The error is auto-sent to the AI for fixing. Check that `probe_data_url` is being used before `update_dashboard` — the system prompt instructs the agent to probe first.

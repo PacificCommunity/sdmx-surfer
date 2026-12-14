@@ -53,7 +53,7 @@ export function encryptApiKey(plaintext: string, provider: string): string {
  * Decrypt with ENCRYPTION_SECRET, then with ENCRYPTION_SECRET_PREVIOUS while a
  * rotation is in progress. The ciphertext carries no key id: GCM's auth tag
  * rejects the wrong key, so trying both is unambiguous. Reports which secret
- * worked so scripts/rotate-encryption-secret.ts can re-encrypt the old rows.
+ * worked so `surfer api-keys reencrypt` (api-key-rotation.ts) can re-encrypt the old rows.
  */
 export function decryptApiKeyWithGeneration(
   encrypted: string,

@@ -33,25 +33,19 @@ import {
 
 /** Internal modules the PDH scripts use, until they become `surfer` commands or move with the deployment. */
 const OPERATIONS: Record<string, string> = {
-  "@sdmx-surfer/core/internal/account-deletion": "training-accounts",
-  "@sdmx-surfer/core/internal/db": "migrate-extra-options, rotate-encryption-secret, seed-allowed-domains, training-accounts",
-  "@sdmx-surfer/core/internal/db/schema": "migrate-extra-options, rotate-encryption-secret, seed-allowed-domains, training-accounts",
+  "@sdmx-surfer/core/internal/db": "migrate-extra-options, seed-allowed-domains",
+  "@sdmx-surfer/core/internal/db/schema": "migrate-extra-options, seed-allowed-domains",
   "@sdmx-surfer/core/internal/model-gateways": "smoke-gateway",
   "@sdmx-surfer/core/internal/coverage/aggregate": "build-coverage",
   "@sdmx-surfer/core/internal/coverage/csv": "build-coverage",
   "@sdmx-surfer/core/internal/coverage/roles": "build-coverage",
   "@sdmx-surfer/core/internal/coverage/types": "build-coverage",
   "@sdmx-surfer/core/internal/embedding-model": "build-index",
-  "@sdmx-surfer/core/internal/env": "send-test-magic-link",
-  "@sdmx-surfer/core/internal/encryption": "rotate-encryption-secret",
   "@sdmx-surfer/core/internal/extra-options": "migrate-extra-options",
   "@sdmx-surfer/core/internal/mcp-connection": "build-index",
-  "@sdmx-surfer/core/internal/magic-link-email": "send-test-magic-link",
   "@sdmx-surfer/core/internal/platform-models": "smoke-gateway",
   "@sdmx-surfer/core/internal/reference-metadata": "provenance-coverage",
   "@sdmx-surfer/core/internal/signup-policy": "seed-allowed-domains",
-  "@sdmx-surfer/core/internal/stack-adapters": "send-test-magic-link",
-  "@sdmx-surfer/core/internal/training-access": "training-accounts",
 };
 
 const ROOT = process.cwd();

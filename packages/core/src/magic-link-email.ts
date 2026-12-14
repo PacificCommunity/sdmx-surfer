@@ -1,7 +1,7 @@
 // The sign-in and invitation emails, shared by auth.ts,
-// routes/api/admin/invites.ts and scripts/send-test-magic-link.mts so
-// deliverability tests send exactly what users receive. Each takes the
-// deployment's profile, so the script can pass the one it loaded.
+// routes/api/admin/invites.ts and `surfer email test` (test-sign-in-email.ts)
+// so deliverability tests send exactly what users receive. Each takes the
+// deployment's profile, so the command can pass the one it loaded.
 
 import type { SurferProfile } from "./profile/types";
 

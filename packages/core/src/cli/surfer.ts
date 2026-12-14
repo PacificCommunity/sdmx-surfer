@@ -17,6 +17,16 @@
 //                                it is not a terminal; --generate prints a new passphrase once
 //   users admin <email> [--revoke]  grant (or revoke) the administrator role on an account
 //   users list                   invited addresses and accounts
+//   trainees list|park|delete    the accounts a training day handed out (run after switching
+//                                TRAINING_MODE off): list them; park revokes their sign-in and
+//                                keeps their dashboards; delete deletes them as Settings does,
+//                                keeping their usage costs
+//   email test <address>... [--from=<sender>] [--origin=<url>]
+//                                send the sign-in email over the deployment's transport, with a
+//                                link that grants nothing; production refuses a transport that
+//                                would print it
+//   api-keys reencrypt [--apply] re-encrypt stored API keys only ENCRYPTION_SECRET_PREVIOUS opens
+//                                under ENCRYPTION_SECRET; without --apply, report only
 //   retention run                the daily retention purge, for hosts without Vercel Cron
 //
 // The app's environment is loaded first, as Next loads it, so the commands
@@ -52,6 +62,8 @@ import { CORE_APP_MODULES } from "../routes/app-routes";
 import { checkPluginRoutes } from "../routes/plugin-routes";
 import { generatePassphrase } from "../passphrase";
 import { databaseChoice } from "../stack";
+import { sendTestSignInEmail } from "../test-sign-in-email";
+import { traineeEmailDomain } from "../training-access";
 import type { SurferStack } from "../define-stack";
 import type { DatabaseChoice } from "../stack";
 import type { StackReport } from "../environment-check";
@@ -68,6 +80,9 @@ const USAGE = [
   "  surfer users password <email> [--generate]",
   "  surfer users admin <email> [--revoke]",
   "  surfer users list",
+  "  surfer trainees list|park|delete",
+  "  surfer email test <address>... [--from=<sender>] [--origin=<url>]",
+  "  surfer api-keys reencrypt [--apply]",
   "  surfer retention run",
 ].join("\n");
 
@@ -261,7 +276,7 @@ async function readPassword(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8").replace(/\r?\n$/, "");
 }
 
-async function usersCommand(command: string | undefined, operands: string[], flags: Set<string>): Promise<number> {
+async function usersCommand(command: string | undefined, operands: string[], flags: Flags): Promise<number> {
   // Imported here, after the environment loads: db binds its connection on load.
   const accounts = await import("../user-accounts");
 
@@ -323,6 +338,80 @@ async function retentionCommand(command: string | undefined): Promise<number> {
   return 0;
 }
 
+async function traineesCommand(appDir: string, command: string | undefined, operands: string[]): Promise<number> {
+  if ((command !== "list" && command !== "park" && command !== "delete") || operands.length > 0) throw new UsageError();
+  const { site } = await appExport<SurferProfile>(appDir, CORE_APP_MODULES["@sdmx-surfer/profile"], "profile");
+  // Imported here, after the environment loads: db binds its connection on load.
+  const trainees = await import("../trainee-accounts");
+  const { emails, dashboards } = await trainees.listTrainees(site);
+  console.log(
+    emails.length + " trainee account(s) on " + traineeEmailDomain(site) + ", owning " + dashboards + " dashboard(s).",
+  );
+  if (command === "list") {
+    for (const email of emails) console.log("  " + email);
+    return 0;
+  }
+  if (emails.length === 0) return 0;
+  if (command === "park") {
+    const parked = await trainees.parkTrainees(site);
+    console.log("Parked " + parked + " account(s): sign-in revoked, dashboards kept.");
+  } else {
+    const deleted = await trainees.deleteTrainees(site);
+    console.log(
+      "Deleted " + deleted + " account(s): their dashboards are unpublished and erased after 30 days; " +
+        "their usage costs are kept.",
+    );
+  }
+  console.log("Sessions already open end within 5 minutes, at their next re-check.");
+  return 0;
+}
+
+async function emailCommand(appDir: string, command: string | undefined, operands: string[], flags: Flags): Promise<number> {
+  if (command !== "test" || operands.length === 0) throw new UsageError();
+  const from = flagValue(flags, "--from=");
+  const origin = flagValue(flags, "--origin=");
+  // The addresses as `users` reads them. Imported here, after the
+  // environment loads, as everywhere: user-accounts binds db on load.
+  const { operatorEmail } = await import("../user-accounts");
+  const to = operands.map(operatorEmail);
+  const profile = await appExport<SurferProfile>(appDir, CORE_APP_MODULES["@sdmx-surfer/profile"], "profile");
+  const stack = await appStack(appDir);
+  const { transport, results } = await sendTestSignInEmail({ profile, stack, env: processEnvironment(), to, from, origin });
+  for (const { to: recipient, error } of results) {
+    console.log(recipient + ": " + (error === null ? "sent over " + transport : "FAILED " + error));
+  }
+  return results.some(({ error }) => error !== null) ? 1 : 0;
+}
+
+async function apiKeysCommand(command: string | undefined, operands: string[], flags: Flags): Promise<number> {
+  if (command !== "reencrypt" || operands.length > 0) throw new UsageError();
+  const env = processEnvironment();
+  if (!env.ENCRYPTION_SECRET) throw new Error("ENCRYPTION_SECRET is not set.");
+  if (!env.ENCRYPTION_SECRET_PREVIOUS) {
+    console.log("ENCRYPTION_SECRET_PREVIOUS is not set, so no key can need re-encrypting; this only reports.");
+  }
+  const apply = flags.has("--apply");
+  // Imported here, after the environment loads: db binds its connection on load.
+  const { reencryptApiKeys } = await import("../api-key-rotation");
+  const report = await reencryptApiKeys({ apply });
+  console.log(
+    report.total + " key(s): " + report.current + " on the current secret, " + report.previous +
+      " on the previous secret, " + report.unreadable.length + " unreadable.",
+  );
+  if (report.unreadable.length > 0) {
+    console.log("Unreadable (their owners must enter them again):\n  " + report.unreadable.join("\n  "));
+  }
+  if (!apply) {
+    if (report.previous > 0) console.log("Report only: run again with --apply to re-encrypt them.");
+    return 0;
+  }
+  console.log("Re-encrypted " + report.reencrypted + " key(s).");
+  if (report.skipped.length > 0) {
+    console.log("Skipped, changed since they were read (run again):\n  " + report.skipped.join("\n  "));
+  }
+  return 0;
+}
+
 /** The gateway against the contract, printed; 1 when Surfer's code would break on it. */
 async function gatewayCheck(appDir: string, probe: boolean): Promise<number> {
   const profile = await appExport<SurferProfile>(appDir, CORE_APP_MODULES["@sdmx-surfer/profile"], "profile");
@@ -336,14 +425,28 @@ async function gatewayCheck(appDir: string, probe: boolean): Promise<number> {
   return 0;
 }
 
-// The flags each command accepts; anything else is a usage error rather than
-// silently ignored (a mistyped --admin must not invite a plain user).
+// A flag by name ("--admin"), or with its value for one that takes a value
+// ("--from=" → the sender).
+type Flags = ReadonlyMap<string, string>;
+
+// The flags each command accepts, a name ending in "=" taking a value;
+// anything else is a usage error rather than silently ignored (a mistyped
+// --admin must not invite a plain user).
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
   check: ["--env", "--gateway", "--probe"],
   "users add": ["--admin"],
   "users password": ["--generate"],
   "users admin": ["--revoke"],
+  "email test": ["--from=", "--origin="],
+  "api-keys reencrypt": ["--apply"],
 };
+
+/** A value flag's value, or undefined without it; an empty value is a usage error. */
+function flagValue(flags: Flags, name: string): string | undefined {
+  const value = flags.get(name);
+  if (value === "") throw new UsageError();
+  return value;
+}
 
 async function main(args: readonly string[]): Promise<number> {
   const appDir = process.cwd();
@@ -358,12 +461,16 @@ async function main(args: readonly string[]): Promise<number> {
   );
 
   const words = args.filter((arg) => !arg.startsWith("--"));
-  const flags = new Set(args.filter((arg) => arg.startsWith("--")));
+  const flags: Flags = new Map(
+    args
+      .filter((arg) => arg.startsWith("--"))
+      .map((arg) => (arg.includes("=") ? [arg.slice(0, arg.indexOf("=") + 1), arg.slice(arg.indexOf("=") + 1)] : [arg, ""])),
+  );
   const [group, command, ...operands] = words;
   const allowed = FLAGS[group === "check" ? group : group + " " + command] ?? [];
 
   try {
-    if ([...flags].some((flag) => !allowed.includes(flag))) throw new UsageError();
+    if ([...flags.keys()].some((flag) => !allowed.includes(flag))) throw new UsageError();
     switch (group) {
       case "check": {
         if (command !== undefined) throw new UsageError();
@@ -377,6 +484,12 @@ async function main(args: readonly string[]): Promise<number> {
         return await dbCommand(command);
       case "users":
         return await usersCommand(command, operands, flags);
+      case "trainees":
+        return await traineesCommand(appDir, command, operands);
+      case "email":
+        return await emailCommand(appDir, command, operands, flags);
+      case "api-keys":
+        return await apiKeysCommand(command, operands, flags);
       case "retention":
         return await retentionCommand(command);
       default:

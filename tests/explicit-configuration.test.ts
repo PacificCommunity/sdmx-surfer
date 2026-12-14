@@ -26,6 +26,8 @@ const PURE_FOR_COMMANDS = [
   "packages/core/src/embedding-model.ts",
   "packages/core/src/training-access.ts",
   "packages/core/src/magic-link-email.ts",
+  "packages/core/src/test-sign-in-email.ts",
+  "packages/core/src/trainee-accounts.ts",
   "packages/country-snapshots/src/chart-type-rules.ts",
 ];
 
