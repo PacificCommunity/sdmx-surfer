@@ -17,8 +17,8 @@ export const USAGE_EPOCH = new Date("2026-04-16T00:00:00Z");
 // `StepResult`, not the aggregate). Data Surfer turns are 8-20 steps each, so
 // pre-cutoff cost figures are systematically undercounted (roughly 25% of the
 // gateway-reported total). After the chat-route fix landed, every step's
-// cost is summed from `steps[]` and tokens come from `totalUsage` — accurate
-// from here on.
+// cost is summed from `steps[]` and tokens come from the turn total
+// (`totalUsage` then, `usage` since AI SDK 7) — accurate from here on.
 //
 // USAGE_EPOCH stays where it is (so dataflow / endpoint / session stats still
 // cover the full window); only the spend / token sums are gated on this

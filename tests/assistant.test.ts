@@ -92,7 +92,7 @@ function chatHandler(seen: AssistantContext[] = []) {
         conversation: sessionId ? { sessionId, title: "A chat" } : undefined,
         setup: (context) => {
           seen.push(context);
-          return { system: [{ role: "system", content: "Be brief." }], tools: context.gatewayTools, maxSteps: 3 };
+          return { instructions: [{ role: "system", content: "Be brief." }], tools: context.gatewayTools, maxSteps: 3 };
         },
       };
     },
@@ -111,7 +111,7 @@ function warmHandler(seen: AssistantContext[] = []) {
         mode,
         setup: (context) => {
           seen.push(context);
-          return { system: [{ role: "system", content: "Be brief." }], tools: context.gatewayTools };
+          return { instructions: [{ role: "system", content: "Be brief." }], tools: context.gatewayTools };
         },
       };
     },
@@ -124,9 +124,9 @@ beforeEach(() => {
   mock.session = { user: { userId: "u1" } };
   mock.budgetAllowed = true;
   mock.turns = 0;
-  mock.streamText.mockReset().mockReturnValue({ toUIMessageStreamResponse: () => new Response("stream") });
+  mock.streamText.mockReset().mockImplementation(() => ({ stream: new ReadableStream({ start: (controller) => controller.close() }) }));
   mock.generateText.mockReset().mockResolvedValue({
-    totalUsage: { inputTokenDetails: { cacheReadTokens: 900, cacheWriteTokens: 0 } },
+    usage: { inputTokenDetails: { cacheReadTokens: 900, cacheWriteTokens: 0 } },
   });
   mock.getModelForUser.mockReset().mockResolvedValue({
     model: { id: "fake-model" },
@@ -207,16 +207,16 @@ describe("assistantChatHandler", () => {
     expect(seen[0].baseSystemPrompt.length).toBeGreaterThan(0);
 
     const args = mock.streamText.mock.calls[0][0];
-    expect(args.messages[0]).toEqual({ role: "system", content: "Be brief." });
-    expect(args.messages[1].role).toBe("user");
+    expect(args.instructions).toEqual([{ role: "system", content: "Be brief." }]);
+    expect(args.messages.map((message: { role: string }) => message.role)).toEqual(["user"]);
     expect(Object.keys(args.tools)).toEqual(["list_dataflows"]);
 
-    await args.onFinish({
+    await args.onEnd({
       steps: [
         { text: "", providerMetadata: { gateway: { cost: "0.25" } } },
         { text: "About 100,000.", providerMetadata: { gateway: { cost: "0.5" } } },
       ],
-      totalUsage: { inputTokens: 10, outputTokens: 2, inputTokenDetails: {} },
+      usage: { inputTokens: 10, outputTokens: 2, inputTokenDetails: {} },
     });
     expect(mock.setCostUsd).toHaveBeenCalledWith(0.75);
     expect(mock.saveConversationTurn).toHaveBeenCalledWith({
@@ -229,7 +229,7 @@ describe("assistantChatHandler", () => {
 
   it("does not keep a conversation the client gave no id", async () => {
     await chatHandler()(post({ messages: [userMessage] }));
-    await mock.streamText.mock.calls[0][0].onFinish({ steps: [{ text: "Hi", providerMetadata: undefined }], totalUsage: undefined });
+    await mock.streamText.mock.calls[0][0].onEnd({ steps: [{ text: "Hi", providerMetadata: undefined }], usage: { inputTokenDetails: {} } });
     expect(mock.setCostUsd).toHaveBeenCalledWith(null);
     expect(mock.saveConversationTurn).not.toHaveBeenCalled();
   });
@@ -261,7 +261,7 @@ describe("assistantWarmHandler", () => {
     expect(mock.generateText).toHaveBeenCalledTimes(3);
   });
 
-  it("primes the prefix a chat turn sends: same gateway tools and base prompt, system messages before a one-token call", async () => {
+  it("primes the prefix a chat turn sends: same gateway tools and base prompt, instructions before a one-token call", async () => {
     const chatSeen: AssistantContext[] = [];
     const warmSeen: AssistantContext[] = [];
     await chatHandler(chatSeen)(post({ messages: [userMessage] }));
@@ -271,7 +271,8 @@ describe("assistantWarmHandler", () => {
     expect(Object.keys(warmSeen[0].gatewayTools)).toEqual(Object.keys(chatSeen[0].gatewayTools));
 
     const args = mock.generateText.mock.calls[0][0];
-    expect(args.messages).toEqual([{ role: "system", content: "Be brief." }, { role: "user", content: "." }]);
+    expect(args.instructions).toEqual([{ role: "system", content: "Be brief." }]);
+    expect(args.messages).toEqual([{ role: "user", content: "." }]);
     expect(args.maxOutputTokens).toBe(1);
   });
 });

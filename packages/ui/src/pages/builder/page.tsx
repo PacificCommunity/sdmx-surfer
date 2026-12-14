@@ -213,7 +213,7 @@ export default function BuilderPage() {
 
   const { messages, status, error, sendMessage, setMessages, stop, regenerate } = useChat({
     transport: transportRef.current,
-    experimental_throttle: CHAT_UI_THROTTLE_MS,
+    throttle: CHAT_UI_THROTTLE_MS,
   });
 
   // ── Stable refs for callbacks (declared early so mount effect can use them) ──

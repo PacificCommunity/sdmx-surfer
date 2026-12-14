@@ -136,7 +136,7 @@ Do not run any of these without being asked.
 
 ## Runtime/Tooling Preferences
 - Node with **npm** (`package-lock.json` v3; CI uses Node 22). Do not use Bun, pnpm or yarn.
-- Next 16.2 / React 19.2 / AI SDK 6 / Auth.js v5 / Drizzle 0.45 / Tailwind 4 / Vitest 4.
+- Next 16.2 / React 19.2 / AI SDK 7 / Auth.js v5 / Drizzle 0.45 / Tailwind 4 / Vitest 4.
 - Dev (Turbopack) and build (webpack) use different bundlers, so passing dev does not mean the build passes. `turbopack.root` is pinned because of a stray parent lockfile.
 - **Build cache trap:** webpack and Vercel's build cache key packages by version. When a dependency changes contents under the same version, delete `.next` locally, or deploy once with `VERCEL_FORCE_NO_BUILD_CACHE=1`.
 - Migrations live in `packages/core/drizzle/`. Apply them with `npm run surfer -- db migrate` (it loads the app's `.env*` as Next does and uses the deployment's database driver), after `npm run surfer -- db status` and comparing `packages/core/drizzle/meta/_journal.json` with the target database's `drizzle.__drizzle_migrations`.

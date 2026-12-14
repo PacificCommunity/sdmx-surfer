@@ -74,7 +74,7 @@ beforeEach(() => {
 /** The URL a model's request goes to, caught by a stubbed fetch: nothing leaves the test. */
 async function requestedUrl(config: ModelConfig): Promise<string> {
   const { model } = config;
-  if (typeof model === "string" || model.specificationVersion !== "v3") {
+  if (typeof model === "string" || model.specificationVersion !== "v4") {
     throw new Error("expected a provider SDK model");
   }
   const fetchStub = vi.fn<typeof fetch>(async () => {

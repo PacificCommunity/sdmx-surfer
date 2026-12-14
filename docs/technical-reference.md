@@ -40,7 +40,7 @@ The system connects three existing components:
 
 - **sdmx-mcp-gateway** — a Python MCP (Model Context Protocol) server providing 18+ tools for progressive SDMx data discovery on SPC's .Stat platform
 - **sdmx-dashboard-components** — an npm library (1.0 in this repo) that renders dashboards from JSON configs using ECharts, OpenLayers, and React
-- **AI SDK v6** — Vercel's TypeScript framework for building AI applications, providing the streaming chat interface and tool orchestration
+- **AI SDK v7** — Vercel's TypeScript framework for building AI applications, providing the streaming chat interface and tool orchestration
 
 The **new piece** built in this repository is the agent loop + chat UI + live preview that connects these three, plus a full pilot deployment stack: authentication, database persistence, multi-model support, and an admin interface.
 
@@ -72,7 +72,7 @@ The AI agent produces **JSON configs, not code**. The preferred output is the si
 
 ### Why these choices
 
-- **AI SDK v6** over LangChain/LangGraph: single-language stack (TypeScript throughout), native streaming to React, first-class MCP client support, Anthropic prompt caching built in.
+- **AI SDK v7** over LangChain/LangGraph: single-language stack (TypeScript throughout), native streaming to React, first-class MCP client support, Anthropic prompt caching built in.
 - **Gemini 3 Flash as free-tier default**: provides a zero-cost entry point for authenticated users without a BYOK key. Users who add their own Anthropic, OpenAI, or Google API key immediately unlock their preferred model.
 - **NextAuth v4** over Auth.js v5: v4 is stable and battle-tested. The App Router compatibility shim (`{ GET, POST }` from the handler) works cleanly. v5 migration can follow once it reaches GA.
 - **Drizzle ORM**: lightweight, type-safe, no runtime overhead. Neon's HTTP driver on Neon, a `pg` pool on any other Postgres (`packages/core/src/db/connection.ts`, chosen by `packages/core/src/stack.ts`).
@@ -97,14 +97,14 @@ The core server-side module. Handles POST requests from the chat client.
 7. Extract Tier 2 knowledge from conversation history
 8. Build system prompt (Tier 1 static + Tier 2 dynamic + optional preview repair context)
 9. Call `streamText()` with the resolved model, MCP tools, `update_dashboard` and `get_indicator_coverage`
-10. Return streaming SSE response via `toUIMessageStreamResponse()`
+10. Return streaming SSE response via `createUIMessageStreamResponse({ stream: toUIMessageStream(...) })`
 
 **Key mechanisms:**
 
-- **Per-request MCP client:** Each request creates a fresh `MCPClient` instance via `createMCPClient`. The client is closed in `onFinish` (or on error). This is safe for multi-user because there is no shared module-level singleton.
+- **Per-request MCP client:** Each request creates a fresh `MCPClient` instance via `createMCPClient`. The client is closed in `onEnd` (or on error). This is safe for multi-user because there is no shared module-level singleton.
 - **`update_dashboard` tool:** Custom tool intercepted by the agent loop (not forwarded to MCP). Accepts either a simplified authoring config or a native config. The authoring config is compiled to native via `compileDashboardToolConfig()` before being returned in the tool output for the client to extract.
 - **`get_indicator_coverage` tool:** App-defined, SPC only. Input `{ dataflow_id?, indicator?, country?, year_from?, year_to? }`; answers from `models/dataflow-coverage.json` through `queryCoverage()` in `packages/core/src/coverage/query.ts`. Shapes: one indicator in one flow (per area); a flow's indicators (± one area); every flow carrying an indicator code, via an inverted index built when the artifact loads (unknown codes fall back to a code/label text search and return candidates); or the flows with data for one area. Areas read `"2000-2005,2010 (12)"` (years with data, then observations). Output is capped by `COVERAGE_LIMITS` (40 indicators per flow, 15 flows per indicator, per-area detail for the biggest 4).
-- **Step budget:** `stopWhen: stepCountIs(25)` limits total steps. `prepareStep` at step 20+ injects an urgent system message telling the AI to emit a draft dashboard immediately. The nudge sits closer to the ceiling (5 steps of grace) because the post-2026-04-22 MCP workflow adds an explicit recovery step (`suggest_nonempty_queries`) per empty probe, so multi-panel dashboards need room for recoveries before the draft is forced.
+- **Step budget:** `stopWhen: isStepCount(25)` limits total steps. `prepareStep` at step 20+ injects an urgent system message telling the AI to emit a draft dashboard immediately. The nudge sits closer to the ceiling (5 steps of grace) because the post-2026-04-22 MCP workflow adds an explicit recovery step (`suggest_nonempty_queries`) per empty probe, so multi-panel dashboards need room for recoveries before the draft is forced.
 - **Prompt caching:** `providerOptions.anthropic.cacheControl` marks the system prompt for Anthropic's native ephemeral caching (~90% cost reduction on the cached prefix for subsequent messages in the same session). Only active when the resolved model is an Anthropic model.
 
 **Zod schemas consumed here:**
@@ -396,7 +396,7 @@ The agent has access to ~20 tools:
 - **18+ MCP tools** from sdmx-mcp-gateway (discovered dynamically via `mcpClient.tools()`)
 - **2 custom tools:** `update_dashboard` and `get_indicator_coverage` (handled by the route handler)
 
-The MCP tools are "dynamic" tools in AI SDK v6 terms — their schemas come from the MCP server at runtime. The custom tools are "static" tools defined inline with Zod schemas.
+The MCP tools are "dynamic" tools in AI SDK v7 terms — their schemas come from the MCP server at runtime. The custom tools are "static" tools defined inline with Zod schemas.
 
 ### Progressive discovery workflow
 
@@ -423,13 +423,13 @@ update_dashboard({ config: { id: "pop", rows: [...] } })
 
 ### Step budget management
 
-- **Total limit:** 25 steps (`stepCountIs(25)`)
+- **Total limit:** 25 steps (`isStepCount(25)`)
 - **Nudge threshold:** Step 20 — if no `update_dashboard` has been called, the system prompt is augmented with an urgent message telling the AI to emit a draft immediately
 - **Rationale:** Cross-provider work used to cost 15-20 steps because every switch tore down an HTTP client; with the post-2026-04-22 per-call `endpoint=` MCP contract it's ~8 steps. The main per-panel cost today is the explicit probe + recover-on-empty (`suggest_nonempty_queries`) contract, so the nudge sits 5 steps below the hard cap to leave room for recovery steps on multi-panel dashboards before a draft is forced.
 
 ### Streaming response
 
-`streamText().toUIMessageStreamResponse()` produces an SSE stream with:
+`createUIMessageStreamResponse({ stream: toUIMessageStream({ stream: result.stream, tools }) })` produces an SSE stream with:
 - `text-start` / `text-delta` / `text-end` — AI text output
 - `tool-input-available` / `tool-output-available` — tool call lifecycle
 - The client's `useChat` hook reconstructs `UIMessage[]` from these events

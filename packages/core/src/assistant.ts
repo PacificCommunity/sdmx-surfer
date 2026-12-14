@@ -26,9 +26,11 @@
 
 import {
   convertToModelMessages,
+  createUIMessageStreamResponse,
   generateText,
-  stepCountIs,
+  isStepCount,
   streamText,
+  toUIMessageStream,
   validateUIMessages,
   type LanguageModelUsage,
   type ProviderMetadata,
@@ -61,13 +63,14 @@ export interface AssistantContext {
   baseSystemPrompt: string;
 }
 
-/** The prompt prefix: tools, then system messages. */
+/** The prompt prefix: tools, then instructions (system messages). */
 export interface AssistantPrefix {
   /**
-   * System messages ahead of the conversation. A prompt-cache breakpoint goes
-   * on a message's own providerOptions; on the call it is silently ignored.
+   * System messages ahead of the conversation, passed as the AI SDK's
+   * `instructions`. A prompt-cache breakpoint goes on a message's own
+   * providerOptions; on the call it is silently ignored.
    */
-  system: SystemModelMessage[];
+  instructions: SystemModelMessage[];
   tools: ToolSet;
 }
 
@@ -161,12 +164,12 @@ function turnCostUsd(
  * Cache accounting as the AI SDK standardises it on the usage; the provider
  * metadata names differ per provider and per gateway hop, so they are not read.
  */
-function cacheTokens(usage: LanguageModelUsage | undefined) {
-  const details = usage?.inputTokenDetails;
+function cacheTokens(usage: LanguageModelUsage) {
+  const details = usage.inputTokenDetails;
   return {
-    read: details?.cacheReadTokens ?? 0,
-    write: details?.cacheWriteTokens ?? 0,
-    uncached: details?.noCacheTokens ?? 0,
+    read: details.cacheReadTokens ?? 0,
+    write: details.cacheWriteTokens ?? 0,
+    uncached: details.noCacheTokens ?? 0,
   };
 }
 
@@ -207,21 +210,22 @@ export function assistantChatHandler(options: AssistantChatOptions): (req: Reque
       logger.setUserMessage(lastUserText(messages));
       const modelMessages = await convertToModelMessages(messages, { ignoreIncompleteToolCalls: true });
 
-      const { system, tools, maxSteps } = turn.setup(await setupContext(deployment, agentProfile));
+      const { instructions, tools, maxSteps } = turn.setup(await setupContext(deployment, agentProfile));
 
       const modelConfig = await getModelForUser(userId);
       logger.setModelInfo(modelConfig.modelId, modelConfig.providerId, modelConfig.keySource);
 
       const result = streamText({
         model: modelConfig.model,
-        messages: [...system, ...modelMessages],
+        instructions,
+        messages: modelMessages,
         providerOptions: modelConfig.providerOptions || {},
         timeout: STREAM_TIMEOUT,
         tools,
-        stopWhen: stepCountIs(maxSteps),
-        onFinish: async ({ steps, totalUsage }) => {
+        stopWhen: isStepCount(maxSteps),
+        onEnd: async ({ steps, usage }) => {
           // read ≫ write on later turns means the cache breakpoint works.
-          const cache = cacheTokens(totalUsage);
+          const cache = cacheTokens(usage);
           if (cache.read || cache.write) {
             console.info(
               "[" + name + "] prompt cache: read=" + cache.read + " write=" + cache.write +
@@ -229,9 +233,7 @@ export function assistantChatHandler(options: AssistantChatOptions): (req: Reque
             );
           }
           logger.setCostUsd(turnCostUsd(modelConfig, steps));
-          await logger.flush(
-            totalUsage ? { input: totalUsage.inputTokens ?? 0, output: totalUsage.outputTokens ?? 0 } : undefined,
-          );
+          await logger.flush({ input: usage.inputTokens ?? 0, output: usage.outputTokens ?? 0 });
 
           if (!turn.conversation) return;
           // The reply is stored as a UIMessage like the client's own messages:
@@ -259,14 +261,14 @@ export function assistantChatHandler(options: AssistantChatOptions): (req: Reque
           logger.recordError(error instanceof Error ? error.message : String(error));
           await logger.flush().catch(() => {});
         },
-        // The AI SDK calls onAbort, not onFinish, when the client disconnects
+        // The AI SDK calls onAbort, not onEnd, when the client disconnects
         // mid-stream, e.g. on navigating away while the assistant replies.
         onAbort: async () => {
           await logger.flush().catch(() => {});
         },
       });
 
-      return result.toUIMessageStreamResponse();
+      return createUIMessageStreamResponse({ stream: toUIMessageStream({ stream: result.stream, tools }) });
     } catch (error) {
       console.error("[" + name + "] request failed", error);
       logger.recordError(error instanceof Error ? error.message : String(error));
@@ -311,18 +313,19 @@ export function assistantWarmHandler(options: AssistantWarmOptions): (req: Reque
     lastWarmAt.set(mode, now);
 
     try {
-      const { system, tools } = warm.setup(await setupContext(deployment, agentProfile));
+      const { instructions, tools } = warm.setup(await setupContext(deployment, agentProfile));
       const modelConfig = await getModelForUser(admitted.userId);
 
       const result = await generateText({
         model: modelConfig.model,
-        messages: [...system, { role: "user", content: "." }],
+        instructions,
+        messages: [{ role: "user", content: "." }],
         providerOptions: modelConfig.providerOptions || {},
         tools,
         maxOutputTokens: 1,
       });
 
-      const cache = cacheTokens(result.totalUsage);
+      const cache = cacheTokens(result.usage);
       console.info("[" + name + "] mode=" + mode + " cacheRead=" + cache.read + " cacheWrite=" + cache.write);
       return Response.json({ warmed: true, mode, cacheRead: cache.read, cacheWrite: cache.write });
     } catch (error) {

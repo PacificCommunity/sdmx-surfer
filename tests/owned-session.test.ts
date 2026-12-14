@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { convertToModelMessages } from "ai";
 
@@ -64,7 +65,7 @@ vi.mock("@sdmx-surfer/core/internal/db", async () => {
 });
 
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
-import { createOwnedSession, saveConversationTurn } from "@sdmx-surfer/core/owned-session";
+import { createOwnedSession, saveConversationTurn, validateSessionMessages } from "@sdmx-surfer/core/owned-session";
 import { loadSession } from "@sdmx-surfer/core/internal/session";
 import { GET as readSession } from "@sdmx-surfer/core/routes/api/sessions/[id]";
 import { POST as autosave } from "@sdmx-surfer/core/routes/api/sessions";
@@ -135,6 +136,37 @@ describe("a forked snapshot, opened in the builder", () => {
       }
     }
     expect(failures).toEqual([]);
+  });
+});
+
+// Sessions saved before the AI SDK 7 upgrade hold the conversation as v6's
+// useChat assembled it. The fixture is that message, produced by ai@6.0.332's
+// own streamText → toUIMessageStream → readUIMessageStream over a scripted
+// tool loop: reasoning with a provider signature, MCP (dynamic) tool calls,
+// one of them failed, then update_dashboard and a closing reply.
+describe("a conversation stored under AI SDK 6", () => {
+  const stored: unknown[] = JSON.parse(readFileSync("tests/fixtures/ai-sdk-v6-session-messages.json", "utf8"));
+
+  it("still validates unchanged and continues as the same tool exchange", async () => {
+    const validated = await validateSessionMessages(stored);
+    if (!validated.ok) throw new Error(validated.problem);
+    expect(validated.messages).toEqual(stored);
+
+    const model = await convertToModelMessages(validated.messages, { ignoreIncompleteToolCalls: true });
+    expect(model.map((message) => message.role)).toEqual(["user", "assistant", "tool", "assistant", "tool", "assistant"]);
+    const results = model.flatMap((message) =>
+      message.role === "tool" ? message.content.flatMap((part) => (part.type === "tool-result" ? [part] : [])) : [],
+    );
+    expect(results.map((part) => [part.toolCallId, part.output.type])).toEqual([
+      ["c1", "json"],
+      ["c3", "error-text"],
+      ["c2", "json"],
+    ]);
+    expect(model[1].content).toContainEqual({
+      type: "reasoning",
+      text: "Find the flow.",
+      providerOptions: { anthropic: { signature: "sig-abc" } },
+    });
   });
 });
 

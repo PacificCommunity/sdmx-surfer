@@ -76,7 +76,7 @@ export async function executeTool(
     throw new Error("MCP call " + toolName + " refused: " + request.refusal);
   }
   return unwrapToolResult(
-    await tool.execute(request.args, { toolCallId: "mcp-" + Date.now(), messages: [] }),
+    await tool.execute(request.args, { toolCallId: "mcp-" + Date.now(), messages: [], context: undefined }),
   );
 }
 

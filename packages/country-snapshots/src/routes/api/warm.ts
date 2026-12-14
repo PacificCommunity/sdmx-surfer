@@ -30,7 +30,7 @@ export const POST = assistantWarmHandler({
     return {
       mode,
       setup: ({ gatewayTools, deployment, baseSystemPrompt }) => ({
-        system: [buildStableSystemMessage(baseSystemPrompt, deployment.profile.product.name)],
+        instructions: [buildStableSystemMessage(baseSystemPrompt, deployment.profile.product.name)],
         tools: buildSnapshotTools(gatewayTools, mode, deployment),
       }),
     };

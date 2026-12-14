@@ -15,7 +15,7 @@ export const countrySnapshotsPlugin: SurferPlugin = {
   name: "Country Snapshots",
   // The plugin API this plugin is written against: a literal, not core's
   // PLUGIN_API_VERSION, or core could never tell it was written for another.
-  apiVersion: 1,
+  apiVersion: 2,
   nav: [
     { id: "countrysnapshots", placement: "footer", label: "Country Snapshots", href: "/countrysnapshots" },
     {

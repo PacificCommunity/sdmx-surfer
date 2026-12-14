@@ -36,7 +36,7 @@ export const POST = assistantChatHandler({
       // Tools and the stable system message form the cache prefix; the warm
       // route assembles them through the same chat-assembly.ts functions.
       setup: ({ gatewayTools, deployment, baseSystemPrompt }) => ({
-        system: buildSystemMessages(snapshotContext, baseSystemPrompt, deployment.profile.product.name),
+        instructions: buildSystemMessages(snapshotContext, baseSystemPrompt, deployment.profile.product.name),
         tools: buildSnapshotTools(gatewayTools, mode, deployment),
         maxSteps: mode === "index" ? STEP_LIMIT_INDEX : STEP_LIMIT_PAGE,
       }),

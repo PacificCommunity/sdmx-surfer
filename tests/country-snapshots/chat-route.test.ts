@@ -77,8 +77,8 @@ beforeEach(() => {
   vi.stubEnv("NEXTAUTH_URL", APP);
   mock.budgetAllowed = true;
   mock.turns = 0;
-  mock.streamText.mockReset().mockReturnValue({ toUIMessageStreamResponse: () => new Response("stream") });
-  mock.generateText.mockReset().mockResolvedValue({ totalUsage: { inputTokenDetails: {} } });
+  mock.streamText.mockReset().mockImplementation(() => ({ stream: new ReadableStream({ start: (controller) => controller.close() }) }));
+  mock.generateText.mockReset().mockResolvedValue({ usage: { inputTokenDetails: {} } });
   mock.saveConversationTurn.mockClear();
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
@@ -117,12 +117,12 @@ describe("POST /api/countrysnapshots/chat", () => {
     expect((await chat(post("/api/countrysnapshots/chat", pageTurn))).status).toBe(200);
 
     const args = mock.streamText.mock.calls[0][0];
-    expect(args.messages[0].providerOptions).toEqual({ anthropic: { cacheControl: { type: "ephemeral" } } });
-    expect(args.messages[1].content).toContain("Country/countries on this page: TO");
+    expect(args.instructions[0].providerOptions).toEqual({ anthropic: { cacheControl: { type: "ephemeral" } } });
+    expect(args.instructions[1].content).toContain("Country/countries on this page: TO");
     expect(Object.keys(args.tools)).toContain("list_dataflows");
     expect(Object.keys(args.tools)).not.toContain("update_dashboard");
 
-    await args.onFinish({ steps: [{ text: "Fairly.", providerMetadata: undefined }], totalUsage: undefined });
+    await args.onEnd({ steps: [{ text: "Fairly.", providerMetadata: undefined }], usage: { inputTokenDetails: {} } });
     expect(mock.saveConversationTurn).toHaveBeenCalledWith(expect.objectContaining({
       ownerId: "u1",
       sessionId: pageTurn.sessionId,
@@ -151,7 +151,7 @@ describe("POST /api/countrysnapshots/warm", () => {
     await chat(post("/api/countrysnapshots/chat", pageTurn));
     const warmArgs = mock.generateText.mock.calls[0][0];
     const chatArgs = mock.streamText.mock.calls[0][0];
-    expect(warmArgs.messages[0]).toEqual(chatArgs.messages[0]);
+    expect(warmArgs.instructions[0]).toEqual(chatArgs.instructions[0]);
     expect(Object.keys(warmArgs.tools)).toEqual(Object.keys(chatArgs.tools));
   });
 });

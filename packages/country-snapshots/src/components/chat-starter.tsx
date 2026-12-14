@@ -93,7 +93,7 @@ export function ChatStarter() {
 
   const { messages, sendMessage, status, error, setMessages } = useChat({
     transport,
-    experimental_throttle: CHAT_UI_THROTTLE_MS,
+    throttle: CHAT_UI_THROTTLE_MS,
     onError: (err) => {
       if (String(err?.message ?? "").toLowerCase().includes("cap-reached")) {
         setCapReached(true);

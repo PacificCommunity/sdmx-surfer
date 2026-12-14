@@ -24,7 +24,7 @@
 import { config } from "dotenv";
 config({ path: ".env.local" });
 
-import { generateText, streamText, tool, stepCountIs } from "ai";
+import { generateText, streamText, tool, isStepCount } from "ai";
 import { z } from "zod";
 import { gateway } from "@ai-sdk/gateway";
 import { anthropic } from "@ai-sdk/anthropic";
@@ -94,12 +94,12 @@ async function runGatewayPath() {
 
   console.log("  text: " + JSON.stringify(result.text));
   console.log("  usage: " + JSON.stringify(result.usage));
-  console.log("  providerMetadata: " + JSON.stringify(result.providerMetadata));
+  console.log("  providerMetadata: " + JSON.stringify(result.finalStep.providerMetadata));
 
   if (result.usage && (result.usage.inputTokens ?? 0) > 0) ok("usage.inputTokens populated");
   else fail("usage.inputTokens missing");
 
-  const meta = result.providerMetadata as { gateway?: GatewayMetadata } | undefined;
+  const meta = result.finalStep.providerMetadata as { gateway?: GatewayMetadata } | undefined;
   const g = meta?.gateway;
   if (!g) {
     fail("no gateway metadata in providerMetadata — dump above for inspection");
@@ -210,14 +210,14 @@ async function runMultiStepToolChain() {
           triple: tripleTool,
           add_one: addOneTool,
         },
-        stopWhen: stepCountIs(8),
+        stopWhen: isStepCount(8),
         providerOptions: providerOptionsFor(m.providerId),
-        onStepFinish: ({ toolCalls }) => {
+        onStepEnd: ({ toolCalls }) => {
           if (!toolCalls) return;
           for (const tc of toolCalls) toolsCalled.push(tc.toolName);
         },
       });
-      const meta = result.providerMetadata as
+      const meta = result.finalStep.providerMetadata as
         | { gateway?: { cost?: string } }
         | undefined;
       const cost = meta?.gateway?.cost ?? "n/a";
@@ -284,7 +284,7 @@ async function runStreamingChecks() {
         text += part;
       }
       const usage = await result.usage;
-      const meta = (await result.providerMetadata) as
+      const meta = (await result.finalStep).providerMetadata as
         | { gateway?: { cost?: string } }
         | undefined;
       const cost = meta?.gateway?.cost ?? "n/a";
@@ -343,12 +343,12 @@ async function runToolCallAcrossProviders() {
         prompt:
           "Call the reverse tool on the string 'hello'. After it returns, reply with only the reversed value.",
         tools: { reverse: echoTool },
-        stopWhen: stepCountIs(3),
-        onStepFinish: ({ toolCalls }) => {
+        stopWhen: isStepCount(3),
+        onStepEnd: ({ toolCalls }) => {
           if (toolCalls && toolCalls.length > 0) toolWasCalled = true;
         },
       });
-      const meta = result.providerMetadata as
+      const meta = result.finalStep.providerMetadata as
         | { gateway?: { cost?: string } }
         | undefined;
       const cost = meta?.gateway?.cost ?? "n/a";
@@ -439,7 +439,7 @@ async function runMistralDiagnostics() {
           triple: tripleTool,
           add_one: addOneTool,
         },
-        stopWhen: stepCountIs(8),
+        stopWhen: isStepCount(8),
         providerOptions: c.forceSequential
           ? { mistral: { parallelToolCalls: false } }
           : undefined,

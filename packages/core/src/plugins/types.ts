@@ -13,7 +13,7 @@
  * field does not. A plugin declares the version it was written for, and core
  * refuses to load one that differs (plugins/index.ts).
  */
-export const PLUGIN_API_VERSION = 1;
+export const PLUGIN_API_VERSION = 2;
 
 /** Where a navigation item is shown. */
 export type NavPlacement = "header" | "footer" | "explore";

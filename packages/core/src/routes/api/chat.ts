@@ -1,4 +1,13 @@
-import { streamText, tool, convertToModelMessages, stepCountIs, type UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
+  toUIMessageStream,
+  tool,
+  type SystemModelMessage,
+  type UIMessage,
+} from "ai";
 import { sharedMcpTools } from "../../mcp-client";
 import { getModelForUser, STREAM_TIMEOUT } from "../../model-router";
 import { stepCostUsd } from "../../model-gateways";
@@ -188,7 +197,7 @@ export async function POST(req: Request) {
           ? "\n\n" + quarantine(dashboardContext.configJson, "current-dashboard")
           : "")
       : "";
-    // System prompt is split into two system MESSAGES so the stable base
+    // System prompt is split into two system messages so the stable base
     // (~6.4K tokens, identical across every turn and step) can carry an
     // Anthropic cache breakpoint. Cache prefix order is tools → system →
     // messages, so the breakpoint also caches the MCP tool definitions
@@ -196,7 +205,8 @@ export async function POST(req: Request) {
     // preview repair) changes per turn and stays uncached after it.
     // NOTE: cache_control only works on MESSAGE-level providerOptions —
     // a call-level anthropic.cacheControl is silently ignored by the
-    // provider (that bug lived in model-router for months).
+    // provider (that bug lived in model-router for months). `instructions`
+    // keeps each message's providerOptions.
     const volatileSystem = [
       tier2Summary,
       quarantinedDataflowContext,
@@ -205,12 +215,12 @@ export async function POST(req: Request) {
     ]
       .filter(Boolean)
       .join("\n\n");
-    const systemMessages = [
+    const systemMessages: SystemModelMessage[] = [
       {
-        role: "system" as const,
+        role: "system",
         content: systemPromptBase,
         providerOptions: {
-          anthropic: { cacheControl: { type: "ephemeral" as const } },
+          anthropic: { cacheControl: { type: "ephemeral" } },
         },
       },
       ...(volatileSystem
@@ -233,105 +243,106 @@ export async function POST(req: Request) {
     // every tool call's type into a union.
     const coverageTools: Record<string, ReturnType<typeof indicatorCoverageTool>> =
       profile.data.coverageIndex ? { get_indicator_coverage: indicatorCoverageTool() } : {};
+    const tools = {
+      ...mcpTools,
+      ...coverageTools,
+      update_dashboard: tool({
+        description:
+          "Send a dashboard configuration to the live preview. " +
+          "Prefer the simplified authoring schema (intent visuals like kpi, chart, table, map, note). " +
+          "The app will compile it to the native dashboard config. " +
+          "You may also use native passthrough when needed. " +
+          "Always send the complete config, not just changed parts.",
+        inputSchema: z.object({ config: DASHBOARD_TOOL_CONFIG_SCHEMA }),
+        execute: async (
+          {
+            config,
+          }: {
+            config: DashboardToolConfig;
+          },
+          { toolCallId },
+        ) => {
+          const compiledConfig = compileDashboardToolConfig(config, profile.data.mapPresets);
+          const validation = validateDashboard(compiledConfig, DEPLOYMENT);
+          if (!validation.ok) {
+            events.addRunning(toolCallId, currentStep, dashboardRejectedRow());
+            return {
+              success: false,
+              error:
+                "Not applied: " + validation.problems.join("; ") +
+                ". Data URLs must come from probe_data_url or build_data_url for a registered endpoint.",
+            };
+          }
+          const { config: dashboard, droppedOptions } = sanitizeDashboard(compiledConfig);
+          dashboard.dataflows = resolveDataflowNamesFromConfig(dashboard);
+          dashboardEmitted = true;
+          events.addRunning(toolCallId, currentStep, dashboardAppliedRow(dashboard, previousDashboard));
+          previousDashboard = dashboard;
+          const result = {
+            success: true,
+            dashboard,
+            message:
+              "Dashboard updated. The preview now shows: " +
+              getConfigTitle(dashboard) +
+              droppedOptionsNotice(droppedOptions),
+          };
+          logger.recordToolCall(
+            "update_dashboard",
+            { configId: dashboard.id },
+            result,
+            currentStep,
+          );
+          return result;
+        },
+      }),
+    };
     const result = streamText({
       model: modelConfig.model,
-      messages: [...systemMessages, ...modelMessages],
+      instructions: systemMessages,
+      messages: modelMessages,
       providerOptions: modelConfig.providerOptions || {},
       timeout: STREAM_TIMEOUT,
-      tools: {
-        ...mcpTools,
-        ...coverageTools,
-        update_dashboard: tool({
-          description:
-            "Send a dashboard configuration to the live preview. " +
-            "Prefer the simplified authoring schema (intent visuals like kpi, chart, table, map, note). " +
-            "The app will compile it to the native dashboard config. " +
-            "You may also use native passthrough when needed. " +
-            "Always send the complete config, not just changed parts.",
-          inputSchema: z.object({ config: DASHBOARD_TOOL_CONFIG_SCHEMA }),
-          execute: async (
-            {
-              config,
-            }: {
-              config: DashboardToolConfig;
-            },
-            { toolCallId },
-          ) => {
-            const compiledConfig = compileDashboardToolConfig(config, profile.data.mapPresets);
-            const validation = validateDashboard(compiledConfig, DEPLOYMENT);
-            if (!validation.ok) {
-              events.addRunning(toolCallId, currentStep, dashboardRejectedRow());
-              return {
-                success: false,
-                error:
-                  "Not applied: " + validation.problems.join("; ") +
-                  ". Data URLs must come from probe_data_url or build_data_url for a registered endpoint.",
-              };
-            }
-            const { config: dashboard, droppedOptions } = sanitizeDashboard(compiledConfig);
-            dashboard.dataflows = resolveDataflowNamesFromConfig(dashboard);
-            dashboardEmitted = true;
-            events.addRunning(toolCallId, currentStep, dashboardAppliedRow(dashboard, previousDashboard));
-            previousDashboard = dashboard;
-            const result = {
-              success: true,
-              dashboard,
-              message:
-                "Dashboard updated. The preview now shows: " +
-                getConfigTitle(dashboard) +
-                droppedOptionsNotice(droppedOptions),
-            };
-            logger.recordToolCall(
-              "update_dashboard",
-              { configId: dashboard.id },
-              result,
-              currentStep,
-            );
-            return result;
-          },
-        }),
-      },
-      stopWhen: stepCountIs(STEP_LIMIT),
+      tools,
+      stopWhen: isStepCount(STEP_LIMIT),
+      // Instructions returned here carry forward to later steps, so every
+      // step states its own: the nudge applies only while it is due.
       prepareStep: ({ stepNumber }) => {
         currentStep = stepNumber;
 
         if (stepNumber >= NUDGE_AT && !dashboardEmitted) {
-          // The base prompt + tier-2 already live in the leading system
-          // MESSAGES; returning `system` here adds the nudge as a separate
-          // leading system block for this step only. The provider merges
-          // consecutive system blocks, so the model sees nudge + base +
-          // volatile. Cache note: the new leading block changes the prefix,
-          // so nudge steps pay full prefill — acceptable for an emergency
-          // path that fires at most a handful of times per conversation.
+          // The nudge goes ahead of base + volatile as a separate leading
+          // system block. Cache note: the new leading block changes the
+          // prefix, so nudge steps pay full prefill — acceptable for an
+          // emergency path that fires at most a handful of times per
+          // conversation.
           nudged = true;
-          return { system: NUDGE_MESSAGE };
+          return { instructions: [{ role: "system", content: NUDGE_MESSAGE }, ...systemMessages] };
         }
 
-        // Base + volatile system messages are part of `messages`; nothing
-        // to override on ordinary steps.
-        return {};
+        return { instructions: systemMessages };
       },
-      experimental_onStepStart: ({ stepNumber }) => timer.stepStarted(stepNumber),
+      onStepStart: ({ stepNumber }) => timer.stepStarted(stepNumber),
       onChunk: ({ chunk }) => timer.chunk(chunk.type),
-      experimental_onToolCallFinish: ({ stepNumber, toolCall, durationMs, success }) => {
-        toolMs.set(toolCall.toolCallId, durationMs);
-        timer.toolFinished(stepNumber, toolCall.toolName, durationMs, success);
+      // Tools run within the step prepareStep last numbered.
+      onToolExecutionEnd: ({ toolCall, toolExecutionMs, toolOutput }) => {
+        toolMs.set(toolCall.toolCallId, toolExecutionMs);
+        timer.toolFinished(currentStep, toolCall.toolName, toolExecutionMs, toolOutput.type === "tool-result");
       },
-      // Cost is summed as each step finishes, so a turn that ends in onError
+      // Cost is summed as each step ends, so a turn that ends in onError
       // or onAbort (stream timeout) still records what the platform already
-      // paid. onFinish's own usage/providerMetadata cover the final step only.
-      onStepFinish: (step) => {
+      // paid.
+      onStepEnd: (step) => {
         timer.stepFinished();
         const cost = stepCostUsd(modelConfig.keySource, modelConfig.modelId, step);
         if (cost === null) return;
         turnCostUsd = (turnCostUsd ?? 0) + cost;
         logger.setCostUsd(turnCostUsd);
       },
-      onFinish: async ({ text, totalUsage, steps }) => {
+      onEnd: async ({ text, usage, steps }) => {
         logger.setAiResponse(text);
         logger.setStepTimings(timer.summary());
         // MCP tool calls are recorded here, from `steps[]`, rather than from
-        // onStepFinish's `dynamicToolCalls`: in production the latter path
+        // onStepEnd's `dynamicToolCalls`: in production the latter path
         // recorded nothing (turns with 15 steps logged only the single
         // self-logged update_dashboard call), leaving admin analytics blind
         // to the entire SDMx layer. `steps[]` is the same array the cost sum
@@ -359,17 +370,7 @@ export async function POST(req: Request) {
           events.add(turnRow(steps.length >= STEP_LIMIT ? "step_limit" : "finished", steps.length));
           // Cache observability: read ≫ write on warm turns means the
           // system-message cache breakpoint is working (see systemMessages).
-          const cacheDetails = (
-            totalUsage as
-              | {
-                  inputTokenDetails?: {
-                    cacheReadTokens?: number;
-                    cacheWriteTokens?: number;
-                    noCacheTokens?: number;
-                  };
-                }
-              | undefined
-          )?.inputTokenDetails;
+          const cacheDetails = usage.inputTokenDetails;
           if (cacheDetails?.cacheReadTokens || cacheDetails?.cacheWriteTokens) {
             console.info(
               "[api/chat] prompt cache: read=" +
@@ -388,18 +389,14 @@ export async function POST(req: Request) {
           logger.recordError("usage analytics: " + (err instanceof Error ? err.message : String(err)));
         }
         await Promise.all([
-          logger.flush(
-            totalUsage
-              ? {
-                  input: totalUsage.inputTokens ?? 0,
-                  output: totalUsage.outputTokens ?? 0,
-                }
-              : undefined,
-          ),
+          logger.flush({
+            input: usage.inputTokens ?? 0,
+            output: usage.outputTokens ?? 0,
+          }),
           events.flush(),
         ]);
       },
-      // Mid-stream gateway / provider / transport failures land here. onFinish
+      // Mid-stream gateway / provider / transport failures land here. onEnd
       // does NOT fire on error, so this is the only place to persist the
       // failed turn.
       onError: async ({ error }) => {
@@ -409,7 +406,7 @@ export async function POST(req: Request) {
         events.add(turnRow("error", currentStep + 1));
         await Promise.all([logger.flush().catch(() => {}), events.flush()]);
       },
-      // Client disconnected mid-stream (tab closed, navigation). onFinish
+      // Client disconnected mid-stream (tab closed, navigation). onEnd
       // does not fire in that case; persist the turn here too.
       onAbort: async () => {
         logger.setStepTimings(timer.summary());
@@ -418,7 +415,7 @@ export async function POST(req: Request) {
       },
     });
 
-    return result.toUIMessageStreamResponse();
+    return createUIMessageStreamResponse({ stream: toUIMessageStream({ stream: result.stream, tools }) });
   } catch (error) {
     // Full error is captured in logger + server console; the client gets a
     // generic message so we never leak provider response bodies, partial

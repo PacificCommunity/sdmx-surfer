@@ -1,5 +1,5 @@
 /**
- * `experimental_throttle` for every useChat surface.
+ * `throttle` for every useChat surface.
  *
  * Without it every stream chunk is its own synchronous React render. Models
  * that stream tool input in tiny pieces (GPT-6.1 Terra: ~700 chunks for one

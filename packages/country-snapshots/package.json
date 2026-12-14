@@ -27,10 +27,10 @@
     "server-only": "^0.0.1"
   },
   "peerDependencies": {
-    "@ai-sdk/react": "^3.0.136",
+    "@ai-sdk/react": "^4.0.201",
     "@sdmx-surfer/core": "~0.1.0",
     "@sdmx-surfer/ui": "~0.1.0",
-    "ai": "^6.0.134",
+    "ai": "^7.1.5",
     "drizzle-orm": "^0.45.1",
     "echarts": "^6.1.0",
     "next": "^16.2.7",

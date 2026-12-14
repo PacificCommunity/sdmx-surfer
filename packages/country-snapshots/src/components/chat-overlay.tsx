@@ -66,7 +66,7 @@ export function ChatOverlay({
 
   const { messages, sendMessage, status, error } = useChat({
     transport,
-    experimental_throttle: CHAT_UI_THROTTLE_MS,
+    throttle: CHAT_UI_THROTTLE_MS,
     onError: (err) => {
       // Try to read the cap-reached payload from the server's 429 response.
       // The AI SDK rethrows a generic Error in this case; we surface a friendly UI.

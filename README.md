@@ -5,7 +5,7 @@ A web app where users describe dashboards in natural language and an AI agent pr
 Built on three existing components:
 - **sdmx-mcp-gateway** — Python MCP server for progressive SDMx data discovery
 - **sdmx-dashboard-components** — React library rendering dashboards from JSON configs via ECharts
-- **AI SDK v6** — connects a chat interface to the AI, which orchestrates discovery and produces dashboard configs
+- **AI SDK v7** — connects a chat interface to the AI, which orchestrates discovery and produces dashboard configs
 
 Access is limited to approved organisation domains and invited users. Users sign in with Google/Microsoft/GitHub (when configured), email magic links, or a password they set themselves by proving their address with one email they send us (see `docs/email-proof-signup.md`). Sessions and usage are persisted in PostgreSQL.
 

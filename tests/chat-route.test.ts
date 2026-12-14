@@ -119,11 +119,11 @@ describe("POST /api/chat orchestration and safety", () => {
     expect(mock.streamText).not.toHaveBeenCalled();
   });
 
-  it("places cacheControl on the system message, refuses bad dashboard refs, sanitises good ones, and flushes events", async () => {
+  it("places cacheControl on the system message in instructions, refuses bad dashboard refs, sanitises good ones, and flushes events", async () => {
     let capturedArgs: Record<string, unknown> = {};
     mock.streamText.mockImplementation((args: Record<string, unknown>) => {
       capturedArgs = args;
-      return { toUIMessageStreamResponse: () => new Response("ok", { status: 200 }) };
+      return { stream: new ReadableStream({ start: (controller) => controller.close() }) };
     });
 
     const res = await POST(
@@ -134,9 +134,9 @@ describe("POST /api/chat orchestration and safety", () => {
     expect(res.status).toBe(200);
 
     // System message carries message-level Anthropic cacheControl (not call-level).
-    const messages = capturedArgs.messages as Array<{ role: string; providerOptions?: unknown }>;
-    expect(messages[0].role).toBe("system");
-    expect(messages[0].providerOptions).toEqual({
+    const instructions = capturedArgs.instructions as Array<{ role: string; providerOptions?: unknown }>;
+    expect(instructions[0].role).toBe("system");
+    expect(instructions[0].providerOptions).toEqual({
       anthropic: { cacheControl: { type: "ephemeral" } },
     });
 
@@ -194,11 +194,11 @@ describe("POST /api/chat orchestration and safety", () => {
     expect(applied.dashboard.rows[0].columns[0].extraOptions).toEqual({ grid: { left: 40 } });
     expect(applied.message).toContain("c1: series.data");
 
-    // 3. onFinish flushes both usage_logs and agent_events (including rejected + applied + turn).
-    const onFinish = capturedArgs.onFinish as (arg: unknown) => Promise<void>;
-    await onFinish({
+    // 3. onEnd flushes both usage_logs and agent_events (including rejected + applied + turn).
+    const onEnd = capturedArgs.onEnd as (arg: unknown) => Promise<void>;
+    await onEnd({
       text: "Done",
-      totalUsage: { inputTokens: 10, outputTokens: 5 },
+      usage: { inputTokens: 10, outputTokens: 5, inputTokenDetails: {} },
       steps: [
         {
           toolCalls: [

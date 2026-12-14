@@ -21,7 +21,7 @@ const prompt = [{ role: "user" as const, content: [{ type: "text" as const, text
 
 function sdkModel(built: RoutedModel) {
   const { model } = built;
-  if (typeof model === "string" || model.specificationVersion !== "v3") {
+  if (typeof model === "string" || model.specificationVersion !== "v4") {
     throw new Error("expected a provider SDK model");
   }
   return model;

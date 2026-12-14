@@ -6,7 +6,7 @@
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { gateway } from "@ai-sdk/gateway";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { createGoogle } from "@ai-sdk/google";
 import { createMistral } from "@ai-sdk/mistral";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
@@ -90,7 +90,7 @@ const PROVIDERS: Readonly<
   anthropic: { create: (settings, modelId) => createAnthropic(settings)(modelId), cloudflarePath: "anthropic/v1" },
   openai: { create: (settings, modelId) => createOpenAI(settings)(modelId), cloudflarePath: "openai" },
   google: {
-    create: (settings, modelId) => createGoogleGenerativeAI(settings)(modelId),
+    create: (settings, modelId) => createGoogle(settings)(modelId),
     cloudflarePath: "google-ai-studio/v1beta",
   },
   mistral: { create: (settings, modelId) => createMistral(settings)(modelId), cloudflarePath: "mistral/v1" },
@@ -154,7 +154,7 @@ const MODEL_GATEWAYS: Readonly<Record<ModelRoute, ModelGateway>> = {
   },
 
   // One OpenRouter key reaches every provider. OpenRouter returns usage,
-  // cost included, on every response; @openrouter/ai-sdk-provider 2.10
+  // cost included, on every response; @openrouter/ai-sdk-provider 3.1
   // exposes it as providerMetadata.openrouter.usage.cost, in USD credits.
   openrouter: {
     name: "OpenRouter",
@@ -178,7 +178,8 @@ const MODEL_GATEWAYS: Readonly<Record<ModelRoute, ModelGateway>> = {
     }),
     stepCostUsd: (_modelId, step) => {
       const usage = step.providerMetadata?.openrouter?.usage;
-      return typeof usage === "object" && usage !== null && !Array.isArray(usage) ? reportedUsd(usage.cost) : null;
+      // `in` rather than Array.isArray: the latter does not narrow away readonly arrays.
+      return typeof usage === "object" && usage !== null && "cost" in usage ? reportedUsd(usage.cost) : null;
     },
     credits: { variable: "OPENROUTER_MANAGEMENT_KEY", source: OPENROUTER_CREDITS },
     warnings: (env) =>
