@@ -39,10 +39,10 @@ const authMock = vi.hoisted(() => ({
   auth: vi.fn(),
   signOut: vi.fn(),
 }));
-vi.mock("@sdmx-surfer/core/internal/auth", () => authMock);
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => authMock);
 
 const forgetRecentPass = vi.hoisted(() => vi.fn());
-vi.mock("@sdmx-surfer/core/internal/session-revalidation", () => ({ forgetRecentPass }));
+vi.mock("@sdmx-surfer/core/internal/auth/session-revalidation", () => ({ forgetRecentPass }));
 
 import {
   adminAccountEmail,
@@ -50,7 +50,7 @@ import {
   deletionConfirmed,
   magicLinkRefSuffix,
   tombstoneEmail,
-} from "@sdmx-surfer/core/internal/account-deletion";
+} from "@sdmx-surfer/core/internal/auth/account-deletion";
 import { DELETE } from "@sdmx-surfer/core/routes/api/account";
 
 const find = (label: string) => mock.statements.find((s) => s.label === label)!;

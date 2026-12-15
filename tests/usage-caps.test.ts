@@ -19,7 +19,7 @@ import {
   dailyTurnCap,
   maxDashboards,
   turnsInLastDay,
-} from "@sdmx-surfer/core/internal/usage-caps";
+} from "@sdmx-surfer/core/internal/models/usage-caps";
 
 const ENV_KEYS = ["OPEN_TIER_DAILY_TURNS", "OPEN_TIER_MAX_DASHBOARDS", "AI_BUDGET_CAP_USD", "AI_BUDGET_EPOCH"];
 const NOW = new Date("2026-11-17T03:30:00.000Z");

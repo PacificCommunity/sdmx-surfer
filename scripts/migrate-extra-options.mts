@@ -39,7 +39,7 @@ import {
   leafPaths,
   translateExtraOptions,
   translateStoredSession,
-} from "@sdmx-surfer/core/internal/extra-options";
+} from "@sdmx-surfer/core/internal/dashboard/extra-options";
 
 // Imported dynamically, after dotenv has run: `@sdmx-surfer/core/db` reads DATABASE_URL at
 // module load, and ESM evaluates static imports before any statement here.

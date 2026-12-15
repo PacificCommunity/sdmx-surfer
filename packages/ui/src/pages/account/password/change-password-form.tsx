@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { PasswordPolicy } from "@sdmx-surfer/core/internal/password";
+import type { PasswordPolicy } from "@sdmx-surfer/core/internal/auth/password";
 
 export function ChangePasswordForm({ passwordPolicy }: { passwordPolicy: PasswordPolicy }) {
   const [currentPassword, setCurrentPassword] = useState("");

@@ -7,7 +7,7 @@ import {
   emailProofStatus,
   proofSecretFromCookieHeader,
   proofSecretMatches,
-} from "../../../../email-proof";
+} from "../../../../auth/email-proof";
 
 const proofIdSchema = z.uuid();
 

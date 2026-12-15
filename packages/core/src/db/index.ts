@@ -1,5 +1,5 @@
-import { processEnvironment } from "../env";
-import { databaseChoice } from "../stack";
+import { processEnvironment } from "../deployment/env";
+import { databaseChoice } from "../deployment/stack";
 import { openDatabase } from "./connection";
 
 // The driver follows DATABASE_DRIVER, else the URL's host (stack.ts, which

@@ -23,7 +23,7 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import { allowedDomains } from "@sdmx-surfer/core/internal/db/schema";
-import { domainRuleProblem, normaliseDomain } from "@sdmx-surfer/core/internal/signup-policy";
+import { domainRuleProblem, normaliseDomain } from "@sdmx-surfer/core/internal/auth/signup-policy";
 
 // Imported dynamically, after dotenv has run. `@sdmx-surfer/core/db` reads DATABASE_URL at
 // module load, and ESM evaluates every static import before any statement in

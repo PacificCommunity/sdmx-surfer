@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tool } from "ai";
 import { z } from "zod";
 import type * as Ai from "ai";
-import type * as UsageCaps from "@sdmx-surfer/core/internal/usage-caps";
+import type * as UsageCaps from "@sdmx-surfer/core/internal/models/usage-caps";
 
 // Country Snapshots' chat route on core's assistant workflow
 // (tests/assistant.test.ts covers the workflow itself): the refusals in the
@@ -18,14 +18,14 @@ const mock = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: vi.fn(async () => ({ user: { userId: "u1" } })) }));
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => ({ auth: vi.fn(async () => ({ user: { userId: "u1" } })) }));
 vi.mock("@sdmx-surfer/core/internal/db", () => ({ db: {}, usageLogs: {}, dashboardSessions: {} }));
-vi.mock("@sdmx-surfer/core/internal/usage-caps", async (importOriginal) => ({
+vi.mock("@sdmx-surfer/core/internal/models/usage-caps", async (importOriginal) => ({
   ...(await importOriginal<typeof UsageCaps>()),
   checkGlobalBudget: vi.fn(async () => ({ allowed: mock.budgetAllowed, spentUsd: 0, capUsd: 1 })),
   turnsInLastDay: vi.fn(async () => mock.turns),
 }));
-vi.mock("@sdmx-surfer/core/internal/model-router", () => ({
+vi.mock("@sdmx-surfer/core/internal/models/model-router", () => ({
   getModelForUser: vi.fn(async () => ({
     model: { id: "fake" },
     modelId: "m",
@@ -35,12 +35,12 @@ vi.mock("@sdmx-surfer/core/internal/model-router", () => ({
   })),
   STREAM_TIMEOUT: { chunkMs: 1000 },
 }));
-vi.mock("@sdmx-surfer/core/internal/mcp-client", () => ({
+vi.mock("@sdmx-surfer/core/internal/mcp/mcp-client", () => ({
   sharedMcpTools: vi.fn(async () => ({
     list_dataflows: tool({ description: "list", inputSchema: z.object({}) }),
   })),
 }));
-vi.mock("@sdmx-surfer/core/internal/logger", () => ({
+vi.mock("@sdmx-surfer/core/internal/chat/logger", () => ({
   createRequestLogger: () => ({
     setUserMessage: vi.fn(),
     setModelInfo: vi.fn(),
@@ -49,7 +49,7 @@ vi.mock("@sdmx-surfer/core/internal/logger", () => ({
     flush: vi.fn(async () => {}),
   }),
 }));
-vi.mock("@sdmx-surfer/core/internal/owned-session", () => ({ saveConversationTurn: mock.saveConversationTurn }));
+vi.mock("@sdmx-surfer/core/internal/sessions/owned-session", () => ({ saveConversationTurn: mock.saveConversationTurn }));
 vi.mock("ai", async (importOriginal) => ({
   ...(await importOriginal<typeof Ai>()),
   streamText: mock.streamText,

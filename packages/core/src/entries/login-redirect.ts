@@ -1,1 +1,1 @@
-export { loginPathWithCallback, safeCallbackPath } from "../login-redirect";
+export { loginPathWithCallback, safeCallbackPath } from "../auth/login-redirect";

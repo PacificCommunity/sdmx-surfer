@@ -35,7 +35,7 @@ import {
   retryAfterSeconds,
   slidingWindowAt,
   type RateLimitPolicy,
-} from "@sdmx-surfer/core/internal/rate-limit";
+} from "@sdmx-surfer/core/internal/http/rate-limit";
 import { db } from "@sdmx-surfer/core/internal/db";
 import { lt } from "drizzle-orm";
 

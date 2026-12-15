@@ -38,7 +38,7 @@ const RE_EXPORT = {
 const ENTRY_FILES = ["packages/*/src/entries/**/*.ts"];
 
 // Environment reads. Surfer's code reads its variables through
-// packages/core/src/env.ts, whose reader and `Environment` type accept only
+// packages/core/src/deployment/env.ts, whose reader and `Environment` type accept only
 // the names the registry (environment-variables.ts) lists; raw `process.env`
 // anywhere else would read a name the registry, the published document and
 // `surfer check --env` know nothing about. The selectors cover member access
@@ -54,7 +54,7 @@ const ENTRY_FILES = ["packages/*/src/entries/**/*.ts"];
 // checks each such name is registered. Tests read and stub the environment
 // freely.
 const RAW_ENVIRONMENT_MESSAGE =
-  "Read Surfer's variables with readEnv() or take an `Environment` argument (packages/core/src/env.ts); register a new name in environment-variables.ts.";
+  "Read Surfer's variables with readEnv() or take an `Environment` argument (packages/core/src/deployment/env.ts); register a new name in environment-variables.ts.";
 const RAW_ENVIRONMENT = [
   {
     selector:
@@ -94,7 +94,7 @@ const RAW_ENVIRONMENT = [
 // which are the extension's and not on Surfer's registry
 // (packages/country-snapshots/src/settings.ts); and the tests, which stub and
 // inspect the environment.
-const ENVIRONMENT_READERS = ["packages/core/src/env.ts", "packages/country-snapshots/src/settings.ts", "tests/**"];
+const ENVIRONMENT_READERS = ["packages/core/src/deployment/env.ts", "packages/country-snapshots/src/settings.ts", "tests/**"];
 
 // Gateway access. Surfer's own code reaches the SDMx MCP gateway only through
 // the typed operations (gateway-operations.ts): `withGateway`
@@ -111,22 +111,22 @@ const GATEWAY_MESSAGE =
   "Reach the gateway through its operations: withGateway (@sdmx-surfer/core/gateway) or sharedGateway (mcp-client.ts); see RAW_GATEWAY_ACCESS in eslint.config.mjs.";
 const CORE = "packages/core/src/";
 // The chat handlers and the turn pipeline they share hand the gateway's tools to the model.
-const AGENT_TOOL_FILES = [CORE + "routes/api/chat.ts", CORE + "assistant.ts", CORE + "chat-turn.ts"];
+const AGENT_TOOL_FILES = [CORE + "routes/api/chat.ts", CORE + "chat/assistant.ts", CORE + "chat/chat-turn.ts"];
 const RAW_GATEWAY_ACCESS = {
   "mcp-connection": {
     withGateway: "anyone",
-    executeTool: [CORE + "mcp-client.ts", CORE + "gateway-check.ts"],
-    McpTools: [CORE + "mcp-client.ts"],
+    executeTool: [CORE + "mcp/mcp-client.ts", CORE + "ops/gateway-check.ts"],
+    McpTools: [CORE + "mcp/mcp-client.ts"],
     // Where the gateway is, for connecting and for reporting it; no tool call.
-    mcpTransportConfig: [CORE + "mcp-client.ts", CORE + "gateway-check.ts", "scripts/build-index.ts"],
-    gatewayHeaders: [CORE + "environment-check.ts"],
+    mcpTransportConfig: [CORE + "mcp/mcp-client.ts", CORE + "ops/gateway-check.ts", "scripts/build-index.ts"],
+    gatewayHeaders: [CORE + "ops/environment-check.ts"],
   },
   "mcp-client": {
     sharedGateway: "anyone",
-    sharedMcpTools: [CORE + "chat-turn.ts"],
+    sharedMcpTools: [CORE + "chat/chat-turn.ts"],
   },
 };
-const MCP_SDK_FILES = [CORE + "mcp-connection.ts", CORE + "mcp-client.ts", CORE + "gateway-check.ts"];
+const MCP_SDK_FILES = [CORE + "mcp/mcp-connection.ts", CORE + "mcp/mcp-client.ts", CORE + "ops/gateway-check.ts"];
 // Every file with an exception, each linted with its own allowance.
 const GATEWAY_FILES = [
   ...new Set([

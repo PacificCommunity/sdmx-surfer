@@ -5,4 +5,4 @@ export type {
   SDMXLocalizedText,
   SDMXTextConfig,
   SDMXVisualConfig,
-} from "../../types";
+} from "../../dashboard/types";

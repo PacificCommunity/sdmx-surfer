@@ -21,9 +21,9 @@ import {
   recordSessionEvents,
 } from "../../lib/session-client";
 import type { PublishInput, SessionData } from "../../lib/session-client";
-import { getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard-text";
-import { extractDashboardConfig } from "@sdmx-surfer/core/internal/dashboard-messages";
-import { extractDataSources } from "@sdmx-surfer/core/internal/data-explorer-url";
+import { getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard/dashboard-text";
+import { extractDashboardConfig } from "@sdmx-surfer/core/internal/dashboard/dashboard-messages";
+import { extractDataSources } from "@sdmx-surfer/core/internal/dashboard/data-explorer-url";
 import { CHAT_UI_THROTTLE_MS } from "../../lib/chat-ui";
 import {
   ChatDispatchGate,
@@ -42,9 +42,9 @@ import type { BuilderSession, SaveState } from "../../lib/builder-session";
 import { SessionEventReporter } from "../../lib/session-event-reporter";
 import { syncDashboardConfigIntoMessages } from "../../lib/sync-dashboard-messages";
 import { usePreviewRepair } from "../../lib/use-preview-repair";
-import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/agent-event-schema";
-import { modelUnavailableMessage } from "@sdmx-surfer/core/internal/model-catalogue";
-import type { ModelOption } from "@sdmx-surfer/core/internal/model-catalogue";
+import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/chat/agent-event-schema";
+import { modelUnavailableMessage } from "@sdmx-surfer/core/internal/models/model-catalogue";
+import type { ModelOption } from "@sdmx-surfer/core/internal/models/model-catalogue";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 

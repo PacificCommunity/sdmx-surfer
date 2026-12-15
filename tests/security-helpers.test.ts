@@ -11,8 +11,8 @@ vi.mock("@sdmx-surfer/core/internal/db", async () => {
 });
 
 import { checkCsrf } from "@sdmx-surfer/core/csrf";
-import { deriveJoinedAt } from "@sdmx-surfer/core/internal/admin-query";
-import { isCredentialAttemptThrottled } from "@sdmx-surfer/core/internal/auth-throttle";
+import { deriveJoinedAt } from "@sdmx-surfer/core/internal/admin/admin-query";
+import { isCredentialAttemptThrottled } from "@sdmx-surfer/core/internal/auth/auth-throttle";
 
 describe("security helpers", () => {
   beforeEach(() => {

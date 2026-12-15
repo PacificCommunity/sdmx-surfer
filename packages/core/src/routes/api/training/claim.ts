@@ -1,16 +1,16 @@
-import { readEnv } from "../../../env";
+import { readEnv } from "../../../deployment/env";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { like } from "drizzle-orm";
 import { randomInt } from "node:crypto";
 import { db } from "../../../db";
 import { allowedEmails, authUsers } from "../../../db/schema";
-import { recentEventCounts, recordAuthEvent } from "../../../auth-events";
-import { readJsonBody } from "../../../json-body";
-import { checkCsrf } from "../../../csrf";
-import { hashPassword } from "../../../password";
-import { generatePassphrase } from "../../../passphrase";
-import { requestIp } from "../../../request-ip";
+import { recentEventCounts, recordAuthEvent } from "../../../auth/auth-events";
+import { readJsonBody } from "../../../http/json-body";
+import { checkCsrf } from "../../../auth/csrf";
+import { hashPassword } from "../../../auth/password";
+import { generatePassphrase } from "../../../auth/passphrase";
+import { requestIp } from "../../../http/request-ip";
 import {
   TRAINING_CLAIM_WINDOW_MS,
   codeMatches,
@@ -20,7 +20,7 @@ import {
   traineeSlot,
   trainingClaimThrottled,
   trainingEnabled,
-} from "../../../training-access";
+} from "../../../auth/training-access";
 import { profile } from "../../../profile";
 
 const domain = traineeEmailDomain(profile.site);

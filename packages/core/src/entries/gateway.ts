@@ -1,6 +1,6 @@
-export { withGateway } from "../mcp-connection";
-export { GatewayAnswerError } from "../gateway-operations";
-export { LIST_PAGE_SIZE } from "../gateway-contract";
+export { withGateway } from "../mcp/mcp-connection";
+export { GatewayAnswerError } from "../mcp/gateway-operations";
+export { LIST_PAGE_SIZE } from "../mcp/gateway-contract";
 export type {
   CodeUsageAnswer,
   CodeUsageRequest,
@@ -24,4 +24,4 @@ export type {
   ReferenceMetadataRequest,
   StructureDiagramAnswer,
   StructureDiagramRequest,
-} from "../gateway-operations";
+} from "../mcp/gateway-operations";

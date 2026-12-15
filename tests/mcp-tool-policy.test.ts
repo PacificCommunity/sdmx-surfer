@@ -3,8 +3,8 @@ import {
   filterMcpTools,
   modelFacingMcpTools,
   DEFAULT_MODEL_FACING_MCP_TOOLS,
-} from "@sdmx-surfer/core/internal/mcp-tool-policy";
-import { DEPLOYMENT_PROVIDERS } from "@sdmx-surfer/core/internal/deployment";
+} from "@sdmx-surfer/core/internal/mcp/mcp-tool-policy";
+import { DEPLOYMENT_PROVIDERS } from "@sdmx-surfer/core/internal/deployment/deployment";
 
 // Stand-in for the live gateway surface (19 tools as of v1.26.0).
 const GATEWAY_TOOLS = Object.fromEntries(

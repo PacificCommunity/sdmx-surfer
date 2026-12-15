@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { traineeEmail, traineeEmailDomain } from "@sdmx-surfer/core/internal/training-access";
-import type * as TraineeAccounts from "@sdmx-surfer/core/internal/trainee-accounts";
+import { traineeEmail, traineeEmailDomain } from "@sdmx-surfer/core/internal/auth/training-access";
+import type * as TraineeAccounts from "@sdmx-surfer/core/internal/ops/trainee-accounts";
 import type * as Database from "@sdmx-surfer/core/internal/db";
 import { allowedEmails, authEvents, authUsers, dashboardSessions } from "@sdmx-surfer/core/internal/db/schema";
 import { TEST_DATABASE_URL, migratedTestDatabase } from "./helpers/test-database";
@@ -24,7 +24,7 @@ describe.skipIf(!TEST_DATABASE_URL)("trainee accounts on a database", () => {
 
   beforeAll(async () => {
     database = await migratedTestDatabase();
-    trainees = await import("@sdmx-surfer/core/internal/trainee-accounts");
+    trainees = await import("@sdmx-surfer/core/internal/ops/trainee-accounts");
 
     const { db } = database;
     await db.insert(allowedEmails).values(everyone.map((email) => ({ email })));

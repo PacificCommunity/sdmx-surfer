@@ -1,1 +1,1 @@
-export { protectRequests } from "../../vercel-botid-client";
+export { protectRequests } from "../../auth/vercel-botid-client";

@@ -4,7 +4,7 @@ const authMock = vi.fn();
 const executeMock = vi.fn();
 const valuesMock = vi.fn();
 
-vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: () => authMock() }));
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => ({ auth: () => authMock() }));
 vi.mock("@sdmx-surfer/core/internal/db", () => ({
   authEvents: { table: "auth_events" },
   db: {

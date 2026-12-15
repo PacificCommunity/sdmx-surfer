@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "../../../../db";
 import { dashboardSessions } from "../../../../db/schema";
-import { livePublished } from "../../../../session-scope";
-import { prepareStoredDashboard } from "../../../../dashboard-preparation";
-import { DEPLOYMENT } from "../../../../deployment";
-import type { SDMXDashboardConfig } from "../../../../types";
+import { livePublished } from "../../../../sessions/session-scope";
+import { prepareStoredDashboard } from "../../../../dashboard/dashboard-preparation";
+import { DEPLOYMENT } from "../../../../deployment/deployment";
+import type { SDMXDashboardConfig } from "../../../../dashboard/types";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store",

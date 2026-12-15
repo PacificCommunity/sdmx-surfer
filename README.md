@@ -205,10 +205,10 @@ flowchart TB
 - Admin role for invite and user management
 
 ### Multi-model support
-- **Platform models:** OpenAI, Anthropic and Google models through Vercel AI Gateway, with zero data retention and no prompt training requested on every call (`packages/core/src/model-catalogue.ts`)
+- **Platform models:** OpenAI, Anthropic and Google models through Vercel AI Gateway, with zero data retention and no prompt training requested on every call (`packages/core/src/models/model-catalogue.ts`)
 - **BYOK (Bring Your Own Key):** users can add Anthropic, OpenAI, Google or Mistral API keys in `/settings`; keys are encrypted at rest with AES-256-GCM
 - Model picker in the builder header to switch provider/model mid-session
-- Model router (`packages/core/src/model-router.ts`): a readable BYOK key takes priority, then platform models through the gateway, then the direct Anthropic path when the gateway is off
+- Model router (`packages/core/src/models/model-router.ts`): a readable BYOK key takes priority, then platform models through the gateway, then the direct Anthropic path when the gateway is off
 
 ### Conversational dashboard building
 - Natural language requests produce live SDMx dashboards
@@ -217,7 +217,7 @@ flowchart TB
 
 ### Dashboard authoring schema
 - The AI emits simplified intent visuals (`kpi`, `chart`, `map`, `note`) rather than raw native configs
-- Server-side compiler (`packages/core/src/dashboard-authoring.ts`) translates intent visuals to the native `sdmx-dashboard-components` config format
+- Server-side compiler (`packages/core/src/dashboard/dashboard-authoring.ts`) translates intent visuals to the native `sdmx-dashboard-components` config format
 - Native passthrough (`mode: "native"`) available for advanced cases
 - Zod schema validates tool input before compilation
 

@@ -1,6 +1,6 @@
-import { brandThemeCss } from "@sdmx-surfer/core/internal/brand-tokens";
-import { botProtectionMeta } from "@sdmx-surfer/core/internal/deployment-stack";
-import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@sdmx-surfer/core/internal/deployment";
+import { brandThemeCss } from "@sdmx-surfer/core/internal/deployment/brand-tokens";
+import { botProtectionMeta } from "@sdmx-surfer/core/internal/deployment/deployment-stack";
+import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@sdmx-surfer/core/internal/deployment/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import { BRAND_GOOGLE_FONTS_HREF } from "../lib/brand-theme";
 import { clientProfile } from "../lib/client-profile";

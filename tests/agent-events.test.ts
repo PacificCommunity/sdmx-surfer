@@ -6,7 +6,7 @@ const mock = vi.hoisted(() => ({
   auth: null as null | { user: { userId: string } },
 }));
 
-vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: async () => mock.auth }));
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => ({ auth: async () => mock.auth }));
 vi.mock("@sdmx-surfer/core/internal/db", async () => {
   const schema = await import("@sdmx-surfer/core/internal/db/schema");
   return {
@@ -31,8 +31,8 @@ import {
   recordAgentEvents,
   sessionRef,
   toolEventRow,
-} from "@sdmx-surfer/core/internal/agent-events";
-import { classifyDashboardChange } from "@sdmx-surfer/core/internal/dashboard-change";
+} from "@sdmx-surfer/core/internal/chat/agent-events";
+import { classifyDashboardChange } from "@sdmx-surfer/core/internal/dashboard/dashboard-change";
 import { POST } from "@sdmx-surfer/core/routes/api/sessions/[id]/events";
 import type { SDMXDashboardConfig, SDMXVisualConfig } from "@sdmx-surfer/core/dashboard/types";
 

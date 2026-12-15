@@ -30,7 +30,7 @@ vi.mock("@sdmx-surfer/core/internal/db", async () => {
   return { ...schema, db: { ...db, select: qb.select.bind(qb) } };
 });
 
-import { cronAuthorized, retentionCutoffs, runRetention } from "@sdmx-surfer/core/internal/retention";
+import { cronAuthorized, retentionCutoffs, runRetention } from "@sdmx-surfer/core/internal/admin/retention";
 import { GET } from "@sdmx-surfer/core/routes/api/cron/retention";
 
 const NOW = new Date("2026-11-17T03:30:00.000Z");

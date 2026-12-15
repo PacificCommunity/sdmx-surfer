@@ -1,18 +1,18 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
-import { auth } from "../../../auth";
+import { auth } from "../../../auth/auth";
 import { db } from "../../../db";
 import { authUsers } from "../../../db/schema";
-import { checkCsrf } from "../../../csrf";
-import { readJsonBody } from "../../../json-body";
-import { recordAuthEvent } from "../../../auth-events";
+import { checkCsrf } from "../../../auth/csrf";
+import { readJsonBody } from "../../../http/json-body";
+import { recordAuthEvent } from "../../../auth/auth-events";
 import {
   hashPassword,
   verifyPassword,
   validatePasswordShape,
   isLocked,
-} from "../../../password";
+} from "../../../auth/password";
 
 const changeSchema = z.object({
   currentPassword: z.string().min(1),

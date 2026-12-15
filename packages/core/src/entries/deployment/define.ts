@@ -1,6 +1,6 @@
-export { createDeployment } from "../../deployment-config";
-export type { Deployment } from "../../deployment-config";
-export { deploymentProviders } from "../../deployment-providers";
-export type { DeploymentProviders } from "../../deployment-providers";
-export type { EndpointInfo, ParsedApiUrl } from "../../endpoints-registry";
-export type { Navigation } from "../../navigation";
+export { createDeployment } from "../../deployment/deployment-config";
+export type { Deployment } from "../../deployment/deployment-config";
+export { deploymentProviders } from "../../deployment/deployment-providers";
+export type { DeploymentProviders } from "../../deployment/deployment-providers";
+export type { EndpointInfo, ParsedApiUrl } from "../../mcp/endpoints-registry";
+export type { Navigation } from "../../deployment/navigation";

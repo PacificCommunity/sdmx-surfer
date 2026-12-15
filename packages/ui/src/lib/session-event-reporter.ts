@@ -1,4 +1,4 @@
-import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/agent-event-schema";
+import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/chat/agent-event-schema";
 
 // The events route takes at most 20 events per request.
 const BATCH = 20;

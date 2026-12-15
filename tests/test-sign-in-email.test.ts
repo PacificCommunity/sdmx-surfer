@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EmailTransport, OutgoingEmail } from "@sdmx-surfer/core/stack";
-import { MAGIC_LINK_SUBJECT } from "@sdmx-surfer/core/internal/magic-link-email";
-import { sendTestSignInEmail } from "@sdmx-surfer/core/internal/test-sign-in-email";
+import { MAGIC_LINK_SUBJECT } from "@sdmx-surfer/core/internal/auth/magic-link-email";
+import { sendTestSignInEmail } from "@sdmx-surfer/core/internal/ops/test-sign-in-email";
 import { profile as appProfile } from "@sdmx-surfer/core/profile";
 
 const profile = { ...appProfile, site: { canonicalOrigin: "https://surfer.example.org" } };

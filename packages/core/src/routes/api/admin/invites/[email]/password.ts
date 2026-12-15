@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { accountRefusalResponse, requireAdmin } from "../../../../../admin-guard";
-import { generatePassphrase } from "../../../../../passphrase";
-import { clearUserPassword, setUserPassword } from "../../../../../user-accounts";
+import { accountRefusalResponse, requireAdmin } from "../../../../../admin/admin-guard";
+import { generatePassphrase } from "../../../../../auth/passphrase";
+import { clearUserPassword, setUserPassword } from "../../../../../ops/user-accounts";
 
 /**
  * POST   /api/admin/invites/[email]/password

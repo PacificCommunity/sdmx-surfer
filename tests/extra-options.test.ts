@@ -3,7 +3,7 @@ import {
   translateDashboardExtraOptions,
   translateExtraOptions,
   translateStoredSession,
-} from "@sdmx-surfer/core/internal/extra-options";
+} from "@sdmx-surfer/core/internal/dashboard/extra-options";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 
 type Options = Record<string, unknown>;

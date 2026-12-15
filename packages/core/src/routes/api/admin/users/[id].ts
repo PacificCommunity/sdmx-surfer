@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { accountRefusalResponse, requireAdmin } from "../../../../admin-guard";
-import { setUserRole } from "../../../../user-accounts";
-import { readJsonBody } from "../../../../json-body";
+import { accountRefusalResponse, requireAdmin } from "../../../../admin/admin-guard";
+import { setUserRole } from "../../../../ops/user-accounts";
+import { readJsonBody } from "../../../../http/json-body";
 
 // ---------------------------------------------------------------------------
 // Input validation

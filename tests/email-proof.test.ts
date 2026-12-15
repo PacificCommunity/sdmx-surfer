@@ -17,7 +17,7 @@ import {
   proofSecretMatches,
   verifyAddressFor,
   type EmailProofState,
-} from "@sdmx-surfer/core/internal/email-proof";
+} from "@sdmx-surfer/core/internal/auth/email-proof";
 
 const NOW = new Date("2026-11-06T10:00:00Z");
 const MINUTE = 60 * 1000;

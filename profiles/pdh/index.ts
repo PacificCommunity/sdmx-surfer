@@ -34,7 +34,7 @@ export const pdhProfile: SurferProfile = {
   },
 
   // The PDH palette is the theme below: the root layout writes it onto every
-  // page as the --color-* tokens it owns (packages/core/src/brand-tokens.ts),
+  // page as the --color-* tokens it owns (packages/core/src/deployment/brand-tokens.ts),
   // and charts and export read it. app/globals.css keeps the tokens the theme
   // does not own, so cssVars overrides nothing.
   brand: {

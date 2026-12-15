@@ -38,7 +38,7 @@ import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { LIST_PAGE_SIZE, withGateway } from "@sdmx-surfer/core/gateway";
 import type { DataflowStructureAnswer } from "@sdmx-surfer/core/gateway";
-import { mcpTransportConfig } from "@sdmx-surfer/core/internal/mcp-connection";
+import { mcpTransportConfig } from "@sdmx-surfer/core/internal/mcp/mcp-connection";
 import { deploymentProviders } from "@sdmx-surfer/core/deployment/define";
 
 // The app's configuration, by path: the profile alias resolves only in Next,
@@ -612,7 +612,7 @@ async function main() {
 
   const fresh = new Map<string, number[]>();
   if (needEmbedding.length > 0) {
-    const { embedBatch } = await import("@sdmx-surfer/core/internal/embedding-model");
+    const { embedBatch } = await import("@sdmx-surfer/core/internal/models/embedding-model");
     const vectors = await embedBatch(needEmbedding.map((e) => e.richText));
     needEmbedding.forEach((e, i) => fresh.set(e.id, vectors[i]));
     console.log("  Embedded " + String(vectors.length) + " texts");

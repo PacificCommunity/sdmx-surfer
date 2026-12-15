@@ -18,7 +18,7 @@
 // imports takes the profile as an argument. See "next.config" in
 // docs/superpowers/specs/2026-12-06-phase-c-architecture.md.
 
-import { readEnv } from "../env";
+import { readEnv } from "../deployment/env";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
@@ -26,8 +26,8 @@ import {
   contentSecurityPolicy,
   embedFrameAncestors,
   SAME_ORIGIN_FRAME_ANCESTORS,
-} from "../content-security-policy";
-import { createDeployment } from "../deployment-config";
+} from "../deployment/content-security-policy";
+import { createDeployment } from "../deployment/deployment-config";
 import { appModuleAliases, appModules, appPackages, checkPluginRoutes } from "../routes/app-routes";
 import type { SurferProfile } from "../profile/types";
 import type { AppRoutes } from "../routes/types";

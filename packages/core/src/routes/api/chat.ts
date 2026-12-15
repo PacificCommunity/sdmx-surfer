@@ -1,29 +1,29 @@
 import { tool, type SystemModelMessage } from "ai";
 import { z } from "zod";
-import type { DashboardToolConfig } from "../../dashboard-authoring";
+import type { DashboardToolConfig } from "../../dashboard/dashboard-authoring";
 import {
   applyDashboardToolConfig,
   UPDATE_DASHBOARD_DESCRIPTION,
   updateDashboardInputSchema,
-} from "../../dashboard-tool";
-import { DASHBOARD_PACING_STEPS, getSystemPrompt } from "../../system-prompt";
+} from "../../dashboard/dashboard-tool";
+import { DASHBOARD_PACING_STEPS, getSystemPrompt } from "../../chat/system-prompt";
 import {
   extractKnowledgeFromMessages,
   formatKnowledgeSummary,
-} from "../../tier2-knowledge";
-import { createRequestLogger } from "../../logger";
-import { createTurnTimer } from "../../turn-timings";
+} from "../../chat/tier2-knowledge";
+import { createRequestLogger } from "../../chat/logger";
+import { createTurnTimer } from "../../chat/turn-timings";
 import { indicatorCoverageTool } from "../../coverage/tool";
-import { DEPLOYMENT } from "../../deployment";
+import { DEPLOYMENT } from "../../deployment/deployment";
 import { profile } from "../../profile";
 import { agentProfile } from "../../profile/agent";
-import { currentDashboardContext } from "../../dashboard-messages";
+import { currentDashboardContext } from "../../dashboard/dashboard-messages";
 import {
   createTurnEvents,
   dashboardAppliedRow,
   dashboardRejectedRow,
   toolEventRow,
-} from "../../agent-events";
+} from "../../chat/agent-events";
 import {
   admitTurn,
   failedTurn,
@@ -32,9 +32,9 @@ import {
   readTurnBody,
   resolveTurnModel,
   streamTurn,
-} from "../../chat-turn";
-import { dailyTurnCap } from "../../usage-caps";
-import type { SDMXDashboardConfig } from "../../types";
+} from "../../chat/chat-turn";
+import { dailyTurnCap } from "../../models/usage-caps";
+import type { SDMXDashboardConfig } from "../../dashboard/types";
 
 // update_dashboard's input, offering the deployment's map presets by name.
 const DASHBOARD_TOOL_INPUT_SCHEMA = updateDashboardInputSchema(DEPLOYMENT);
@@ -125,7 +125,7 @@ export async function POST(req: Request) {
   const sessionId = req.headers.get("x-session-id") || "anonymous";
   const logger = createRequestLogger(userId, sessionId);
   const timer = createTurnTimer();
-  // De-identified tool and outcome records for agent memory (../../agent-events.ts).
+  // De-identified tool and outcome records for agent memory (../../chat/agent-events.ts).
   const events = createTurnEvents(sessionId);
   const toolMs = new Map<string, number>();
   let modelId: string | null = null;

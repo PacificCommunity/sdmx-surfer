@@ -34,18 +34,18 @@ import type { AppRoutes } from "@sdmx-surfer/core/routes";
 const OPERATIONS: Record<string, string> = {
   "@sdmx-surfer/core/internal/db": "migrate-extra-options, seed-allowed-domains",
   "@sdmx-surfer/core/internal/db/schema": "migrate-extra-options, seed-allowed-domains",
-  "@sdmx-surfer/core/internal/model-gateways": "smoke-gateway",
+  "@sdmx-surfer/core/internal/models/model-gateways": "smoke-gateway",
   "@sdmx-surfer/core/internal/coverage/aggregate": "build-coverage",
   "@sdmx-surfer/core/internal/coverage/csv": "build-coverage",
   "@sdmx-surfer/core/internal/coverage/roles": "build-coverage",
   "@sdmx-surfer/core/internal/coverage/types": "build-coverage",
-  "@sdmx-surfer/core/internal/env": "build-coverage, smoke-gateway, survey-sdmx-json-versions",
-  "@sdmx-surfer/core/internal/embedding-model": "build-index",
-  "@sdmx-surfer/core/internal/extra-options": "migrate-extra-options",
-  "@sdmx-surfer/core/internal/mcp-connection": "build-index",
-  "@sdmx-surfer/core/internal/model-catalogue": "smoke-gateway",
-  "@sdmx-surfer/core/internal/reference-metadata": "provenance-coverage",
-  "@sdmx-surfer/core/internal/signup-policy": "seed-allowed-domains",
+  "@sdmx-surfer/core/internal/deployment/env": "build-coverage, smoke-gateway, survey-sdmx-json-versions",
+  "@sdmx-surfer/core/internal/models/embedding-model": "build-index",
+  "@sdmx-surfer/core/internal/dashboard/extra-options": "migrate-extra-options",
+  "@sdmx-surfer/core/internal/mcp/mcp-connection": "build-index",
+  "@sdmx-surfer/core/internal/models/model-catalogue": "smoke-gateway",
+  "@sdmx-surfer/core/internal/mcp/reference-metadata": "provenance-coverage",
+  "@sdmx-surfer/core/internal/auth/signup-policy": "seed-allowed-domains",
 };
 
 const ROOT = process.cwd();
@@ -182,14 +182,14 @@ describe("the packages' interface", () => {
       },
       {
         // a public class field renamed
-        file: "packages/core/src/gateway-operations.ts",
+        file: "packages/core/src/mcp/gateway-operations.ts",
         edit: (source: string) =>
           source.replace("  readonly tool: string;", "  readonly toolName: string;").replace("this.tool = tool;", "this.toolName = tool;"),
         shows: "./gateway GatewayAnswerError",
       },
       {
         // an optional field of an inferred type made required
-        file: "packages/core/src/dashboard-authoring.ts",
+        file: "packages/core/src/dashboard/dashboard-authoring.ts",
         edit: (source: string) => source.replace("colCount: z.number().optional(),", "colCount: z.number(),"),
         shows: "./dashboard/authoring DashboardAuthoringConfig",
       },

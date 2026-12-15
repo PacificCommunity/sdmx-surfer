@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tool } from "ai";
 import { z } from "zod";
 import type * as Ai from "ai";
-import type * as UsageCaps from "@sdmx-surfer/core/internal/usage-caps";
+import type * as UsageCaps from "@sdmx-surfer/core/internal/models/usage-caps";
 
 // The assistant workflow an extension's chat routes are built from
 // (assistant.ts). The model, the gateway and the database are mocked; the
@@ -23,7 +23,7 @@ const mock = vi.hoisted(() => ({
   usageRows: [] as Array<Record<string, unknown>>,
 }));
 
-vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: vi.fn(async () => mock.session) }));
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => ({ auth: vi.fn(async () => mock.session) }));
 vi.mock("@sdmx-surfer/core/internal/db", () => ({
   db: {
     insert: () => ({
@@ -35,17 +35,17 @@ vi.mock("@sdmx-surfer/core/internal/db", () => ({
   usageLogs: {},
   dashboardSessions: {},
 }));
-vi.mock("@sdmx-surfer/core/internal/usage-caps", async (importOriginal) => ({
+vi.mock("@sdmx-surfer/core/internal/models/usage-caps", async (importOriginal) => ({
   ...(await importOriginal<typeof UsageCaps>()),
   checkGlobalBudget: vi.fn(async () => ({ allowed: mock.budgetAllowed, spentUsd: 0, capUsd: 1 })),
   turnsInLastDay: vi.fn(async () => mock.turns),
 }));
-vi.mock("@sdmx-surfer/core/internal/model-router", () => ({
+vi.mock("@sdmx-surfer/core/internal/models/model-router", () => ({
   getModelForUser: mock.getModelForUser,
   STREAM_TIMEOUT: { chunkMs: 1000 },
 }));
-vi.mock("@sdmx-surfer/core/internal/mcp-client", () => ({ sharedMcpTools: mock.sharedMcpTools }));
-vi.mock("@sdmx-surfer/core/internal/owned-session", () => ({ saveConversationTurn: mock.saveConversationTurn }));
+vi.mock("@sdmx-surfer/core/internal/mcp/mcp-client", () => ({ sharedMcpTools: mock.sharedMcpTools }));
+vi.mock("@sdmx-surfer/core/internal/sessions/owned-session", () => ({ saveConversationTurn: mock.saveConversationTurn }));
 vi.mock("ai", async (importOriginal) => ({
   ...(await importOriginal<typeof Ai>()),
   streamText: mock.streamText,
@@ -54,9 +54,9 @@ vi.mock("ai", async (importOriginal) => ({
 import { assistantChatHandler, type AssistantContext, type AssistantTurn } from "@sdmx-surfer/core/assistant";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { agentProfile } from "@sdmx-surfer/core/profile/agent";
-import { platformModel } from "@sdmx-surfer/core/internal/model-gateways";
+import { platformModel } from "@sdmx-surfer/core/internal/models/model-gateways";
 import type { ModelGateway } from "@sdmx-surfer/core/stack";
-import { ModelUnavailableError, modelUnavailableMessage } from "@sdmx-surfer/core/internal/model-catalogue";
+import { ModelUnavailableError, modelUnavailableMessage } from "@sdmx-surfer/core/internal/models/model-catalogue";
 
 // A platform gateway that reports each step's cost as the Vercel gateway does.
 const REPORTING: ModelGateway = {

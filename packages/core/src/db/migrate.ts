@@ -1,9 +1,9 @@
-import { processEnvironment } from "../env";
+import { processEnvironment } from "../deployment/env";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { databaseChoice } from "../stack";
+import { databaseChoice } from "../deployment/stack";
 import { openDatabase } from "./connection";
 import type { DatabaseConnection, SurferDatabase } from "./connection";
 

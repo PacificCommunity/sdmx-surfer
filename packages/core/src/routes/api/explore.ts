@@ -1,7 +1,7 @@
-import { sharedGateway } from "../../mcp-client";
-import type { DataflowSummary } from "../../gateway-operations";
-import { LIST_PAGE_SIZE } from "../../gateway-contract";
-import { loadIndex, semanticSearch } from "../../embeddings";
+import { sharedGateway } from "../../mcp/mcp-client";
+import type { DataflowSummary } from "../../mcp/gateway-operations";
+import { LIST_PAGE_SIZE } from "../../mcp/gateway-contract";
+import { loadIndex, semanticSearch } from "../../catalogue/embeddings";
 import { loadCoverage } from "../../coverage/load";
 import { formatFlowSummary, summarizeFlow } from "../../coverage/query";
 import { profile } from "../../profile";

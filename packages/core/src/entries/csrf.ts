@@ -1,1 +1,1 @@
-export { checkCsrf } from "../csrf";
+export { checkCsrf } from "../auth/csrf";

@@ -4,7 +4,7 @@ import {
   resolveDrillDown,
   normaliseReferenceMetadata,
   withResolvedFields,
-} from "@sdmx-surfer/core/internal/reference-metadata";
+} from "@sdmx-surfer/core/internal/mcp/reference-metadata";
 
 // Attribute shapes copied from live SPC responses on the 2026-08-03 gateway
 // contract: `status`/`scope`/`value_kind`, values already parsed, and a null

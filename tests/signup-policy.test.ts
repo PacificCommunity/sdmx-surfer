@@ -11,9 +11,9 @@ import {
   normaliseDomain,
   openSignupProviders,
   signupIsOpenFor,
-} from "@sdmx-surfer/core/internal/signup-policy";
-import { parseUnverifiedSignupDomains, unverifiedSignupAllows } from "@sdmx-surfer/core/internal/unverified-signup";
-import { isEmailAdmitted } from "@sdmx-surfer/core/internal/admission";
+} from "@sdmx-surfer/core/internal/auth/signup-policy";
+import { parseUnverifiedSignupDomains, unverifiedSignupAllows } from "@sdmx-surfer/core/internal/auth/unverified-signup";
+import { isEmailAdmitted } from "@sdmx-surfer/core/internal/auth/admission";
 
 /** Is `email` admitted by these allowed_domains rows alone (no invites)? */
 function admittedByDomains(email: string, rules: string[]): Promise<boolean> {

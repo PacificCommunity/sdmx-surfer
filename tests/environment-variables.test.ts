@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
-import { ENVIRONMENT_VARIABLES } from "@sdmx-surfer/core/internal/environment-variables";
+import { ENVIRONMENT_VARIABLES } from "@sdmx-surfer/core/internal/deployment/environment-variables";
 import { sourceFiles } from "./helpers/source-files";
 
 // The environment variable names are public API (environment-variables.ts).
@@ -44,7 +44,7 @@ const SCANNED = [
 ];
 
 /** The registry names every variable, so it cannot count as mentioning one. */
-const REGISTRY_FILE = "packages/core/src/environment-variables.ts";
+const REGISTRY_FILE = "packages/core/src/deployment/environment-variables.ts";
 
 /** A file, or the sources under a directory; nothing for a path this checkout lacks. */
 function scanned(path: string): string[] {
@@ -217,7 +217,7 @@ describe("the lint rule against raw environment reads", () => {
       "packages/country-snapshots/src/example.ts": RAW_LINES,
       "scripts/example.mts": RAW_LINES,
       "surfer.stack.ts": RAW_LINES,
-      "packages/core/src/env.ts": [],
+      "packages/core/src/deployment/env.ts": [],
       "packages/country-snapshots/src/settings.ts": [],
       "tests/example.test.ts": [],
     };

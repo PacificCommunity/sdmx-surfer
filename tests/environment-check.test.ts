@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkEnvironment, databaseLocation } from "@sdmx-surfer/core/internal/environment-check";
+import { checkEnvironment, databaseLocation } from "@sdmx-surfer/core/internal/ops/environment-check";
 import { defineStack, directModels, noBotProtection } from "@sdmx-surfer/core/stack";
 
 // A deployment configured by variables only, as both apps are.

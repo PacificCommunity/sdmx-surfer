@@ -16,11 +16,11 @@ import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 import {
   getDashboardSubtitle,
   getDashboardTitle,
-} from "@sdmx-surfer/core/internal/dashboard-text";
+} from "@sdmx-surfer/core/internal/dashboard/dashboard-text";
 import {
   extractDataSources,
   type DataSource,
-} from "@sdmx-surfer/core/internal/data-explorer-url";
+} from "@sdmx-surfer/core/internal/dashboard/data-explorer-url";
 import type { BrandThemeColors } from "@sdmx-surfer/core/profile/define";
 import { BRAND_FONTS, BRAND_GOOGLE_FONTS_HREF } from "./brand-theme";
 

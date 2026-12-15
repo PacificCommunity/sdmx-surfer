@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { VisualRenderStatus } from "sdmx-dashboard-components";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
-import { getTextConfigValue } from "@sdmx-surfer/core/internal/dashboard-text";
+import { getTextConfigValue } from "@sdmx-surfer/core/internal/dashboard/dashboard-text";
 import {
   describeRenderError,
   findStackedTreemaps,
-} from "@sdmx-surfer/core/internal/render-error-hints";
+} from "@sdmx-surfer/core/internal/dashboard/render-error-hints";
 
 // Errors of one dashboard are gathered this long and reported together.
 const REPORT_DELAY_MS = 2000;

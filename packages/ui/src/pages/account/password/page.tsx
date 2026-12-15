@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { currentUser } from "@sdmx-surfer/core/auth";
-import { PASSWORD_POLICY } from "@sdmx-surfer/core/internal/password";
+import { PASSWORD_POLICY } from "@sdmx-surfer/core/internal/auth/password";
 import { SurferLogo } from "../../../components/surfer-logo";
 import { ChangePasswordForm } from "./change-password-form";
 

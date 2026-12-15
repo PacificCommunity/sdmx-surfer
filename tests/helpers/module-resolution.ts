@@ -7,7 +7,7 @@ import { ALIAS_APP_DIR } from "./workspace";
 // workspace links in node_modules, each package's exports map. Comparing the
 // files imports land on, rather than how they are spelled, means every
 // spelling of a module counts as that module: "@sdmx-surfer/core/deployment",
-// "@sdmx-surfer/core/internal/deployment" and "./deployment" alike. The app
+// "@sdmx-surfer/core/internal/deployment/deployment" and "./deployment" alike. The app
 // aliases come from the PDH app's tsconfig, or the reference app's when PDH
 // is not checked out (helpers/workspace.ts).
 

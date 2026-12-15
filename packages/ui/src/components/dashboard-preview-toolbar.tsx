@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { KeyboardEvent, RefObject } from "react";
-import type { PreparedDashboard } from "@sdmx-surfer/core/internal/dashboard-preparation";
+import type { PreparedDashboard } from "@sdmx-surfer/core/internal/dashboard/dashboard-preparation";
 import { DashboardExportMenu } from "./dashboard-export-menu";
 import type { ExportFormat } from "./dashboard-export-menu";
 

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type * as ModelCatalogue from "@sdmx-surfer/core/internal/model-catalogue";
+import type * as ModelCatalogue from "@sdmx-surfer/core/internal/models/model-catalogue";
 
 const authMock = vi.fn();
-vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: () => authMock() }));
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => ({ auth: () => authMock() }));
 
 const rowsMock = vi.fn();
 const upsertMock = vi.fn();
@@ -23,7 +23,7 @@ vi.mock("@sdmx-surfer/core/internal/db", () => ({
 }));
 
 // A provider only the catalogue knows: the route must accept it without its own list.
-vi.mock("@sdmx-surfer/core/internal/model-catalogue", async (importOriginal) => {
+vi.mock("@sdmx-surfer/core/internal/models/model-catalogue", async (importOriginal) => {
   const actual = await importOriginal<typeof ModelCatalogue>();
   return {
     ...actual,
@@ -35,8 +35,8 @@ vi.mock("@sdmx-surfer/core/internal/model-catalogue", async (importOriginal) => 
 });
 
 import { GET, POST } from "@sdmx-surfer/core/routes/api/settings/keys";
-import { encryptApiKey } from "@sdmx-surfer/core/internal/encryption";
-import type { ModelOption } from "@sdmx-surfer/core/internal/model-catalogue";
+import { encryptApiKey } from "@sdmx-surfer/core/internal/models/encryption";
+import type { ModelOption } from "@sdmx-surfer/core/internal/models/model-catalogue";
 
 const SECRET = "settings-keys-test-secret-16-chars";
 

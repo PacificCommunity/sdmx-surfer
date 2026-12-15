@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { auth } from "../../auth";
+import { auth } from "../../auth/auth";
 import { db } from "../../db";
 import { dashboardSessions } from "../../db/schema";
-import { checkCsrf } from "../../csrf";
-import { insertSessionRow, newSessionRow, validateSessionMessages } from "../../owned-session";
-import { readJsonBody } from "../../json-body";
-import { liveSessionsOf } from "../../session-scope";
+import { checkCsrf } from "../../auth/csrf";
+import { insertSessionRow, newSessionRow, validateSessionMessages } from "../../sessions/owned-session";
+import { readJsonBody } from "../../http/json-body";
+import { liveSessionsOf } from "../../sessions/session-scope";
 
 // ---------------------------------------------------------------------------
 // Input validation schemas

@@ -9,8 +9,8 @@ import {
   signInDifferences,
   signInFeatures,
   signInMeta,
-} from "@sdmx-surfer/core/internal/built-sign-in";
-import { BOT_PROTECTION_META, botProtectionMetaContent } from "@sdmx-surfer/core/internal/bot-protection";
+} from "@sdmx-surfer/core/internal/ops/built-sign-in";
+import { BOT_PROTECTION_META, botProtectionMetaContent } from "@sdmx-surfer/core/internal/auth/bot-protection";
 import type { BotProtection } from "@sdmx-surfer/core/stack";
 
 // A build renders the sign-in page once, in the environment it builds in;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type * as Password from "@sdmx-surfer/core/internal/password";
+import type * as Password from "@sdmx-surfer/core/internal/auth/password";
 
 // The account changes the admin panel and `surfer users` share
 // (user-accounts.ts): each refusal, through the panel's route handler and
@@ -21,9 +21,9 @@ const mock = vi.hoisted(() => ({
   events: [] as Record<string, unknown>[],
 }));
 
-vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: vi.fn(async () => mock.session) }));
-vi.mock("@sdmx-surfer/core/internal/admission", () => ({ isEmailAdmitted: vi.fn(async () => mock.admitted) }));
-vi.mock("@sdmx-surfer/core/internal/password", async (importOriginal) => ({
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => ({ auth: vi.fn(async () => mock.session) }));
+vi.mock("@sdmx-surfer/core/internal/auth/admission", () => ({ isEmailAdmitted: vi.fn(async () => mock.admitted) }));
+vi.mock("@sdmx-surfer/core/internal/auth/password", async (importOriginal) => ({
   ...(await importOriginal<typeof Password>()),
   hashPassword: vi.fn(async () => "hashed"),
 }));
@@ -59,7 +59,7 @@ vi.mock("@sdmx-surfer/core/internal/db", () => ({
   },
 }));
 
-import { setUserPassword, setUserRole } from "@sdmx-surfer/core/internal/user-accounts";
+import { setUserPassword, setUserRole } from "@sdmx-surfer/core/internal/ops/user-accounts";
 import { PATCH } from "@sdmx-surfer/core/routes/api/admin/users/[id]";
 import { POST as setPasswordRoute } from "@sdmx-surfer/core/routes/api/admin/invites/[email]/password";
 

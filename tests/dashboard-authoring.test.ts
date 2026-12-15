@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   compileDashboardToolConfig,
   dashboardToolConfigSchema,
-} from "@sdmx-surfer/core/internal/dashboard-authoring";
+} from "@sdmx-surfer/core/internal/dashboard/dashboard-authoring";
 import { profile } from "@sdmx-surfer/core/profile";
 
 const { mapPresets } = profile.data;

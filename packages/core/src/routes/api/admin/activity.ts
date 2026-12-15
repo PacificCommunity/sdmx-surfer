@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
-import { requireAdmin } from "../../../admin-guard";
+import { requireAdmin } from "../../../admin/admin-guard";
 import { db } from "../../../db";
-import { recordAuthEvent } from "../../../auth-events";
-import { USAGE_EPOCH } from "../../../admin-epoch";
-import { extractDataSources } from "../../../data-explorer-url";
-import { requestIp } from "../../../request-ip";
+import { recordAuthEvent } from "../../../auth/auth-events";
+import { USAGE_EPOCH } from "../../../admin/admin-epoch";
+import { extractDataSources } from "../../../dashboard/data-explorer-url";
+import { requestIp } from "../../../http/request-ip";
 
 // ---------------------------------------------------------------------------
 // GET /api/admin/activity — usage analytics for the Activity admin tab.

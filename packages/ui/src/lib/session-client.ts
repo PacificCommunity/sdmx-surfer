@@ -1,7 +1,7 @@
 import type { UIMessage } from "ai";
-import { translateStoredSession } from "@sdmx-surfer/core/internal/extra-options";
+import { translateStoredSession } from "@sdmx-surfer/core/internal/dashboard/extra-options";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
-import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/agent-event-schema";
+import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/chat/agent-event-schema";
 
 export interface SessionData {
   sessionId: string;

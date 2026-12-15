@@ -12,23 +12,23 @@ const mock = vi.hoisted(() => ({
   recordAgentEvents: vi.fn<(session: string, rows: unknown[], turn: string) => Promise<void>>(async () => {}),
 }));
 
-vi.mock("@sdmx-surfer/core/internal/auth", () => ({
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => ({
   auth: vi.fn(async () => mock.session),
 }));
 
-vi.mock("@sdmx-surfer/core/internal/usage-caps", () => ({
+vi.mock("@sdmx-surfer/core/internal/models/usage-caps", () => ({
   dailyTurnCap: () => 20,
   checkGlobalBudget: vi.fn(async () => ({ allowed: mock.budgetAllowed, spentUsd: 0, capUsd: 1 })),
   turnsInLastDay: vi.fn(async () => mock.turns),
   budgetPausedMessage: (product: string, stillAvailable: string) => product + " is paused. " + stillAvailable,
 }));
 
-vi.mock("@sdmx-surfer/core/internal/model-router", () => ({
+vi.mock("@sdmx-surfer/core/internal/models/model-router", () => ({
   getModelForUser: mock.getModelForUser,
   STREAM_TIMEOUT: { totalMs: 240_000 },
 }));
 
-vi.mock("@sdmx-surfer/core/internal/mcp-client", () => ({
+vi.mock("@sdmx-surfer/core/internal/mcp/mcp-client", () => ({
   sharedMcpTools: mock.sharedMcpTools,
 }));
 
@@ -59,16 +59,16 @@ vi.mock("ai", async (importOriginal) => {
 });
 
 import { POST } from "@sdmx-surfer/core/routes/api/chat";
-import { ModelUnavailableError, modelUnavailableMessage } from "@sdmx-surfer/core/internal/model-catalogue";
-import { platformModel } from "@sdmx-surfer/core/internal/model-gateways";
-import { DASHBOARD_PACING_STEPS } from "@sdmx-surfer/core/internal/system-prompt";
+import { ModelUnavailableError, modelUnavailableMessage } from "@sdmx-surfer/core/internal/models/model-catalogue";
+import { platformModel } from "@sdmx-surfer/core/internal/models/model-gateways";
+import { DASHBOARD_PACING_STEPS } from "@sdmx-surfer/core/internal/chat/system-prompt";
 import { profile } from "@sdmx-surfer/core/profile";
 import type { ModelGateway } from "@sdmx-surfer/core/stack";
 import { convertToModelMessages } from "ai";
 import { ChatDispatchGate, chatRequestBody } from "@sdmx-surfer/ui/internal/lib/chat-dispatch";
 import { previewRepairMessage } from "@sdmx-surfer/ui/internal/lib/use-preview-repair";
 import { isChatDisabledError } from "@sdmx-surfer/core/assistant/availability";
-import { checkGlobalBudget } from "@sdmx-surfer/core/internal/usage-caps";
+import { checkGlobalBudget } from "@sdmx-surfer/core/internal/models/usage-caps";
 
 // A platform gateway that reports each step's cost as the Vercel gateway does.
 const REPORTING: ModelGateway = {

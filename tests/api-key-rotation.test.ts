@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { decryptApiKeyWithGeneration, encryptApiKey } from "@sdmx-surfer/core/internal/encryption";
-import type * as ApiKeyRotation from "@sdmx-surfer/core/internal/api-key-rotation";
+import { decryptApiKeyWithGeneration, encryptApiKey } from "@sdmx-surfer/core/internal/models/encryption";
+import type * as ApiKeyRotation from "@sdmx-surfer/core/internal/ops/api-key-rotation";
 import type * as Database from "@sdmx-surfer/core/internal/db";
 import { authUsers, userApiKeys } from "@sdmx-surfer/core/internal/db/schema";
 import { TEST_DATABASE_URL, migratedTestDatabase } from "./helpers/test-database";
@@ -26,7 +26,7 @@ describe.skipIf(!TEST_DATABASE_URL)("re-encrypting API keys on a database", () =
 
   beforeAll(async () => {
     database = await migratedTestDatabase();
-    rotation = await import("@sdmx-surfer/core/internal/api-key-rotation");
+    rotation = await import("@sdmx-surfer/core/internal/ops/api-key-rotation");
 
     const { db } = database;
     [{ id: userId }] = await db.insert(authUsers).values({ email }).returning({ id: authUsers.id });

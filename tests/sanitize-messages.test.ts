@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeToolInputs } from "@sdmx-surfer/core/internal/sanitize-messages";
+import { sanitizeToolInputs } from "@sdmx-surfer/core/internal/sessions/sanitize-messages";
 
 type Part = Record<string, unknown>;
 

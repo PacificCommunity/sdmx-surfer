@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ModelOption } from "@sdmx-surfer/core/internal/model-catalogue";
+import type { ModelOption } from "@sdmx-surfer/core/internal/models/model-catalogue";
 import {
   ChatDispatchGate,
   DispatchBlockedError,

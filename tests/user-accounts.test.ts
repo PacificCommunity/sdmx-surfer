@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { mergeUserList, operatorEmail } from "@sdmx-surfer/core/internal/user-accounts";
-import type * as UserAccounts from "@sdmx-surfer/core/internal/user-accounts";
+import { mergeUserList, operatorEmail } from "@sdmx-surfer/core/internal/ops/user-accounts";
+import type * as UserAccounts from "@sdmx-surfer/core/internal/ops/user-accounts";
 import type * as Database from "@sdmx-surfer/core/internal/db";
 import { allowedEmails, authEvents, authUsers } from "@sdmx-surfer/core/internal/db/schema";
 import { TEST_DATABASE_URL, migratedTestDatabase } from "./helpers/test-database";
@@ -53,7 +53,7 @@ describe.skipIf(!TEST_DATABASE_URL)("user accounts on a database", () => {
 
   beforeAll(async () => {
     database = await migratedTestDatabase();
-    accounts = await import("@sdmx-surfer/core/internal/user-accounts");
+    accounts = await import("@sdmx-surfer/core/internal/ops/user-accounts");
   });
 
   afterAll(async () => {

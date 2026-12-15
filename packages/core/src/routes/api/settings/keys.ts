@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
-import { auth } from "../../../auth";
+import { auth } from "../../../auth/auth";
 import { db } from "../../../db";
 import { userApiKeys } from "../../../db/schema";
-import { checkCsrf } from "../../../csrf";
-import { encryptApiKey, isApiKeyReadable } from "../../../encryption";
-import { modelPickerOptions } from "../../../model-router";
-import { OWN_KEY_PROVIDERS, ownKeyOffers } from "../../../model-catalogue";
-import { readJsonBody } from "../../../json-body";
+import { checkCsrf } from "../../../auth/csrf";
+import { encryptApiKey, isApiKeyReadable } from "../../../models/encryption";
+import { modelPickerOptions } from "../../../models/model-router";
+import { OWN_KEY_PROVIDERS, ownKeyOffers } from "../../../models/model-catalogue";
+import { readJsonBody } from "../../../http/json-body";
 
 // ---------------------------------------------------------------------------
 // Input validation schemas

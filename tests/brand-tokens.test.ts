@@ -5,7 +5,7 @@ import {
   brandThemeCss,
   brandThemeTokens,
   isThemeToken,
-} from "@sdmx-surfer/core/internal/brand-tokens";
+} from "@sdmx-surfer/core/internal/deployment/brand-tokens";
 import { NEUTRAL_THEME } from "@sdmx-surfer/core/internal/profile/defaults";
 import { profile as referenceProfile } from "../apps/reference/surfer.config";
 

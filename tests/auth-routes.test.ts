@@ -10,12 +10,12 @@ const mock = vi.hoisted(() => ({
   hashPassword: vi.fn(async () => "new-argon2-hash"),
 }));
 
-vi.mock("@sdmx-surfer/core/internal/auth", () => ({
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => ({
   auth: vi.fn(async () => mock.session),
 }));
 
-vi.mock("@sdmx-surfer/core/internal/password", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@sdmx-surfer/core/internal/password")>();
+vi.mock("@sdmx-surfer/core/internal/auth/password", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@sdmx-surfer/core/internal/auth/password")>();
   return {
     ...actual,
     verifyPassword: mock.verifyPassword,

@@ -17,7 +17,7 @@ vi.mock("@sdmx-surfer/core/internal/db", () => ({
 }));
 
 // Mock encryption — just return the input (no real crypto needed for routing tests)
-vi.mock("@sdmx-surfer/core/internal/encryption", () => ({
+vi.mock("@sdmx-surfer/core/internal/models/encryption", () => ({
   decryptApiKey: vi.fn((encrypted: string) => {
     if (encrypted === "CORRUPT") throw new Error("Decryption failed");
     return "decrypted-" + encrypted;
@@ -29,13 +29,13 @@ vi.mock("@sdmx-surfer/core/internal/encryption", () => ({
 const app = vi.hoisted((): { stack: { models?: ModelGateway } } => ({ stack: {} }));
 vi.mock("@sdmx-surfer/stack", () => app);
 
-import { getModelForUser, modelPickerOptions, platformModelOptions } from "@sdmx-surfer/core/internal/model-router";
-import { ModelUnavailableError, OWN_KEY_PROVIDERS, ownKeyOffers } from "@sdmx-surfer/core/internal/model-catalogue";
-import type { ModelOption } from "@sdmx-surfer/core/internal/model-catalogue";
-import { toGatewaySlug } from "@sdmx-surfer/core/internal/model-gateways";
-import type { ModelConfig } from "@sdmx-surfer/core/internal/model-router";
+import { getModelForUser, modelPickerOptions, platformModelOptions } from "@sdmx-surfer/core/internal/models/model-router";
+import { ModelUnavailableError, OWN_KEY_PROVIDERS, ownKeyOffers } from "@sdmx-surfer/core/internal/models/model-catalogue";
+import type { ModelOption } from "@sdmx-surfer/core/internal/models/model-catalogue";
+import { toGatewaySlug } from "@sdmx-surfer/core/internal/models/model-gateways";
+import type { ModelConfig } from "@sdmx-surfer/core/internal/models/model-router";
 import { db } from "@sdmx-surfer/core/internal/db";
-import { PLATFORM_KEY_VARIABLES, PLATFORM_MODELS } from "@sdmx-surfer/core/internal/model-catalogue";
+import { PLATFORM_KEY_VARIABLES, PLATFORM_MODELS } from "@sdmx-surfer/core/internal/models/model-catalogue";
 
 /** Build a mock chain: select().from().where().orderBy().limit() → rows */
 function mockDbRows(rows: unknown[]) {

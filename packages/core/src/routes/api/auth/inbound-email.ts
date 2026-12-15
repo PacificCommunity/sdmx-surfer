@@ -4,14 +4,14 @@ import { and, eq, isNull } from "drizzle-orm";
 import { Resend, type WebhookEventPayload } from "resend";
 import { db } from "../../../db";
 import { emailProofs } from "../../../db/schema";
-import { recordAuthEvent } from "../../../auth-events";
+import { recordAuthEvent } from "../../../auth/auth-events";
 import {
   emailProofConfig,
   emailProofVerdict,
   parseVerifyAddress,
   proofStateProblem,
   type EmailProofRejection,
-} from "../../../email-proof";
+} from "../../../auth/email-proof";
 import type { EmailProof } from "../../../db/schema";
 
 // The Resend SDK's received-email type has no `authentication`, so the

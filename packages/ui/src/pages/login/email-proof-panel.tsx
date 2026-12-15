@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { z } from "zod";
-import { describeDomainRules, unverifiedSignupAllows } from "@sdmx-surfer/core/internal/unverified-signup";
-import type { PasswordPolicy } from "@sdmx-surfer/core/internal/password";
+import { describeDomainRules, unverifiedSignupAllows } from "@sdmx-surfer/core/internal/auth/unverified-signup";
+import type { PasswordPolicy } from "@sdmx-surfer/core/internal/auth/password";
 
 const startResponseSchema = z.object({
   proofId: z.string(),

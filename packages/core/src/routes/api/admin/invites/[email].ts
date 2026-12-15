@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "../../../../db";
 import { allowedEmails } from "../../../../db/schema";
-import { requireAdmin } from "../../../../admin-guard";
+import { requireAdmin } from "../../../../admin/admin-guard";
 
 // ---------------------------------------------------------------------------
 // DELETE /api/admin/invites/[email] — remove an email from the allowlist

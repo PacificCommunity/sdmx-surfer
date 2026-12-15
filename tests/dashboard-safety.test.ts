@@ -7,12 +7,12 @@ import {
   stripMarkup,
   validateDashboard,
   visualReferenceProblems,
-} from "@sdmx-surfer/core/internal/dashboard-safety";
+} from "@sdmx-surfer/core/internal/dashboard/dashboard-safety";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
-import { prepareStoredDashboard, UNAVAILABLE_PANEL_NOTE } from "@sdmx-surfer/core/internal/dashboard-preparation";
+import { prepareStoredDashboard, UNAVAILABLE_PANEL_NOTE } from "@sdmx-surfer/core/internal/dashboard/dashboard-preparation";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
-import { dataUrlRefusal } from "@sdmx-surfer/core/internal/gateway-request";
-import { filterMcpTools } from "@sdmx-surfer/core/internal/mcp-tool-policy";
+import { dataUrlRefusal } from "@sdmx-surfer/core/internal/mcp/gateway-request";
+import { filterMcpTools } from "@sdmx-surfer/core/internal/mcp/mcp-tool-policy";
 
 const SPC = "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ.MIDYEARPOPEST._T._T";
 const EEZ = "https://geonode.pacificdata.org/geoserver/gwc/service/tms/1.0.0/geonode%3Aglobal_eez_200nm_split@EPSG%3A3857@pbf/{z}/{x}/{-y}.pbf";

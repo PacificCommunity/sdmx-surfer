@@ -5,15 +5,15 @@ import Link from "next/link";
 import { AppHeader } from "../../components/app-header";
 import { AppFooter } from "../../components/app-footer";
 import { BrandField } from "../../components/brand-field";
-import { DEPLOYMENT, NAVIGATION } from "@sdmx-surfer/core/internal/deployment";
+import { DEPLOYMENT, NAVIGATION } from "@sdmx-surfer/core/internal/deployment/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import {
   isFramework,
   isTopic,
   primaryCategoryIcon,
   topicBadgeColors,
-} from "@sdmx-surfer/core/internal/catalogue-taxonomy";
-import type { DataflowCategory } from "@sdmx-surfer/core/internal/embeddings";
+} from "@sdmx-surfer/core/internal/catalogue/catalogue-taxonomy";
+import type { DataflowCategory } from "@sdmx-surfer/core/internal/catalogue/embeddings";
 import { CategoryBadge } from "./category-badge";
 
 interface Dataflow {

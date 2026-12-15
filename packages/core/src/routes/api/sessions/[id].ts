@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "../../../auth";
+import { auth } from "../../../auth/auth";
 import { db } from "../../../db";
 import { dashboardSessions } from "../../../db/schema";
-import { checkCsrf } from "../../../csrf";
-import { storedConfigHistory } from "../../../owned-session";
-import { readJsonBody } from "../../../json-body";
-import { ownedLiveSession } from "../../../session-scope";
+import { checkCsrf } from "../../../auth/csrf";
+import { storedConfigHistory } from "../../../sessions/owned-session";
+import { readJsonBody } from "../../../http/json-body";
+import { ownedLiveSession } from "../../../sessions/session-scope";
 
 // ---------------------------------------------------------------------------
 // Input validation schema for PUT

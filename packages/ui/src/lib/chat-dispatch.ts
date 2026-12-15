@@ -1,6 +1,6 @@
 import type { ChatStatus } from "ai";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
-import type { ModelOption, ModelSource } from "@sdmx-surfer/core/internal/model-catalogue";
+import type { ModelOption, ModelSource } from "@sdmx-surfer/core/internal/models/model-catalogue";
 
 // Who pays for a builder turn must never depend on network timing. A request
 // without a sourced choice falls back on the server to the user's most recent

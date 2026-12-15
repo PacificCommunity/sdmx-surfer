@@ -26,15 +26,15 @@ const mock = vi.hoisted(() => ({
     | { allowed: false; used: number; cap: number },
 }));
 
-vi.mock("@sdmx-surfer/core/internal/auth", () => ({
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => ({
   auth: vi.fn(async () => mock.session),
 }));
 
-vi.mock("@sdmx-surfer/core/internal/usage-caps", () => ({
+vi.mock("@sdmx-surfer/core/internal/models/usage-caps", () => ({
   checkDashboardQuota: vi.fn(async () => mock.quota),
 }));
 
-vi.mock("@sdmx-surfer/core/internal/agent-events", () => ({
+vi.mock("@sdmx-surfer/core/internal/chat/agent-events", () => ({
   publishRow: vi.fn((kind: string) => ({ kind })),
   recordAgentEvents: vi.fn(async () => {}),
 }));
@@ -64,7 +64,7 @@ vi.mock("next-auth", () => ({
 }));
 
 import { CORE_ROUTES } from "@sdmx-surfer/core/routes/manifest";
-import { UNAVAILABLE_PANEL_NOTE } from "@sdmx-surfer/core/internal/dashboard-preparation";
+import { UNAVAILABLE_PANEL_NOTE } from "@sdmx-surfer/core/internal/dashboard/dashboard-preparation";
 
 // Admin routes
 import * as adminActivity from "@sdmx-surfer/core/routes/api/admin/activity";

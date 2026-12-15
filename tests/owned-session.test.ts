@@ -19,7 +19,7 @@ const store = vi.hoisted(() => ({
   user: { userId: "owner-1" } as { userId: string } | null,
 }));
 
-vi.mock("@sdmx-surfer/core/internal/auth", () => ({
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => ({
   auth: async () => (store.user ? { user: store.user } : null),
 }));
 
@@ -54,7 +54,7 @@ vi.mock("@sdmx-surfer/core/internal/db", async () => {
 });
 
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
-import { createOwnedSession, saveConversationTurn, validateSessionMessages } from "@sdmx-surfer/core/internal/owned-session";
+import { createOwnedSession, saveConversationTurn, validateSessionMessages } from "@sdmx-surfer/core/internal/sessions/owned-session";
 import { POST as autosave } from "@sdmx-surfer/core/routes/api/sessions";
 import { loadSession } from "@sdmx-surfer/ui/internal/lib/session-client";
 import { GET as readSession } from "@sdmx-surfer/core/routes/api/sessions/[id]";

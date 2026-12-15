@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { enabledOAuthProviders } from "@sdmx-surfer/core/internal/oauth-providers";
-import { signupIsOpenFor } from "@sdmx-surfer/core/internal/signup-policy";
+import { enabledOAuthProviders } from "@sdmx-surfer/core/internal/auth/oauth-providers";
+import { signupIsOpenFor } from "@sdmx-surfer/core/internal/auth/signup-policy";
 
 const KEYS = [
   "AUTH_GOOGLE_ID",

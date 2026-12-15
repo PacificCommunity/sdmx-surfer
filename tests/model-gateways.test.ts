@@ -6,12 +6,12 @@ import {
   platformGatewayCredits,
   platformKeySource,
   platformModel,
-} from "@sdmx-surfer/core/internal/model-gateways";
-import { stackModels } from "@sdmx-surfer/core/internal/stack-adapters";
+} from "@sdmx-surfer/core/internal/models/model-gateways";
+import { stackModels } from "@sdmx-surfer/core/internal/deployment/stack-adapters";
 import { defineStack } from "@sdmx-surfer/core/stack";
-import type { RoutedModel } from "@sdmx-surfer/core/internal/model-gateways";
+import type { RoutedModel } from "@sdmx-surfer/core/internal/models/model-gateways";
 import type { CostedStep, ModelGateway } from "@sdmx-surfer/core/stack";
-import type { ModelRoute } from "@sdmx-surfer/core/internal/stack";
+import type { ModelRoute } from "@sdmx-surfer/core/internal/deployment/stack";
 
 // Every request below goes to a stubbed fetch: nothing leaves the test.
 

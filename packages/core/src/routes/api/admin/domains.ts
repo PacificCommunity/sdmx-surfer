@@ -3,8 +3,8 @@ import { z } from "zod";
 import { desc, eq } from "drizzle-orm";
 import { db } from "../../../db";
 import { allowedDomains } from "../../../db/schema";
-import { requireAdmin } from "../../../admin-guard";
-import { domainRuleProblem, normaliseDomain } from "../../../signup-policy";
+import { requireAdmin } from "../../../admin/admin-guard";
+import { domainRuleProblem, normaliseDomain } from "../../../auth/signup-policy";
 
 /**
  * Institutional domains admitted without an invite.

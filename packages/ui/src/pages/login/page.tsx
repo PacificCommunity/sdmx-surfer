@@ -1,6 +1,6 @@
 import { LoginView } from "./login-view";
-import { signInFeatures, signInMeta } from "@sdmx-surfer/core/internal/built-sign-in";
-import { PASSWORD_POLICY } from "@sdmx-surfer/core/internal/password";
+import { signInFeatures, signInMeta } from "@sdmx-surfer/core/internal/ops/built-sign-in";
+import { PASSWORD_POLICY } from "@sdmx-surfer/core/internal/auth/password";
 
 /**
  * Server shell for the sign-in page.

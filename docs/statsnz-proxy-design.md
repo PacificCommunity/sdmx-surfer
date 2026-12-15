@@ -111,7 +111,7 @@ are added, they will need server-side proxy use directly.
 
 ### 5. Endpoints registry
 
-`packages/core/src/endpoints-registry.ts` gains:
+`packages/core/src/mcp/endpoints-registry.ts` gains:
 
 ```ts
 {

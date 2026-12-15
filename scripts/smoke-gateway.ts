@@ -21,7 +21,7 @@
  *   npx tsx scripts/smoke-gateway.ts
  */
 
-import { readEnv } from "@sdmx-surfer/core/internal/env";
+import { readEnv } from "@sdmx-surfer/core/internal/deployment/env";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 
@@ -30,8 +30,8 @@ import { z } from "zod";
 import { gateway } from "@ai-sdk/gateway";
 import { anthropic } from "@ai-sdk/anthropic";
 import type { ModelProviderOptions } from "@sdmx-surfer/core/stack";
-import { toGatewaySlug } from "@sdmx-surfer/core/internal/model-gateways";
-import { PLATFORM_MODELS } from "@sdmx-surfer/core/internal/model-catalogue";
+import { toGatewaySlug } from "@sdmx-surfer/core/internal/models/model-gateways";
+import { PLATFORM_MODELS } from "@sdmx-surfer/core/internal/models/model-catalogue";
 
 const MODEL_ID = "claude-sonnet-4-6"; // canonical (dashed) form used in the DB and the model catalogue
 const PROMPT = "Reply with exactly one word: ok";

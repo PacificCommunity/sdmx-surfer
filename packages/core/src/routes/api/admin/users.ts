@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { count, eq, sum, sql, gte, isNull } from "drizzle-orm";
-import { requireAdmin } from "../../../admin-guard";
+import { requireAdmin } from "../../../admin/admin-guard";
 import { db } from "../../../db";
 import { authUsers, usageLogs, dashboardSessions, authEvents } from "../../../db/schema";
-import { USAGE_EPOCH, COST_TRUSTED_FROM } from "../../../admin-epoch";
-import { deriveJoinedAt } from "../../../admin-query";
-import { adminAccountEmail } from "../../../account-deletion";
+import { USAGE_EPOCH, COST_TRUSTED_FROM } from "../../../admin/admin-epoch";
+import { deriveJoinedAt } from "../../../admin/admin-query";
+import { adminAccountEmail } from "../../../auth/account-deletion";
 
 // ---------------------------------------------------------------------------
 // GET /api/admin/users — list all users enriched with usage stats

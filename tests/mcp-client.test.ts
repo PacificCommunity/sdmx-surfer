@@ -34,7 +34,7 @@ vi.mock("@ai-sdk/mcp", () => ({
 
 async function freshModule() {
   vi.resetModules();
-  return import("@sdmx-surfer/core/internal/mcp-client");
+  return import("@sdmx-surfer/core/internal/mcp/mcp-client");
 }
 
 const PROBE = { data_url: "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ" };
@@ -91,7 +91,7 @@ describe("withGateway", () => {
   async function scriptGateway() {
     vi.resetModules();
     const { withGateway } = await import("@sdmx-surfer/core/gateway");
-    const { deploymentProviders } = await import("@sdmx-surfer/core/internal/deployment-providers");
+    const { deploymentProviders } = await import("@sdmx-surfer/core/internal/deployment/deployment-providers");
     return { withGateway, providers: deploymentProviders({ defaultEndpoint: "SPC", endpoints: ["SPC"] }) };
   }
 

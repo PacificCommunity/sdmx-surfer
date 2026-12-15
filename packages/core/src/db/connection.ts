@@ -4,7 +4,7 @@ import { migrate as migrateNeonHttp } from "drizzle-orm/neon-http/migrator";
 import { drizzle as drizzleNodePg } from "drizzle-orm/node-postgres";
 import { migrate as migrateNodePg } from "drizzle-orm/node-postgres/migrator";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import type { DatabaseDriver } from "../stack";
+import type { DatabaseDriver } from "../deployment/stack";
 import * as schema from "./schema";
 
 // What a raw query (`db.execute`, or a write without RETURNING) resolves to

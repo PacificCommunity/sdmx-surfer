@@ -4,7 +4,7 @@ import {
   MAX_CURRENT_CONFIG_CHARS,
   currentDashboardContext,
   extractDashboardConfig,
-} from "@sdmx-surfer/core/internal/dashboard-messages";
+} from "@sdmx-surfer/core/internal/dashboard/dashboard-messages";
 
 const forked = { id: "ecb_key_rates", rows: [{ columns: [{ id: "kpi", type: "value" }] }] };
 const edited = { id: "ecb_key_rates", rows: [] };

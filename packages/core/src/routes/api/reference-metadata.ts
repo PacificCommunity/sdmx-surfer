@@ -1,14 +1,14 @@
-import { auth } from "../../auth";
-import { DEPLOYMENT_PROVIDERS } from "../../deployment";
-import { endpointArgumentRefusal } from "../../deployment-providers";
-import { sharedGateway } from "../../mcp-client";
+import { auth } from "../../auth/auth";
+import { DEPLOYMENT_PROVIDERS } from "../../deployment/deployment";
+import { endpointArgumentRefusal } from "../../deployment/deployment-providers";
+import { sharedGateway } from "../../mcp/mcp-client";
 import {
   normaliseReferenceMetadata,
   resolveDrillDown,
   withResolvedFields,
   type DataflowProvenance,
   type DrillDownOutcome,
-} from "../../reference-metadata";
+} from "../../mcp/reference-metadata";
 
 // Provenance for a dataflow: source, compilation method, revision policy.
 // Called by the app (not the model) so citations are deterministic and cost

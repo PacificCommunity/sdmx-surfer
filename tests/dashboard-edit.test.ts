@@ -6,7 +6,7 @@ import {
   prepareDashboardEdit,
   removeVisual,
   withText,
-} from "@sdmx-surfer/core/internal/dashboard-edit";
+} from "@sdmx-surfer/core/internal/dashboard/dashboard-edit";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import type { SDMXDashboardConfig, SDMXVisualConfig } from "@sdmx-surfer/core/dashboard/types";
 

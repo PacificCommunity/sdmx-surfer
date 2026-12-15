@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // it. The app's own gateway client (mcp-client.ts) is a bound service that
 // reads the app's providers, so they are narrowed the same way for it.
 const NARROWED = vi.hoisted(() => ({ defaultEndpoint: "SPC", endpoints: ["SPC", "BIS"] }));
-vi.mock("@sdmx-surfer/core/internal/deployment", async () => {
-  const { deploymentProviders } = await import("@sdmx-surfer/core/internal/deployment-providers");
+vi.mock("@sdmx-surfer/core/internal/deployment/deployment", async () => {
+  const { deploymentProviders } = await import("@sdmx-surfer/core/internal/deployment/deployment-providers");
   return { DEPLOYMENT_PROVIDERS: deploymentProviders(NARROWED) };
 });
 
@@ -34,19 +34,19 @@ vi.mock("@ai-sdk/mcp", () => ({
   createMCPClient: async () => ({ tools: async () => GATEWAY_TOOLS, close: async () => {} }),
 }));
 
-import { deploymentProviders, endpointArgumentRefusal } from "@sdmx-surfer/core/internal/deployment-providers";
-import { contentSecurityPolicy } from "@sdmx-surfer/core/internal/content-security-policy";
+import { deploymentProviders, endpointArgumentRefusal } from "@sdmx-surfer/core/internal/deployment/deployment-providers";
+import { contentSecurityPolicy } from "@sdmx-surfer/core/internal/deployment/content-security-policy";
 import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { createUpdateDashboardTool } from "@sdmx-surfer/core/dashboard/authoring";
-import { ENDPOINTS } from "@sdmx-surfer/core/internal/endpoints-registry";
+import { ENDPOINTS } from "@sdmx-surfer/core/internal/mcp/endpoints-registry";
 import { profile as appProfile } from "@sdmx-surfer/core/profile";
 import { agentProfile } from "@sdmx-surfer/core/profile/agent";
-import { disallowedDataHosts } from "@sdmx-surfer/core/internal/dashboard-safety";
-import { dataUrlRefusal } from "@sdmx-surfer/core/internal/gateway-request";
-import { sharedGateway } from "@sdmx-surfer/core/internal/mcp-client";
-import { filterMcpTools } from "@sdmx-surfer/core/internal/mcp-tool-policy";
-import { proxiedHosts } from "@sdmx-surfer/core/internal/proxied-hosts";
-import { getSystemPrompt } from "@sdmx-surfer/core/internal/system-prompt";
+import { disallowedDataHosts } from "@sdmx-surfer/core/internal/dashboard/dashboard-safety";
+import { dataUrlRefusal } from "@sdmx-surfer/core/internal/mcp/gateway-request";
+import { sharedGateway } from "@sdmx-surfer/core/internal/mcp/mcp-client";
+import { filterMcpTools } from "@sdmx-surfer/core/internal/mcp/mcp-tool-policy";
+import { proxiedHosts } from "@sdmx-surfer/core/internal/mcp/proxied-hosts";
+import { getSystemPrompt } from "@sdmx-surfer/core/internal/chat/system-prompt";
 
 const profile = { ...appProfile, data: { ...appProfile.data, ...NARROWED } };
 const deployment = createDeployment(profile);

@@ -2,7 +2,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { loadCoverage } from "./load";
 import { queryCoverage } from "./query";
-import { getDataflowName } from "../dataflow-names";
+import { getDataflowName } from "../catalogue/dataflow-names";
 
 /**
  * The agent's view of models/dataflow-coverage.json. The index is built from

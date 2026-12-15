@@ -33,7 +33,7 @@ for sheet in ("packages/ui/src/styles.css", os.path.join(APP, "app/globals.css")
 # The profile is TypeScript: ask it, through the module the layout renders it with.
 THEME_DUMP = (
     "const { profile } = await import(%s);"
-    "const { brandThemeTokens } = await import('@sdmx-surfer/core/internal/brand-tokens');"
+    "const { brandThemeTokens } = await import('@sdmx-surfer/core/internal/deployment/brand-tokens');"
     "console.log(JSON.stringify(brandThemeTokens(profile.brand.theme)));"
 ) % json.dumps(os.path.abspath(os.path.join(APP, "surfer.config.ts")))
 theme = subprocess.run([os.path.join("node_modules", ".bin", "tsx"), "--input-type=module", "--eval", THEME_DUMP],

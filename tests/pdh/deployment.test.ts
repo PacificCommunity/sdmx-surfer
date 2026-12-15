@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { appThemeTokenConflicts, brandThemeCss, brandThemeTokens } from "@sdmx-surfer/core/internal/brand-tokens";
+import { appThemeTokenConflicts, brandThemeCss, brandThemeTokens } from "@sdmx-surfer/core/internal/deployment/brand-tokens";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
-import { isPluginEnabled, NAVIGATION } from "@sdmx-surfer/core/internal/deployment";
+import { isPluginEnabled, NAVIGATION } from "@sdmx-surfer/core/internal/deployment/deployment";
 import { createDeployment } from "@sdmx-surfer/core/deployment/define";
-import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@sdmx-surfer/core/internal/dashboard-authoring";
-import { disallowedDataHosts } from "@sdmx-surfer/core/internal/dashboard-safety";
-import { getSystemPrompt } from "@sdmx-surfer/core/internal/system-prompt";
+import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@sdmx-surfer/core/internal/dashboard/dashboard-authoring";
+import { disallowedDataHosts } from "@sdmx-surfer/core/internal/dashboard/dashboard-safety";
+import { getSystemPrompt } from "@sdmx-surfer/core/internal/chat/system-prompt";
 import type { NavContribution } from "@sdmx-surfer/core/plugin";
 import { profile } from "@sdmx-surfer/core/profile";
 import { agentProfile } from "@sdmx-surfer/core/profile/agent";

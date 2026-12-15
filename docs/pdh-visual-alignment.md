@@ -85,7 +85,7 @@ than as drift to be normalised.
 `brand.theme` (`profiles/pdh/index.ts`): primary, secondary and tertiary with
 their containers, the surfaces, the text colours and the chart palette. The
 root layout writes it onto every page as the `--color-*` tokens it owns
-(`packages/core/src/brand-tokens.ts`), and the chart theme, PDF and image
+(`packages/core/src/deployment/brand-tokens.ts`), and the chart theme, PDF and image
 export read the same values, so there is nothing to keep in step.
 `app/globals.css` holds what the theme does not own: the tokens UI's
 stylesheet would otherwise derive from the palette (`primary-dark`, the

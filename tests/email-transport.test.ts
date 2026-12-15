@@ -31,7 +31,7 @@ vi.mock("@sdmx-surfer/stack", () => app);
 const admin = vi.hoisted(() => ({
   writes: [] as { op: "insert" | "update"; table: string; values: Record<string, unknown> }[],
 }));
-vi.mock("@sdmx-surfer/core/internal/auth", () => ({
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => ({
   auth: async () => ({ user: { userId: "admin-1", role: "admin" } }),
 }));
 vi.mock("@sdmx-surfer/core/internal/db", async () => {
@@ -50,8 +50,8 @@ vi.mock("@sdmx-surfer/core/internal/db", async () => {
   return { ...schema, db };
 });
 
-import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "@sdmx-surfer/core/internal/magic-link-email";
-import { emailDelivers, sendEmail } from "@sdmx-surfer/core/internal/deployment-stack";
+import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "@sdmx-surfer/core/internal/auth/magic-link-email";
+import { emailDelivers, sendEmail } from "@sdmx-surfer/core/internal/deployment/deployment-stack";
 import { profile } from "@sdmx-surfer/core/profile";
 import { POST as invite } from "@sdmx-surfer/core/routes/api/admin/invites";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LanguageModelUsage } from "ai";
-import { listPriceUsd } from "@sdmx-surfer/core/internal/model-pricing";
+import { listPriceUsd } from "@sdmx-surfer/core/internal/models/model-pricing";
 
 function usage(input: {
   noCache: number | undefined;

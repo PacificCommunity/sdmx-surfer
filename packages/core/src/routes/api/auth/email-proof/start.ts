@@ -1,16 +1,16 @@
-import { readEnv } from "../../../../env";
+import { readEnv } from "../../../../deployment/env";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, count, eq, gte, lt } from "drizzle-orm";
 import { db } from "../../../../db";
 import { emailProofs } from "../../../../db/schema";
-import { recordAuthEvent } from "../../../../auth-events";
-import { readJsonBody } from "../../../../json-body";
-import { isAutomatedRequest } from "../../../../deployment-stack";
-import { checkCsrf } from "../../../../csrf";
-import { hashPassword, validatePasswordShape } from "../../../../password";
-import { isEmailAdmitted } from "../../../../admission";
-import { requestIp } from "../../../../request-ip";
+import { recordAuthEvent } from "../../../../auth/auth-events";
+import { readJsonBody } from "../../../../http/json-body";
+import { isAutomatedRequest } from "../../../../deployment/deployment-stack";
+import { checkCsrf } from "../../../../auth/csrf";
+import { hashPassword, validatePasswordShape } from "../../../../auth/password";
+import { isEmailAdmitted } from "../../../../auth/admission";
+import { requestIp } from "../../../../http/request-ip";
 import { profile } from "../../../../profile";
 import {
   EMAIL_PROOF_COMPLETION_MS,
@@ -26,7 +26,7 @@ import {
   normaliseProofEmail,
   proofMessage,
   verifyAddressFor,
-} from "../../../../email-proof";
+} from "../../../../auth/email-proof";
 
 const startSchema = z.object({
   email: z.string(),
@@ -42,7 +42,7 @@ const HOUR_MS = 60 * 60 * 1000;
  * Begins a self-service signup or password reset. Stores the chosen password's
  * hash against a fresh code and answers with the address the user must mail
  * from their work account. The browser gets a secret cookie that the status
- * poll and the final sign-in both require. See ../../../../email-proof.ts.
+ * poll and the final sign-in both require. See ../../../../auth/email-proof.ts.
  *
  * Signup and reset are the same operation (completion upserts the account), so
  * nothing here depends on, or reveals, whether an account already exists.

@@ -17,7 +17,7 @@ const store = vi.hoisted(() => ({
   authCalls: 0,
 }));
 
-vi.mock("@sdmx-surfer/core/internal/auth", () => ({
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => ({
   auth: async () => {
     store.authCalls++;
     return store.session;

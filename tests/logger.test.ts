@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LanguageModelUsage } from "ai";
-import type { StepCost } from "@sdmx-surfer/core/internal/model-gateways";
+import type { StepCost } from "@sdmx-surfer/core/internal/models/model-gateways";
 
 const { values } = vi.hoisted(() => ({ values: vi.fn<(row: unknown) => Promise<void>>(async () => {}) }));
 vi.mock("@sdmx-surfer/core/internal/db", () => ({ db: { insert: vi.fn(() => ({ values })) } }));
 
-import { createRequestLogger } from "@sdmx-surfer/core/internal/logger";
+import { createRequestLogger } from "@sdmx-surfer/core/internal/chat/logger";
 
 const usage: LanguageModelUsage = {
   inputTokens: 10,

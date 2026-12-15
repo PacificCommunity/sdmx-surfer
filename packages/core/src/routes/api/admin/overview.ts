@@ -11,13 +11,13 @@ import {
 } from "drizzle-orm";
 import { db } from "../../../db";
 import { authUsers, usageLogs, dashboardSessions } from "../../../db/schema";
-import { livePublished } from "../../../session-scope";
-import { USAGE_EPOCH, COST_TRUSTED_FROM } from "../../../admin-epoch";
-import { requireAdmin } from "../../../admin-guard";
-import { loadInviteFunnel } from "../../../invite-funnel";
-import { deploymentModels } from "../../../deployment-stack";
-import { platformGatewayCredits } from "../../../model-gateways";
-import { adminAccountEmail } from "../../../account-deletion";
+import { livePublished } from "../../../sessions/session-scope";
+import { USAGE_EPOCH, COST_TRUSTED_FROM } from "../../../admin/admin-epoch";
+import { requireAdmin } from "../../../admin/admin-guard";
+import { loadInviteFunnel } from "../../../admin/invite-funnel";
+import { deploymentModels } from "../../../deployment/deployment-stack";
+import { platformGatewayCredits } from "../../../models/model-gateways";
+import { adminAccountEmail } from "../../../auth/account-deletion";
 
 /**
  * A zoneless usage_logs timestamp as a UTC ISO string. The column is written
@@ -33,7 +33,7 @@ function utcIso(timestamp: SQL): SQL<string> {
 // ---------------------------------------------------------------------------
 //
 // Usage analytics (tokens, spend, activity) are scoped to USAGE_EPOCH — see
-// ../../../admin-epoch.ts. Structural counts (users, invites, published) are
+// ../../../admin/admin-epoch.ts. Structural counts (users, invites, published) are
 // all-time since they don't have the pre-cost-tracking skew.
 
 interface SpendByModelRow {

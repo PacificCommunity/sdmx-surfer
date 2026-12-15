@@ -1,6 +1,6 @@
-import { readEnv } from "../../../env";
+import { readEnv } from "../../../deployment/env";
 import { NextResponse } from "next/server";
-import { cronAuthorized, runRetention } from "../../../retention";
+import { cronAuthorized, runRetention } from "../../../admin/retention";
 
 // ---------------------------------------------------------------------------
 // GET /api/cron/retention — daily purge, triggered by Vercel Cron (vercel.json)

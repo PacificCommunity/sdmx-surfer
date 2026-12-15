@@ -1,10 +1,10 @@
-import { readEnv } from "../../env";
+import { readEnv } from "../../deployment/env";
 import { NextRequest, NextResponse } from "next/server";
-import { declaresOversizeBody, readCappedBody } from "../../capped-body";
-import { DEPLOYMENT_PROXIED_HOSTS } from "../../deployment";
-import { configuredAppUrl } from "../../auth-env";
-import { consumeRateLimit, type RateLimitPolicy } from "../../rate-limit";
-import { requestIp } from "../../request-ip";
+import { declaresOversizeBody, readCappedBody } from "../../http/capped-body";
+import { DEPLOYMENT_PROXIED_HOSTS } from "../../deployment/deployment";
+import { configuredAppUrl } from "../../auth/auth-env";
+import { consumeRateLimit, type RateLimitPolicy } from "../../http/rate-limit";
+import { requestIp } from "../../http/request-ip";
 
 // ---------------------------------------------------------------------------
 // GET /api/sdmx-proxy?url=… — forward SDMx fetches for hosts that either need

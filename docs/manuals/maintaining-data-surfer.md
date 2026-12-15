@@ -41,9 +41,9 @@ decides which services it runs on:
    no package imports an app (`tests/package-boundaries.test.ts`,
    `eslint.config.mjs`).
 2. **The binding rule.** Only the bindings (`packages/core/src/profile/index.ts`,
-   `profile/agent.ts`, `deployment.ts`), adapters (route handlers, pages,
-   layouts, `root-layout.tsx`) and the bound services (`auth.ts`,
-   `mcp-client.ts`, `embeddings.ts`, `dataflow-names.ts`, `coverage/load.ts`)
+   `profile/agent.ts`, `deployment/deployment.ts`), adapters (route handlers, pages,
+   layouts, `root-layout.tsx`) and the bound services (`auth/auth.ts`,
+   `mcp/mcp-client.ts`, `catalogue/embeddings.ts`, `catalogue/dataflow-names.ts`, `coverage/load.ts`)
    read the configuration. Everything else takes a `Deployment`
    (`{ profile, providers, plugins, navigation }`) or the value it uses
    (`tests/binding-rule.test.ts`).
@@ -57,18 +57,18 @@ decides which services it runs on:
    and `export *` nowhere (`eslint.config.mjs`).
 4. **The stack is the app's, with environment defaults.** Each app's
    `surfer.stack.ts` exports `defineStack({ models?, email?, botProtection? })`;
-   core reads it through one binding per service in `deployment-stack.ts`
+   core reads it through one binding per service in `deployment/deployment-stack.ts`
    (`deploymentModels()`, `deploymentEmail()`, `deploymentBotProtection()`),
-   each resolved by its selector in `stack-adapters.ts`: a part the app
+   each resolved by its selector in `deployment/stack-adapters.ts`: a part the app
    supplies wins, a part it leaves out is the built-in that
-   `packages/core/src/stack.ts` chooses from its own variable
+   `packages/core/src/deployment/stack.ts` chooses from its own variable
    (`EMAIL_TRANSPORT`, `BOT_PROTECTION`, `MODEL_GATEWAY` with
    `PLATFORM_MODEL`), or, when unset, from what the environment provides; the
    database takes `databaseChoice(env)` (`DATABASE_DRIVER`). Each selector
    reads and validates only its own service's settings, so a consumer calls
    the one it uses and a mistake elsewhere cannot stop it (the root layout's
    bot protection meta does not fail on a mistyped `MODEL_GATEWAY`); `surfer
-   check --env` (`environment-check.ts`) runs them all as the strict
+   check --env` (`ops/environment-check.ts`) runs them all as the strict
    preflight. The interfaces (`ModelGateway`, `EmailTransport`,
    `BotProtection`) and the built-in factories are public at
    `@sdmx-surfer/core/stack` and are the 1.0 contract. Both apps' stacks are
@@ -123,15 +123,15 @@ same change, the way an adopter would have to.
 
 ## 3. Reviewing a change
 
-- Does a new module read the profile, the agent profile or `deployment.ts`?
+- Does a new module read the profile, the agent profile or `deployment/deployment.ts`?
   Only adapters and bound services may; logic takes the deployment.
 - Does an app or the plugin import a package's `internal` entry, or does
   `api-baseline.json` change? A changed baseline is an API decision: an
   added name is a minor release, a removed or changed one a major.
 - Does it read a new environment variable? Code reads variables only
   through `readEnv(name)` or an `Environment` argument
-  (`packages/core/src/env.ts`), which accept only the names
-  `packages/core/src/environment-variables.ts` lists, so a new name is a
+  (`packages/core/src/deployment/env.ts`), which accept only the names
+  `packages/core/src/deployment/environment-variables.ts` lists, so a new name is a
   type error until it has an entry there; the lint rule refuses
   `process.env`, and importing `node:process` or `process`, anywhere else.
   The entry also needs a row in
@@ -205,8 +205,8 @@ For the reference app's profile, import `../apps/reference/surfer.config`
    Snapshots') opens only once the app approves it, with an access label,
    in `ROUTES.approvedPublicPaths` (`surfer.routes.ts`).
 4. If it is a state-changing request a bot might abuse, decide whether it
-   joins the protected list (`packages/core/src/bot-protection.ts`), and have
-   its handler call `isAutomatedRequest(request)` (`deployment-stack.ts`,
+   joins the protected list (`packages/core/src/auth/bot-protection.ts`), and have
+   its handler call `isAutomatedRequest(request)` (`deployment/deployment-stack.ts`,
    which asks the stack's bot protection), never `checkBotId()` directly: off
    Vercel that throws. `tests/bot-protection.test.ts` matches the list with
    the handlers. The browser half (the stack's `browserModule`, loaded by the
@@ -229,9 +229,9 @@ data, the registry lets dashboards fetch it, link to it and pass the CSP.
 1. Ask the gateway's maintainers to add it there (its `list_available_endpoints`
    shows the key and base URL).
 2. Check the API serves SDMX-JSON with CORS for browsers (otherwise the host
-   needs `packages/core/src/proxied-hosts.ts`, which also holds keys for
+   needs `packages/core/src/mcp/proxied-hosts.ts`, which also holds keys for
    key-protected APIs).
-3. Add an entry to `ENDPOINTS` in `packages/core/src/endpoints-registry.ts`:
+3. Add an entry to `ENDPOINTS` in `packages/core/src/mcp/endpoints-registry.ts`:
    key (as the gateway names it), name, `apiHosts` (exact hosts), `agency`,
    `otherAgencies` if other agencies own some of its flows, and
    `buildExplorerUrl` when it has a Data Explorer. Take the explorer's link
@@ -279,7 +279,7 @@ breaking change for adopters once published.
   Re-running the import wipes the consolidation. The dimensions and
   augmentation scripts call the gateway with the settings in `.env.local`.
 - Its chat route is core's assistant handler
-  (`packages/core/src/assistant.ts`); the plugin's
+  (`packages/core/src/chat/assistant.ts`); the plugin's
   `packages/country-snapshots/src/chat-assembly.ts` builds its prompt and
   tools, and keeps the cached prefix (tools, stable system message) the same
   on every page of a mode. Nothing pre-warms the prompt cache.
@@ -295,9 +295,9 @@ breaking change for adopters once published.
 3. The driver is the stack's: `drizzle-orm/neon-http` on Neon, a `pg` pool
    elsewhere (`db/connection.ts`). Write for neon-http: no transactions;
    order writes so a partial failure can be retried (see
-   `account-deletion.ts`). Run the plain-Postgres tests (section 2).
+   `auth/account-deletion.ts`). Run the plain-Postgres tests (section 2).
 4. Anything stored about a person needs a retention rule
-   (`packages/core/src/retention.ts`) and a line on `/about` ("What we
+   (`packages/core/src/admin/retention.ts`) and a line on `/about` ("What we
    record").
 5. Production needs the migration before the code that uses it (section 6).
 
@@ -325,22 +325,22 @@ clean-up of dashboards saved before the ECharts library).
 
 ### Change the agent
 
-- Core's prompt: `packages/core/src/system-prompt.ts`
+- Core's prompt: `packages/core/src/chat/system-prompt.ts`
   (`getSystemPrompt(deployment, agentProfile)`); PDH's part:
   `profiles/pdh/agent.ts`.
-- Tools offered to the agent: `packages/core/src/mcp-tool-policy.ts`
+- Tools offered to the agent: `packages/core/src/mcp/mcp-tool-policy.ts`
   (`MCP_TOOL_ALLOWLIST` overrides); every gateway call goes through
-  `prepareGatewayRequest` (`gateway-request.ts`).
-- Models: `packages/core/src/model-catalogue.ts` (the platform catalogue, its
+  `prepareGatewayRequest` (`mcp/gateway-request.ts`).
+- Models: `packages/core/src/models/model-catalogue.ts` (the platform catalogue, its
   zero-data-retention flags per gateway, `PLATFORM_KEY_VARIABLES`, and the
   models each provider's own key is offered for, the default first) and
-  `model-gateways.ts`, one adapter per route (vercel, openrouter, cloudflare,
+  `models/model-gateways.ts`, one adapter per route (vercel, openrouter, cloudflare,
   direct: required variables, model construction, privacy options, cost
-  source, credit balance); `model-router.ts` picks among them from the stack.
+  source, credit balance); `models/model-router.ts` picks among them from the stack.
   A new catalogue model needs its slug and ZDR availability checked on each
   gateway (`https://ai-gateway.vercel.sh/v1/models`,
   `https://openrouter.ai/api/v1/models` and `/api/v1/endpoints/zdr`). Its
-  list price goes in `model-pricing.ts`, with its cache read and write rates
+  list price goes in `models/model-pricing.ts`, with its cache read and write rates
   where the provider publishes them (each from the provider's pricing page,
   cited with the date read): a step neither the gateway reports nor a list
   price covers has an unknown cost, which the budget cap cannot
@@ -366,7 +366,7 @@ clean-up of dashboards saved before the ECharts library).
 - The palette (13 colours and the chart palette) lives only in the profile's
   `brand.theme`: `profiles/pdh/index.ts` for PDH, core's
   `profile/defaults.ts` `NEUTRAL_THEME` for the neutral one. `SurferRootLayout`
-  injects it as CSS custom properties (`packages/core/src/brand-tokens.ts`).
+  injects it as CSS custom properties (`packages/core/src/deployment/brand-tokens.ts`).
   `app/globals.css` holds what CSS alone owns (derived tints pinned to the
   guidelines, contrast variants, the pattern); `packages/ui/src/styles.css`
   holds the fallbacks, equal to `NEUTRAL_THEME`, with derived tints computed
@@ -382,7 +382,7 @@ clean-up of dashboards saved before the ECharts library).
 What Surfer relies on from it (tools, arguments, result fields, status
 values, and since gateway commit 9f231bf data URLs naming the owning agency,
 `OWNER,FLOW`) is written down in `docs/gateway-contract.md` and held as data
-in `packages/core/src/gateway-contract.ts`. After a gateway release, check
+in `packages/core/src/mcp/gateway-contract.ts`. After a gateway release, check
 the deployed server against it:
 
 ```bash
@@ -397,17 +397,17 @@ under `--probe` (its Explore page and the index refresh would fail too);
 agent-only parts warn.
 
 Surfer's own code calls the gateway only through the typed operations in
-`gateway-operations.ts`, one per tool (the app through `sharedGateway`,
+`mcp/gateway-operations.ts`, one per tool (the app through `sharedGateway`,
 scripts through `withGateway`, public as `@sdmx-surfer/core/gateway`); each
 checks the fields Surfer reads in the answer and throws `GatewayAnswerError`,
 naming the tool and field, when a server contradicts them. To change the
-contract, change `gateway-contract.ts` with the operation: its request type
+contract, change `mcp/gateway-contract.ts` with the operation: its request type
 for what Surfer sends, its answer decoder for what it reads (the contract's
 required answer fields are read off the decoder).
 `tests/gateway-contract.test.ts` runs every operation against the contract and
 fails until they agree; the lint fails when code outside the operations takes
 the raw MCP client or tools (`RAW_GATEWAY_ACCESS` in `eslint.config.mjs`; the
-agent's tool set in `chat.ts` and `assistant.ts` is the one exception). A tool
+agent's tool set in `chat.ts` and `chat/assistant.ts` is the one exception). A tool
 Surfer starts calling gets an operation; never call it directly. Update
 `docs/gateway-contract.md` in the
 same change and refresh `tests/fixtures/gateway-tools.json` from a server that

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { desc } from "drizzle-orm";
 import { db } from "../../../db";
 import { dashboardSessions } from "../../../db/schema";
-import { livePublished } from "../../../session-scope";
+import { livePublished } from "../../../sessions/session-scope";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store",

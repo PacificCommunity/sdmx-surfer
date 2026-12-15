@@ -6,9 +6,9 @@ import { z } from "zod";
 import { profile } from "../apps/reference/surfer.config";
 import { agentProfile } from "../apps/reference/surfer.agent";
 import { createDeployment } from "@sdmx-surfer/core/deployment/define";
-import { getSystemPrompt } from "@sdmx-surfer/core/internal/system-prompt";
-import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@sdmx-surfer/core/internal/dashboard-authoring";
-import { prepareGatewayRequest } from "@sdmx-surfer/core/internal/gateway-request";
+import { getSystemPrompt } from "@sdmx-surfer/core/internal/chat/system-prompt";
+import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@sdmx-surfer/core/internal/dashboard/dashboard-authoring";
+import { prepareGatewayRequest } from "@sdmx-surfer/core/internal/mcp/gateway-request";
 import { sourceFiles } from "./helpers/source-files";
 
 const deployment = createDeployment(profile);
@@ -133,7 +133,7 @@ describe("the packages", () => {
   // deployment (its profile, its content) or are neutral. The provider
   // registry names its providers, Pacific ones included: that is data.
   it("never use Pacific places as examples", () => {
-    expect(sourceLines(PACIFIC_PLACES).filter((hit) => !hit.startsWith("packages/core/src/endpoints-registry.ts:"))).toEqual([]);
+    expect(sourceLines(PACIFIC_PLACES).filter((hit) => !hit.startsWith("packages/core/src/mcp/endpoints-registry.ts:"))).toEqual([]);
   });
 });
 

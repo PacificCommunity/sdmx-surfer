@@ -1,1 +1,1 @@
-export { startBotProtection } from "../bot-protection";
+export { startBotProtection } from "../auth/bot-protection";

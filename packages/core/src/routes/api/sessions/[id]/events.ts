@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { auth } from "../../../../auth";
+import { auth } from "../../../../auth/auth";
 import { db } from "../../../../db";
 import { dashboardSessions } from "../../../../db/schema";
-import { checkCsrf } from "../../../../csrf";
-import { clientAgentEventsBodySchema } from "../../../../agent-event-schema";
-import { clientEventRows, recordAgentEvents } from "../../../../agent-events";
-import { readJsonBody } from "../../../../json-body";
-import { ownedLiveSession } from "../../../../session-scope";
+import { checkCsrf } from "../../../../auth/csrf";
+import { clientAgentEventsBodySchema } from "../../../../chat/agent-event-schema";
+import { clientEventRows, recordAgentEvents } from "../../../../chat/agent-events";
+import { readJsonBody } from "../../../../http/json-body";
+import { ownedLiveSession } from "../../../../sessions/session-scope";
 
 // ---------------------------------------------------------------------------
 // POST /api/sessions/[id]/events — what happened to a dashboard in the

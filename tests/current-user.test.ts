@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({ value: null as unknown }));
-vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: async () => session.value }));
+vi.mock("@sdmx-surfer/core/internal/auth/auth", () => ({ auth: async () => session.value }));
 
 import { currentUser } from "@sdmx-surfer/core/auth";
 

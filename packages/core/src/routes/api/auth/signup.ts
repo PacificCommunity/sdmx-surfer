@@ -2,22 +2,22 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "../../../db";
 import { authUsers } from "../../../db/schema";
-import { recentEventCounts, recordAuthEvent } from "../../../auth-events";
-import { readJsonBody } from "../../../json-body";
-import { isAutomatedRequest } from "../../../deployment-stack";
-import { checkCsrf } from "../../../csrf";
-import { hashPassword, validatePasswordShape } from "../../../password";
-import { isEmailAdmitted } from "../../../admission";
-import { requestIp } from "../../../request-ip";
-import { normaliseProofEmail } from "../../../email-proof";
-import { emailDomain } from "../../../signup-policy";
+import { recentEventCounts, recordAuthEvent } from "../../../auth/auth-events";
+import { readJsonBody } from "../../../http/json-body";
+import { isAutomatedRequest } from "../../../deployment/deployment-stack";
+import { checkCsrf } from "../../../auth/csrf";
+import { hashPassword, validatePasswordShape } from "../../../auth/password";
+import { isEmailAdmitted } from "../../../auth/admission";
+import { requestIp } from "../../../http/request-ip";
+import { normaliseProofEmail } from "../../../auth/email-proof";
+import { emailDomain } from "../../../auth/signup-policy";
 import {
   UNVERIFIED_SIGNUP_GLOBAL_HOURLY_LIMIT,
   UNVERIFIED_SIGNUP_IP_HOURLY_LIMIT,
   describeDomainRules,
   unverifiedSignupAllows,
   unverifiedSignupDomains,
-} from "../../../unverified-signup";
+} from "../../../auth/unverified-signup";
 
 const signupSchema = z.object({
   email: z.string(),
@@ -30,7 +30,7 @@ const HOUR_MS = 60 * 60 * 1000;
  * POST /api/auth/signup
  *
  * Creates a password account for an address at a `UNVERIFIED_SIGNUP_DOMAINS`
- * domain WITHOUT proving the address (see ../../../unverified-signup.ts). Only ever
+ * domain WITHOUT proving the address (see ../../../auth/unverified-signup.ts). Only ever
  * inserts: an existing account answers 409 and is left untouched, because
  * setting its password here would hand it to whoever typed the address.
  */

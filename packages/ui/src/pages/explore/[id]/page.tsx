@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { primaryCategoryIcon } from "@sdmx-surfer/core/internal/catalogue-taxonomy";
-import { dataflowBuilderContext, type ExploredDataflow } from "@sdmx-surfer/core/internal/dataflow-context";
-import type { AvailabilityInfo, DataflowCategory } from "@sdmx-surfer/core/internal/embeddings";
+import { primaryCategoryIcon } from "@sdmx-surfer/core/internal/catalogue/catalogue-taxonomy";
+import { dataflowBuilderContext, type ExploredDataflow } from "@sdmx-surfer/core/internal/chat/dataflow-context";
+import type { AvailabilityInfo, DataflowCategory } from "@sdmx-surfer/core/internal/catalogue/embeddings";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import { useParams } from "next/navigation";

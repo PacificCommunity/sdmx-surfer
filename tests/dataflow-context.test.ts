@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dataflowBuilderContext, type DataflowBuilderInput } from "@sdmx-surfer/core/internal/dataflow-context";
+import { dataflowBuilderContext, type DataflowBuilderInput } from "@sdmx-surfer/core/internal/chat/dataflow-context";
 import type { SurferProfile } from "@sdmx-surfer/core/profile/define";
 
 const CATALOGUE: SurferProfile["catalogue"] = {

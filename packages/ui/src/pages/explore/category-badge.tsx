@@ -1,5 +1,5 @@
-import { frameworkEntry, isFramework, topicBadgeColors } from "@sdmx-surfer/core/internal/catalogue-taxonomy";
-import type { DataflowCategory } from "@sdmx-surfer/core/internal/embeddings";
+import { frameworkEntry, isFramework, topicBadgeColors } from "@sdmx-surfer/core/internal/catalogue/catalogue-taxonomy";
+import type { DataflowCategory } from "@sdmx-surfer/core/internal/catalogue/embeddings";
 import { profile } from "@sdmx-surfer/core/profile";
 
 // The catalogue cards are a dense grid; the dataflow page has one dataflow.

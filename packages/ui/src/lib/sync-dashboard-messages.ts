@@ -1,6 +1,6 @@
 import type { UIMessage } from "ai";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
-import { getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard-text";
+import { getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard/dashboard-text";
 
 function updatedOutput(config: SDMXDashboardConfig) {
   return {

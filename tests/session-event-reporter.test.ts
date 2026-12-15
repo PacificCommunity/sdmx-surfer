@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/agent-event-schema";
+import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/chat/agent-event-schema";
 import { SessionEventReporter } from "@sdmx-surfer/ui/internal/lib/session-event-reporter";
 
 function reporter() {

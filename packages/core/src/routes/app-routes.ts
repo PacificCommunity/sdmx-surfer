@@ -11,7 +11,7 @@
 // an alias and no server-only module.
 
 import path from "node:path";
-import type { Deployment } from "../deployment-config";
+import type { Deployment } from "../deployment/deployment-config";
 import { checkPlugin } from "../plugins";
 import type { AppRoutes, RouteManifest } from "./types";
 

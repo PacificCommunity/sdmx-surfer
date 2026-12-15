@@ -1,5 +1,5 @@
-import { sharedGateway } from "../../../mcp-client";
-import { getDataflowEntry } from "../../../embeddings";
+import { sharedGateway } from "../../../mcp/mcp-client";
+import { getDataflowEntry } from "../../../catalogue/embeddings";
 import { loadCoverage } from "../../../coverage/load";
 import { indicatorGrid, listIndicators } from "../../../coverage/query";
 

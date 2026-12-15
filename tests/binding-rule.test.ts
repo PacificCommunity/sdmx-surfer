@@ -24,7 +24,7 @@ const CORE = join(ROOT, "packages/core/src");
  * public name, so it counts as one too.
  */
 const CORE_BINDINGS: ReadonlySet<string> = new Set([
-  ...["profile/index.ts", "profile/agent.ts", "deployment.ts", "deployment-stack.ts"].map((file) => join(CORE, file)),
+  ...["profile/index.ts", "profile/agent.ts", "deployment/deployment.ts", "deployment/deployment-stack.ts"].map((file) => join(CORE, file)),
   ...["@sdmx-surfer/profile", "@sdmx-surfer/agent-profile", "@sdmx-surfer/stack"].map((alias) => {
     const target = resolveImport(join(ROOT, "tsconfig.json"), alias);
     if (target === null) throw new Error(`${alias} resolves to no file through tsconfig.json`);
@@ -45,7 +45,7 @@ const ALLOWED: ReadonlyArray<{ dir: string; readers: RegExp }> = [
     // gateway client, the catalogue index and coverage caches, and the
     // stack's services (the platform model, outgoing email, the bot check).
     readers:
-      /^(profile\/(index|agent)\.ts|deployment(-stack)?\.ts|routes\/.*|auth\.ts|mcp-client\.ts|embeddings\.ts|dataflow-names\.ts|coverage\/load\.ts|model-router\.ts)$/,
+      /^(profile\/(index|agent)\.ts|deployment\/deployment(-stack)?\.ts|routes\/.*|auth\/auth\.ts|mcp\/mcp-client\.ts|catalogue\/(embeddings|dataflow-names)\.ts|coverage\/load\.ts|models\/model-router\.ts)$/,
   },
   { dir: "packages/ui/src", readers: /^(pages\/.*|components\/root-layout\.tsx)$/ },
   ...(SNAPSHOTS_PRESENT ? [{ dir: "packages/country-snapshots/src", readers: /^(routes\/.*|pages\/.*)$/ }] : []),
@@ -76,11 +76,11 @@ describe("the binding rule", () => {
 
   it.each([
     { source: `import { binding } from "@sdmx-surfer/core/deployment";`, reads: true },
-    { source: `import { binding } from "@sdmx-surfer/core/internal/deployment-stack";`, reads: true },
+    { source: `import { binding } from "@sdmx-surfer/core/internal/deployment/deployment-stack";`, reads: true },
     { source: `import { binding } from "./profile";`, reads: true },
     { source: `import { binding } from "@sdmx-surfer/stack";`, reads: true },
     { source: `import { check } from "./profile/types";`, reads: false },
-    { source: `import type { Deployment } from "@sdmx-surfer/core/internal/deployment";`, reads: false },
+    { source: `import type { Deployment } from "@sdmx-surfer/core/internal/deployment/deployment";`, reads: false },
   ])("resolves $source as reading a binding: $reads", ({ source, reads }) => {
     expect(readsBinding(scratch, source + "\n")).toBe(reads);
   });

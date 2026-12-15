@@ -21,10 +21,10 @@ import { TEST_DATABASE_URL, pointAtTestDatabase } from "./helpers/test-database"
 // imported only after it points at the test database.
 async function appModules() {
   const dbModule = await import("@sdmx-surfer/core/internal/db");
-  const { insertSessionRow } = await import("@sdmx-surfer/core/internal/owned-session");
-  const { deleteAccount } = await import("@sdmx-surfer/core/internal/account-deletion");
-  const { consumeRateLimit } = await import("@sdmx-surfer/core/internal/rate-limit");
-  const { runRetention } = await import("@sdmx-surfer/core/internal/retention");
+  const { insertSessionRow } = await import("@sdmx-surfer/core/internal/sessions/owned-session");
+  const { deleteAccount } = await import("@sdmx-surfer/core/internal/auth/account-deletion");
+  const { consumeRateLimit } = await import("@sdmx-surfer/core/internal/http/rate-limit");
+  const { runRetention } = await import("@sdmx-surfer/core/internal/admin/retention");
   return { ...dbModule, ...schema, insertSessionRow, deleteAccount, consumeRateLimit, runRetention };
 }
 

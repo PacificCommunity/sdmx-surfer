@@ -3,12 +3,12 @@ import { z } from "zod";
 import { eq, sql } from "drizzle-orm";
 import { db } from "../../../db";
 import { allowedEmails, authVerificationTokens } from "../../../db/schema";
-import { requireAdmin } from "../../../admin-guard";
-import { readJsonBody } from "../../../json-body";
-import { loadInviteFunnel } from "../../../invite-funnel";
-import { buildInvitationBody, invitationSubject } from "../../../magic-link-email";
-import { emailDelivers, sendEmail } from "../../../deployment-stack";
-import { configuredAppUrl } from "../../../auth-env";
+import { requireAdmin } from "../../../admin/admin-guard";
+import { readJsonBody } from "../../../http/json-body";
+import { loadInviteFunnel } from "../../../admin/invite-funnel";
+import { buildInvitationBody, invitationSubject } from "../../../auth/magic-link-email";
+import { emailDelivers, sendEmail } from "../../../deployment/deployment-stack";
+import { configuredAppUrl } from "../../../auth/auth-env";
 import { profile } from "../../../profile";
 
 // ---------------------------------------------------------------------------

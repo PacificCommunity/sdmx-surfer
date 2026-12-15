@@ -11,8 +11,8 @@ import {
   numeric,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { AuthEventType } from "../auth-events";
-import type { EmailProofRejection } from "../email-proof";
+import type { AuthEventType } from "../auth/auth-events";
+import type { EmailProofRejection } from "../auth/email-proof";
 
 // ---------------------------------------------------------------------------
 // auth_users

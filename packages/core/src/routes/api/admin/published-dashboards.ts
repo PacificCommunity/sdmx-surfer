@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
-import { requireAdmin } from "../../../admin-guard";
+import { requireAdmin } from "../../../admin/admin-guard";
 import { db } from "../../../db";
 import { authUsers, dashboardSessions } from "../../../db/schema";
-import { livePublished } from "../../../session-scope";
+import { livePublished } from "../../../sessions/session-scope";
 
 export async function GET(req: Request) {
   const gate = await requireAdmin(req, { csrf: "none" });

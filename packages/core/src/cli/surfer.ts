@@ -51,25 +51,25 @@
 // so CI can run it; with --env, a missing variable the stack needs fails it
 // and one whose absence only degrades the deployment is a warning.
 
-import { processEnvironment, readEnv } from "../env";
+import { processEnvironment, readEnv } from "../deployment/env";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import nextEnv from "@next/env";
-import { appThemeTokenConflicts } from "../brand-tokens";
-import { builtSignInDifferences } from "../built-sign-in";
-import { createDeployment } from "../deployment-config";
-import { checkGateway } from "../gateway-check";
-import { checkEnvironment, databaseLocation } from "../environment-check";
+import { appThemeTokenConflicts } from "../deployment/brand-tokens";
+import { builtSignInDifferences } from "../ops/built-sign-in";
+import { createDeployment } from "../deployment/deployment-config";
+import { checkGateway } from "../ops/gateway-check";
+import { checkEnvironment, databaseLocation } from "../ops/environment-check";
 import { CORE_APP_MODULES, checkPluginRoutes } from "../routes/app-routes";
-import { generatePassphrase } from "../passphrase";
-import { databaseChoice } from "../stack";
-import { stackBotProtection } from "../stack-adapters";
-import { sendTestSignInEmail } from "../test-sign-in-email";
-import { traineeEmailDomain } from "../training-access";
-import type { SurferStack } from "../define-stack";
-import type { DatabaseChoice } from "../stack";
-import type { StackReport } from "../environment-check";
+import { generatePassphrase } from "../auth/passphrase";
+import { databaseChoice } from "../deployment/stack";
+import { stackBotProtection } from "../deployment/stack-adapters";
+import { sendTestSignInEmail } from "../ops/test-sign-in-email";
+import { traineeEmailDomain } from "../auth/training-access";
+import type { SurferStack } from "../deployment/define-stack";
+import type { DatabaseChoice } from "../deployment/stack";
+import type { StackReport } from "../ops/environment-check";
 import type { SurferProfile } from "../profile/types";
 import type { AppRoutes } from "../routes/types";
 import { checkRoutes, syncRoutes } from "./routes";
@@ -282,7 +282,7 @@ async function readPassword(): Promise<string> {
 
 async function usersCommand(command: string | undefined, operands: string[], flags: Flags): Promise<number> {
   // Imported here, after the environment loads: db binds its connection on load.
-  const accounts = await import("../user-accounts");
+  const accounts = await import("../ops/user-accounts");
 
   if (command === "list") {
     const users = await accounts.listUsers();
@@ -330,7 +330,7 @@ async function usersCommand(command: string | undefined, operands: string[], fla
 
 async function retentionCommand(): Promise<number> {
   // Imported here, after the environment loads: db binds its connection on load.
-  const { runRetention } = await import("../retention");
+  const { runRetention } = await import("../admin/retention");
   const counts = await runRetention();
   for (const [name, count] of Object.entries(counts)) console.log(name.padEnd(26) + count);
   return 0;
@@ -339,7 +339,7 @@ async function retentionCommand(): Promise<number> {
 async function traineesCommand(appDir: string, command: string | undefined): Promise<number> {
   const { site } = await appExport<SurferProfile>(appDir, CORE_APP_MODULES["@sdmx-surfer/profile"], "profile");
   // Imported here, after the environment loads: db binds its connection on load.
-  const trainees = await import("../trainee-accounts");
+  const trainees = await import("../ops/trainee-accounts");
   const { emails, dashboards } = await trainees.listTrainees(site);
   console.log(
     emails.length + " trainee account(s) on " + traineeEmailDomain(site) + ", owning " + dashboards + " dashboard(s).",
@@ -368,7 +368,7 @@ async function emailCommand(appDir: string, operands: string[], flags: Flags): P
   const origin = flags.get("--origin=");
   // The addresses as `users` reads them. Imported here, after the
   // environment loads, as everywhere: user-accounts binds db on load.
-  const { operatorEmail } = await import("../user-accounts");
+  const { operatorEmail } = await import("../ops/user-accounts");
   const to = operands.map(operatorEmail);
   const profile = await appExport<SurferProfile>(appDir, CORE_APP_MODULES["@sdmx-surfer/profile"], "profile");
   const stack = await appStack(appDir);
@@ -387,7 +387,7 @@ async function apiKeysCommand(flags: Flags): Promise<number> {
   }
   const apply = flags.has("--apply");
   // Imported here, after the environment loads: db binds its connection on load.
-  const { reencryptApiKeys } = await import("../api-key-rotation");
+  const { reencryptApiKeys } = await import("../ops/api-key-rotation");
   const report = await reencryptApiKeys({ apply });
   console.log(
     report.total + " key(s): " + report.current + " on the current secret, " + report.previous +

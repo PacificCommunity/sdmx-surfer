@@ -8,7 +8,7 @@ import {
   OWN_KEY_PROVIDERS,
   type OwnKeyProvider,
   type OwnKeyProviderId,
-} from "@sdmx-surfer/core/internal/model-catalogue";
+} from "@sdmx-surfer/core/internal/models/model-catalogue";
 import { requestJson } from "../../lib/request-json";
 import { DangerZone } from "./danger-zone";
 

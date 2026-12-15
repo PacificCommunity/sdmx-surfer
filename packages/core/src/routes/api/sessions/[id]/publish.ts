@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "../../../../auth";
+import { auth } from "../../../../auth/auth";
 import { db } from "../../../../db";
 import { dashboardSessions } from "../../../../db/schema";
-import { checkCsrf } from "../../../../csrf";
-import { checkDashboardQuota } from "../../../../usage-caps";
-import { dashboardReferenceProblems } from "../../../../dashboard-safety";
-import { DEPLOYMENT } from "../../../../deployment";
-import { publishRow, recordAgentEvents } from "../../../../agent-events";
-import { readJsonBody } from "../../../../json-body";
-import { ownedLiveSession } from "../../../../session-scope";
-import type { SDMXDashboardConfig } from "../../../../types";
+import { checkCsrf } from "../../../../auth/csrf";
+import { checkDashboardQuota } from "../../../../models/usage-caps";
+import { dashboardReferenceProblems } from "../../../../dashboard/dashboard-safety";
+import { DEPLOYMENT } from "../../../../deployment/deployment";
+import { publishRow, recordAgentEvents } from "../../../../chat/agent-events";
+import { readJsonBody } from "../../../../http/json-body";
+import { ownedLiveSession } from "../../../../sessions/session-scope";
+import type { SDMXDashboardConfig } from "../../../../dashboard/types";
 
 const publishSchema = z.object({
   authorDisplayName: z.string().trim().min(2).max(80),

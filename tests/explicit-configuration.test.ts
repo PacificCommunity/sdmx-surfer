@@ -21,14 +21,14 @@ const COMMANDS = [
 
 // Core modules that take the deployment as an argument, for commands.
 const PURE_FOR_COMMANDS = [
-  "packages/core/src/deployment-config.ts",
-  "packages/core/src/deployment-providers.ts",
-  "packages/core/src/mcp-connection.ts",
-  "packages/core/src/embedding-model.ts",
-  "packages/core/src/training-access.ts",
-  "packages/core/src/magic-link-email.ts",
-  "packages/core/src/test-sign-in-email.ts",
-  "packages/core/src/trainee-accounts.ts",
+  "packages/core/src/deployment/deployment-config.ts",
+  "packages/core/src/deployment/deployment-providers.ts",
+  "packages/core/src/mcp/mcp-connection.ts",
+  "packages/core/src/models/embedding-model.ts",
+  "packages/core/src/auth/training-access.ts",
+  "packages/core/src/auth/magic-link-email.ts",
+  "packages/core/src/ops/test-sign-in-email.ts",
+  "packages/core/src/ops/trainee-accounts.ts",
   ...(SNAPSHOTS_PRESENT ? ["packages/country-snapshots/src/chart-type-rules.ts"] : []),
 ];
 

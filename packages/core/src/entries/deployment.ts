@@ -1,1 +1,1 @@
-export { DEPLOYMENT, isPluginEnabled } from "../deployment";
+export { DEPLOYMENT, isPluginEnabled } from "../deployment/deployment";

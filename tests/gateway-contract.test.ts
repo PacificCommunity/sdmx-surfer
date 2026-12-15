@@ -3,17 +3,17 @@ import { join } from "node:path";
 import { ESLint } from "eslint";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { GATEWAY_CONTRACT, decodedFields } from "@sdmx-surfer/core/internal/gateway-contract";
+import { GATEWAY_CONTRACT, decodedFields } from "@sdmx-surfer/core/internal/mcp/gateway-contract";
 import {
   compareWithContract,
   probeFindings,
   providerFindings,
   type ListedGatewayTool,
-} from "@sdmx-surfer/core/internal/gateway-check";
-import { GATEWAY_ANSWERS, GatewayAnswerError, gatewayOperations } from "@sdmx-surfer/core/internal/gateway-operations";
-import type { Gateway } from "@sdmx-surfer/core/internal/gateway-operations";
-import { ENDPOINT_ARGUMENTS, deploymentProviders } from "@sdmx-surfer/core/internal/deployment-providers";
-import { gatewayHeaders } from "@sdmx-surfer/core/internal/mcp-connection";
+} from "@sdmx-surfer/core/internal/ops/gateway-check";
+import { GATEWAY_ANSWERS, GatewayAnswerError, gatewayOperations } from "@sdmx-surfer/core/internal/mcp/gateway-operations";
+import type { Gateway } from "@sdmx-surfer/core/internal/mcp/gateway-operations";
+import { ENDPOINT_ARGUMENTS, deploymentProviders } from "@sdmx-surfer/core/internal/deployment/deployment-providers";
+import { gatewayHeaders } from "@sdmx-surfer/core/internal/mcp/mcp-connection";
 
 const ROOT = process.cwd();
 
@@ -265,7 +265,7 @@ describe("the gateway operations against the contract", () => {
   });
 
   it("names only agent arguments the system prompt tells the agent about", () => {
-    const prompt = readFileSync(join(ROOT, "packages/core/src/system-prompt.ts"), "utf8");
+    const prompt = readFileSync(join(ROOT, "packages/core/src/chat/system-prompt.ts"), "utf8");
     const unmentioned = Object.entries(GATEWAY_CONTRACT).flatMap(([tool, contract]) =>
       Object.entries(contract.arguments)
         .filter(([arg, { need }]) => need === "agent" && !new RegExp("\\b" + arg + "\\b").test(prompt))
@@ -301,14 +301,14 @@ describe("the lint rules against raw gateway access", () => {
 
   it("reports a raw call outside the operations and the agent's tool exposure, however it is spelled", async () => {
     const cases: [file: string, code: string, rule: string][] = [
-      [SCRIPT, 'import { executeTool as call } from "@sdmx-surfer/core/internal/mcp-connection";', "no-restricted-imports"],
+      [SCRIPT, 'import { executeTool as call } from "@sdmx-surfer/core/internal/mcp/mcp-connection";', "no-restricted-imports"],
       [ROUTE, 'import * as mcp from "../../mcp-client";', "no-restricted-imports"],
-      [ROUTE, 'import { sharedMcpTools } from "../../mcp-client.ts";', "no-restricted-imports"],
+      [ROUTE, 'import { sharedMcpTools } from "../../mcp/mcp-client.ts";', "no-restricted-imports"],
       [SCRIPT, 'import { createMCPClient } from "@ai-sdk/mcp";', "no-restricted-imports"],
       [SCRIPT, 'import type { MCPClient } from "@ai-sdk/mcp/dist";', "no-restricted-imports"],
       ["packages/core/src/rogue.ts", 'export { executeTool } from "./mcp-connection";', "no-restricted-imports"],
       ["packages/core/src/rogue.ts", 'export * from "./mcp-connection";', "no-restricted-imports"],
-      [SCRIPT, 'const mcp = await import("@sdmx-surfer/core/internal/mcp-client");', "no-restricted-syntax"],
+      [SCRIPT, 'const mcp = await import("@sdmx-surfer/core/internal/mcp/mcp-client");', "no-restricted-syntax"],
       [CHAT, "await tools.list_dataflows.execute({}, {});", "no-restricted-syntax"],
       [CHAT, 'await tools["list_dataflows"]?.["execute"]?.({}, {});', "no-restricted-syntax"],
     ];
@@ -318,8 +318,8 @@ describe("the lint rules against raw gateway access", () => {
   it("allows the operations anywhere, and each raw name where it is needed", async () => {
     expect(await offences(SCRIPT, 'import { withGateway } from "@sdmx-surfer/core/gateway";')).toEqual([]);
     expect(await offences(ROUTE, 'import { sharedGateway } from "../../mcp-client";')).toEqual([]);
-    expect(await offences("packages/core/src/chat-turn.ts", 'import { sharedMcpTools } from "./mcp-client";')).toEqual([]);
-    expect(await offences("packages/core/src/mcp-client.ts", 'import { executeTool } from "./mcp-connection";\nimport { createMCPClient } from "@ai-sdk/mcp";')).toEqual([]);
+    expect(await offences("packages/core/src/chat/chat-turn.ts", 'import { sharedMcpTools } from "../mcp/mcp-client";')).toEqual([]);
+    expect(await offences("packages/core/src/mcp/mcp-client.ts", 'import { executeTool } from "./mcp-connection";\nimport { createMCPClient } from "@ai-sdk/mcp";')).toEqual([]);
   });
 });
 

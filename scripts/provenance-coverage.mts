@@ -20,7 +20,7 @@
 import { readFileSync } from "node:fs";
 import { LIST_PAGE_SIZE, withGateway } from "@sdmx-surfer/core/gateway";
 import type { Gateway } from "@sdmx-surfer/core/gateway";
-import { normaliseReferenceMetadata } from "@sdmx-surfer/core/internal/reference-metadata";
+import { normaliseReferenceMetadata } from "@sdmx-surfer/core/internal/mcp/reference-metadata";
 
 // The app's configuration, by path: the profile alias resolves only in Next,
 // vitest and tsc. Its providers decide which gateway calls may be made.
