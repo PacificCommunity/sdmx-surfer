@@ -492,6 +492,9 @@ describe("session CRUD and publish security", () => {
     const delWhere = renderWhere(delQuery.where);
     expect(delWhere.sql).toContain('"user_id" = $');
     expect(delWhere.params).toContain("owner-1");
+    // A second delete (a stale tab) must leave the first deleted_at alone, or
+    // the 30 days before the retention job erases the session restart.
+    expect(delWhere.sql).toContain('"deleted_at" is null');
     expect(delQuery.set?.deleted_at).toBeInstanceOf(Date);
   });
 

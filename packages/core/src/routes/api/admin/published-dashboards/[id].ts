@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "../../../../db";
 import { dashboardSessions } from "../../../../db/schema";
+import { livePublished } from "../../../../session-scope";
 import { requireAdmin } from "../../../../admin-guard";
 
 export async function DELETE(
@@ -17,13 +18,7 @@ export async function DELETE(
     const result = await db
       .update(dashboardSessions)
       .set({ published_at: null, updated_at: new Date() })
-      .where(
-        and(
-          eq(dashboardSessions.id, id),
-          isNotNull(dashboardSessions.published_at),
-          isNull(dashboardSessions.deleted_at),
-        ),
-      )
+      .where(and(eq(dashboardSessions.id, id), livePublished()))
       .returning({ id: dashboardSessions.id });
 
     if (result.length === 0) {

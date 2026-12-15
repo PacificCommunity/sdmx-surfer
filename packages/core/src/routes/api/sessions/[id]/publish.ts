@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { and, eq, isNull } from "drizzle-orm";
 import { auth } from "../../../../auth";
 import { db } from "../../../../db";
 import { dashboardSessions } from "../../../../db/schema";
@@ -9,6 +8,8 @@ import { checkDashboardQuota } from "../../../../usage-caps";
 import { dashboardReferenceProblems } from "../../../../dashboard-safety";
 import { DEPLOYMENT } from "../../../../deployment";
 import { publishRow, recordAgentEvents } from "../../../../agent-events";
+import { readJsonBody } from "../../../../json-body";
+import { ownedLiveSession } from "../../../../session-scope";
 import type { SDMXDashboardConfig } from "../../../../types";
 
 const publishSchema = z.object({
@@ -35,17 +36,8 @@ export async function POST(
   const userId = session.user.userId;
   const { id } = await params;
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const parsed = publishSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, publishSchema);
+  if ("response" in parsed) return parsed.response;
 
   const authorDisplayName = parsed.data.authorDisplayName.trim();
   const publicTitle = parsed.data.publicTitle.trim();
@@ -75,13 +67,7 @@ export async function POST(
         config_pointer: dashboardSessions.config_pointer,
       })
       .from(dashboardSessions)
-      .where(
-        and(
-          eq(dashboardSessions.id, id),
-          eq(dashboardSessions.user_id, userId),
-          isNull(dashboardSessions.deleted_at),
-        ),
-      )
+      .where(ownedLiveSession(id, userId))
       .limit(1);
 
     if (rows.length === 0) {
@@ -118,13 +104,7 @@ export async function POST(
         author_display_name: authorDisplayName,
         updated_at: new Date(),
       })
-      .where(
-        and(
-          eq(dashboardSessions.id, id),
-          eq(dashboardSessions.user_id, userId),
-          isNull(dashboardSessions.deleted_at),
-        ),
-      );
+      .where(ownedLiveSession(id, userId));
 
     await recordAgentEvents(id, [publishRow("publish", current as SDMXDashboardConfig)]);
 
@@ -162,13 +142,7 @@ export async function DELETE(
     const result = await db
       .update(dashboardSessions)
       .set({ published_at: null, updated_at: new Date() })
-      .where(
-        and(
-          eq(dashboardSessions.id, id),
-          eq(dashboardSessions.user_id, userId),
-          isNull(dashboardSessions.deleted_at),
-        ),
-      )
+      .where(ownedLiveSession(id, userId))
       .returning({ id: dashboardSessions.id });
 
     if (result.length === 0) {

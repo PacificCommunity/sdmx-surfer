@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { and, desc, isNotNull, isNull } from "drizzle-orm";
+import { desc } from "drizzle-orm";
 import { db } from "../../../db";
 import { dashboardSessions } from "../../../db/schema";
+import { livePublished } from "../../../session-scope";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store",
@@ -19,12 +20,7 @@ export async function GET() {
         published_at: dashboardSessions.published_at,
       })
       .from(dashboardSessions)
-      .where(
-        and(
-          isNotNull(dashboardSessions.published_at),
-          isNull(dashboardSessions.deleted_at),
-        ),
-      )
+      .where(livePublished())
       .orderBy(desc(dashboardSessions.published_at))
       .limit(50);
 

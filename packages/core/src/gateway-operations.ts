@@ -106,8 +106,6 @@ const DECODERS = {
   get_dimension_codes: z.looseObject({
     codes: z.array(z.looseObject({ id: text, name: text })),
   }),
-  // Surfer passes availability on without reading a field of it.
-  get_data_availability: z.looseObject({}),
   find_code_usage_across_dataflows: z.looseObject({
     dataflows_with_data: z.array(z.looseObject({ dataflow_id: text })),
   }),
@@ -171,7 +169,6 @@ export type DataflowsAnswer = GatewayAnswers["list_dataflows"];
 export type DataflowSummary = DataflowsAnswer["dataflows"][number];
 export type DataflowStructureAnswer = GatewayAnswers["get_dataflow_structure"];
 export type DimensionCodesAnswer = GatewayAnswers["get_dimension_codes"];
-export type DataAvailabilityAnswer = GatewayAnswers["get_data_availability"];
 export type CodeUsageAnswer = GatewayAnswers["find_code_usage_across_dataflows"];
 export type StructureDiagramAnswer = GatewayAnswers["get_structure_diagram"];
 export type ReferenceMetadataAnswer = GatewayAnswers["get_reference_metadata"];
@@ -220,7 +217,6 @@ export interface Gateway {
   listDataflows(request: ListDataflowsRequest): Promise<DataflowsAnswer>;
   getDataflowStructure(request: DataflowRequest): Promise<DataflowStructureAnswer>;
   getDimensionCodes(request: DimensionCodesRequest): Promise<DimensionCodesAnswer>;
-  getDataAvailability(request: DataflowRequest): Promise<DataAvailabilityAnswer>;
   findCodeUsageAcrossDataflows(request: CodeUsageRequest): Promise<CodeUsageAnswer>;
   getStructureDiagram(request: StructureDiagramRequest): Promise<StructureDiagramAnswer>;
   getReferenceMetadata(request: ReferenceMetadataRequest): Promise<ReferenceMetadataAnswer>;
@@ -241,8 +237,6 @@ export function gatewayOperations(call: GatewayCall): Gateway {
       run(call, "get_dataflow_structure", { dataflow_id, endpoint }),
     getDimensionCodes: ({ dataflow_id, dimension_id, endpoint }) =>
       run(call, "get_dimension_codes", { dataflow_id, dimension_id, endpoint }),
-    getDataAvailability: ({ dataflow_id, endpoint }) =>
-      run(call, "get_data_availability", { dataflow_id, endpoint }),
     findCodeUsageAcrossDataflows: ({ code, dimension_id, endpoint }) =>
       run(call, "find_code_usage_across_dataflows", { code, dimension_id, endpoint }),
     getStructureDiagram: ({ structure_type, structure_id, endpoint }) =>

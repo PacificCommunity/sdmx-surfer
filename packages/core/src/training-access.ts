@@ -17,7 +17,7 @@
  * magic link.
  */
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { secretMatches } from "./secret-match";
 import { processEnvironment } from "./env";
 import type { Environment } from "./env";
 import type { SurferProfile } from "./profile/types";
@@ -33,9 +33,6 @@ export function traineeEmailDomain(site: SurferProfile["site"]): string {
  * each of which can spend model budget.
  */
 export const MAX_TRAINEES = 200;
-
-/** The auth_events row a wrong code leaves, which the throttle below counts. */
-export const TRAINING_CLAIM_DENIED_EVENT = "training_claim_denied";
 
 export const TRAINING_CLAIM_WINDOW_MS = 15 * 60 * 1000;
 
@@ -78,16 +75,12 @@ export function trainingEnabled(
 }
 
 /**
- * Compare a submitted code against the configured one. Comparing digests
- * rather than the strings keeps the comparison constant-time whatever the
- * lengths are, so neither the length nor a matching prefix leaks. An unset
- * code matches nothing.
+ * Compare a submitted code against the configured one, in constant time
+ * (secretMatches), ignoring surrounding whitespace. An unset code matches
+ * nothing.
  */
 export function codeMatches(given: string, expected: string | undefined): boolean {
-  const want = (expected ?? "").trim();
-  if (want === "") return false;
-  const digest = (s: string) => createHash("sha256").update(s, "utf8").digest();
-  return timingSafeEqual(digest(want), digest((given ?? "").trim()));
+  return secretMatches((given ?? "").trim(), (expected ?? "").trim());
 }
 
 /** The address for a slot, zero-padded so the list sorts and reads evenly. */

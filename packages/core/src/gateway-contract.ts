@@ -218,15 +218,14 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     },
   },
   get_data_availability: {
-    need: "required",
+    need: "agent",
     offeredToAgent: true,
-    usedBy: "/api/explore/[id]?availability, the agent",
-    requests: [{ sends: ["dataflow_id"], by: "/api/explore/[id]?availability" }],
+    usedBy: "the agent",
     arguments: {
-      dataflow_id: { type: "string", need: "required", sends: DATAFLOW_IDS },
+      dataflow_id: { type: "string", need: "agent" },
       endpoint: ENDPOINT,
     },
-    results: read("get_data_availability"),
+    results: {},
   },
   find_code_usage_across_dataflows: {
     need: "required",

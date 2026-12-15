@@ -4,6 +4,7 @@ import { auth, signOut } from "../../auth";
 import { checkCsrf } from "../../csrf";
 import { requestIp } from "../../request-ip";
 import { deleteAccount, deletionConfirmed } from "../../account-deletion";
+import { readJsonBody } from "../../json-body";
 
 const deleteSchema = z.object({
   confirmEmail: z.string().max(320),
@@ -26,18 +27,9 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const parsed = deleteSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  }
-  if (!deletionConfirmed(parsed.data.confirmEmail, session.user.email)) {
+  const body = await readJsonBody(req, deleteSchema);
+  if ("response" in body) return body.response;
+  if (!deletionConfirmed(body.data.confirmEmail, session.user.email)) {
     return NextResponse.json(
       { error: "Type your email address exactly as shown to confirm." },
       { status: 400 },

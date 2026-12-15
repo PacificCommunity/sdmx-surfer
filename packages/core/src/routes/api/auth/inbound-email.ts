@@ -3,7 +3,8 @@ import { z } from "zod";
 import { and, eq, isNull } from "drizzle-orm";
 import { Resend, type WebhookEventPayload } from "resend";
 import { db } from "../../../db";
-import { emailProofs, authEvents } from "../../../db/schema";
+import { emailProofs } from "../../../db/schema";
+import { recordAuthEvent } from "../../../auth-events";
 import {
   emailProofConfig,
   emailProofVerdict,
@@ -56,20 +57,16 @@ async function recordOutcome(
   reason: EmailProofRejection | null,
   message: ReceivedEmail | null,
 ): Promise<void> {
-  try {
-    await db.insert(authEvents).values({
-      email: proof.email,
-      event_type: reason ? "email_proof_rejected" : "email_proof_verified",
-      metadata: {
-        code: proof.code,
-        purpose: proof.purpose,
-        ...(reason ? { reason } : {}),
-        ...(message ? { from: message.from, authentication: message.authentication ?? null } : {}),
-      },
-    });
-  } catch {
-    // audit logging must never block the auth path
-  }
+  await recordAuthEvent({
+    email: proof.email,
+    event_type: reason ? "email_proof_rejected" : "email_proof_verified",
+    metadata: {
+      code: proof.code,
+      purpose: proof.purpose,
+      ...(reason ? { reason } : {}),
+      ...(message ? { from: message.from, authentication: message.authentication ?? null } : {}),
+    },
+  });
 }
 
 async function settleProof(code: string, emailId: string, apiKey: string): Promise<void> {

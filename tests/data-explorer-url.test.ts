@@ -1,8 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  apiUrlToExplorerUrl,
-  extractDataSources,
-} from "@sdmx-surfer/core/internal/data-explorer-url";
+import { extractDataSources } from "@sdmx-surfer/core/internal/data-explorer-url";
 import { detectEndpoint } from "@sdmx-surfer/core/internal/endpoints-registry";
 
 // Real `build_data_url` outputs captured from the MCP gateway (2026-04-22
@@ -41,9 +38,14 @@ describe("detectEndpoint", () => {
   });
 });
 
+/** The Data Explorer link extractDataSources gives a panel that reads `url`. */
+function explorerLink(url: string): string | null {
+  return extractDataSources({ rows: [{ columns: [{ id: "p", type: "line", data: url }] }] })[0].explorerUrl;
+}
+
 /** The named parts of a Data Explorer link: `page` (origin and path) and query parameters, null when absent. */
 function linkParts(url: string, names: string[]): Record<string, string | null> {
-  const explorer = apiUrlToExplorerUrl(url);
+  const explorer = explorerLink(url);
   if (explorer === null) return { link: null };
   const parsed = new URL(explorer);
   return Object.fromEntries(
@@ -56,7 +58,7 @@ const ECB_SEARCH = "https://data.ecb.europa.eu/search-results?searchTerm=";
 const ecbUrl = (key: string) =>
   "https://data-api.ecb.europa.eu/service/data/FM/" + key + "?dimensionAtObservation=AllDimensions";
 
-describe("apiUrlToExplorerUrl", () => {
+describe("explorer links", () => {
   // .Stat Data Explorer links: the agency comes from the URL or the provider,
   // never SPC's by default.
   it.each<[string, string, Record<string, string | null>]>([
@@ -120,7 +122,7 @@ describe("apiUrlToExplorerUrl", () => {
     ["FSO flows that do not name their sub-agency, since CH1 owns none", GATEWAY_URLS.FSO],
     ["IMF flows NBB hosts under a bare flow id", "https://nsidisseminate-stat.nbb.be/rest/data/CPI/all"],
   ])("does not link %s", (_, url) => {
-    expect(apiUrlToExplorerUrl(url)).toBeNull();
+    expect(explorerLink(url)).toBeNull();
   });
 
   // The ECB data portal has no .Stat Data Explorer. Its own conversion rule
@@ -146,12 +148,12 @@ describe("apiUrlToExplorerUrl", () => {
     ["an ECB expansion over the cap to the dataset page",
       ecbUrl("D+M+A.U2.EUR.4F.KR.C1+C2+C3+C4+C5+C6+C7.LEV"), ECB_DATASETS + "FM"],
   ])("links %s", (_, url, expected) => {
-    expect(apiUrlToExplorerUrl(url)).toBe(expected);
+    expect(explorerLink(url)).toBe(expected);
   });
 
   it("keeps an ECB expansion that sits exactly on the cap", () => {
     // 2 x 10 = 20 series.
-    const url = apiUrlToExplorerUrl(ecbUrl("D+M.U2.EUR.4F.KR.C1+C2+C3+C4+C5+C6+C7+C8+C9+C10.LEV"));
+    const url = explorerLink(ecbUrl("D+M.U2.EUR.4F.KR.C1+C2+C3+C4+C5+C6+C7+C8+C9+C10.LEV"));
     expect(url).toContain("/search-results?searchTerm=");
     expect(url!.split("%20")).toHaveLength(20);
   });
@@ -159,7 +161,7 @@ describe("apiUrlToExplorerUrl", () => {
   it("builds a BIS topic deep-link with agency BIS for a known flow", () => {
     // CBPOL is in the registry's BIS topic map, and the builder hardcodes the
     // BIS agency into the flowRef.
-    expect(apiUrlToExplorerUrl(GATEWAY_URLS.BIS)).toContain("/topics/CBPOL/BIS,WS_CBPOL,1.0");
+    expect(explorerLink(GATEWAY_URLS.BIS)).toContain("/topics/CBPOL/BIS,WS_CBPOL,1.0");
   });
 });
 

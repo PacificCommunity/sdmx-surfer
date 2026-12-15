@@ -44,7 +44,6 @@ import {
   authUsers,
   authAccounts,
   authVerificationTokens,
-  authEvents,
   emailProofs,
   authMagicLinkRefs,
 } from "./db/schema";
@@ -55,6 +54,7 @@ import {
   recordLoginFailure,
 } from "./password";
 import { isCredentialAttemptThrottled } from "./auth-throttle";
+import { recordAuthEvent } from "./auth-events";
 import { configuredAppUrl } from "./auth-env";
 
 // ---------------------------------------------------------------------------
@@ -243,17 +243,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           email: string | null,
           userId: string | null,
         ): Promise<null> => {
-          try {
-            await db.insert(authEvents).values({
-              user_id: userId,
-              email: email ?? "",
-              event_type: "login_failure",
-              ip: requestIp(request),
-              metadata: { reason },
-            });
-          } catch {
-            // audit logging must never block the auth path
-          }
+          await recordAuthEvent({
+            user_id: userId,
+            email: email ?? "",
+            event_type: "login_failure",
+            ip: requestIp(request),
+            metadata: { reason },
+          });
           return null;
         };
 
@@ -290,31 +286,23 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!ok) {
           const { locked } = await recordLoginFailure(user.id);
           if (locked) {
-            try {
-              await db.insert(authEvents).values({
-                user_id: user.id,
-                email,
-                event_type: "account_locked",
-                ip: requestIp(request),
-              });
-            } catch {
-              // ignore audit failures
-            }
+            await recordAuthEvent({
+              user_id: user.id,
+              email,
+              event_type: "account_locked",
+              ip: requestIp(request),
+            });
           }
           return fail("bad_password", email, user.id);
         }
 
         await recordLoginSuccess(user.id);
-        try {
-          await db.insert(authEvents).values({
-            user_id: user.id,
-            email,
-            event_type: "login_success",
-            ip: requestIp(request),
-          });
-        } catch {
-          // ignore audit failures
-        }
+        await recordAuthEvent({
+          user_id: user.id,
+          email,
+          event_type: "login_success",
+          ip: requestIp(request),
+        });
 
         return {
           id: user.id,
@@ -337,16 +325,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
       async authorize(credentials, request) {
         const fail = async (reason: string, email: string): Promise<null> => {
-          try {
-            await db.insert(authEvents).values({
-              email,
-              event_type: "email_proof_failure",
-              ip: requestIp(request),
-              metadata: { reason },
-            });
-          } catch {
-            // audit logging must never block the auth path
-          }
+          await recordAuthEvent({
+            email,
+            event_type: "email_proof_failure",
+            ip: requestIp(request),
+            metadata: { reason },
+          });
           return null;
         };
 
@@ -399,17 +383,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           })
           .returning({ id: authUsers.id, email: authUsers.email, name: authUsers.name });
 
-        try {
-          await db.insert(authEvents).values({
-            user_id: user.id,
-            email: user.email,
-            event_type: "email_proof_completed",
-            ip: requestIp(request),
-            metadata: { purpose: proof.purpose, code: proof.code },
-          });
-        } catch {
-          // ignore audit failures
-        }
+        await recordAuthEvent({
+          user_id: user.id,
+          email: user.email,
+          event_type: "email_proof_completed",
+          ip: requestIp(request),
+          metadata: { purpose: proof.purpose, code: proof.code },
+        });
 
         return { id: user.id, email: user.email, name: user.name ?? undefined };
       },

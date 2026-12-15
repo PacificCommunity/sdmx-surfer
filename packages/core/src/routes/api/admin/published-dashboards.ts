@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { requireAdmin } from "../../../admin-guard";
 import { db } from "../../../db";
 import { authUsers, dashboardSessions } from "../../../db/schema";
+import { livePublished } from "../../../session-scope";
 
 export async function GET(req: Request) {
   const gate = await requireAdmin(req, { csrf: "none" });
@@ -23,12 +24,7 @@ export async function GET(req: Request) {
       })
       .from(dashboardSessions)
       .innerJoin(authUsers, eq(dashboardSessions.user_id, authUsers.id))
-      .where(
-        and(
-          isNotNull(dashboardSessions.published_at),
-          isNull(dashboardSessions.deleted_at),
-        ),
-      )
+      .where(livePublished())
       .orderBy(desc(dashboardSessions.published_at));
 
     return NextResponse.json({

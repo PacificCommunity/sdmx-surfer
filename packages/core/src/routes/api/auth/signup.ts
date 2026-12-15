@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { and, count, eq, gte } from "drizzle-orm";
 import { db } from "../../../db";
-import { authUsers, authEvents } from "../../../db/schema";
+import { authUsers } from "../../../db/schema";
+import { recentEventCounts, recordAuthEvent } from "../../../auth-events";
+import { readJsonBody } from "../../../json-body";
 import { isAutomatedRequest } from "../../../deployment-stack";
 import { checkCsrf } from "../../../csrf";
 import { hashPassword, validatePasswordShape } from "../../../password";
@@ -11,7 +12,6 @@ import { requestIp } from "../../../request-ip";
 import { normaliseProofEmail } from "../../../email-proof";
 import { emailDomain } from "../../../signup-policy";
 import {
-  UNVERIFIED_SIGNUP_EVENT,
   UNVERIFIED_SIGNUP_GLOBAL_HOURLY_LIMIT,
   UNVERIFIED_SIGNUP_IP_HOURLY_LIMIT,
   describeDomainRules,
@@ -49,11 +49,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Automated requests are not allowed." }, { status: 403 });
   }
 
-  const body: unknown = await req.json().catch(() => null);
-  const parsed = signupSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, signupSchema);
+  if ("response" in parsed) return parsed.response;
 
   const email = normaliseProofEmail(parsed.data.email);
   if (!email) {
@@ -77,23 +74,10 @@ export async function POST(req: Request) {
   }
 
   const ip = requestIp(req);
-  const recentSignups = and(
-    eq(authEvents.event_type, UNVERIFIED_SIGNUP_EVENT),
-    gte(authEvents.created_at, new Date(Date.now() - HOUR_MS)),
-  );
-  const [overall] = await db
-    .select({ count: count(authEvents.id) })
-    .from(authEvents)
-    .where(recentSignups);
-  const [byIp] = ip
-    ? await db
-        .select({ count: count(authEvents.id) })
-        .from(authEvents)
-        .where(and(recentSignups, eq(authEvents.ip, ip)))
-    : [];
+  const recent = await recentEventCounts("unverified_signup", HOUR_MS, ip);
   if (
-    Number(overall?.count ?? 0) >= UNVERIFIED_SIGNUP_GLOBAL_HOURLY_LIMIT ||
-    Number(byIp?.count ?? 0) >= UNVERIFIED_SIGNUP_IP_HOURLY_LIMIT
+    recent.overall >= UNVERIFIED_SIGNUP_GLOBAL_HOURLY_LIMIT ||
+    recent.byIp >= UNVERIFIED_SIGNUP_IP_HOURLY_LIMIT
   ) {
     return NextResponse.json(
       { error: "Too many new accounts right now. Please try again in an hour." },
@@ -122,18 +106,14 @@ export async function POST(req: Request) {
     );
   }
 
-  try {
-    await db.insert(authEvents).values({
-      email,
-      event_type: UNVERIFIED_SIGNUP_EVENT,
-      ip,
-      user_id: created.id,
-      metadata: { domain: emailDomain(email) },
-    });
-  } catch (err) {
-    // The account exists either way; a lost row only weakens the throttle.
-    console.error("[auth] could not record unverified_signup event", err);
-  }
+  // The account exists either way; a lost row only weakens the throttle.
+  await recordAuthEvent({
+    email,
+    event_type: "unverified_signup",
+    ip,
+    user_id: created.id,
+    metadata: { domain: emailDomain(email) },
+  });
 
   return NextResponse.json({ ok: true }, { status: 201 });
 }

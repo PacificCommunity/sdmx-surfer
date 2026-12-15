@@ -21,11 +21,7 @@ vi.mock("../../content/country-snapshots/catalogue.generated", () => ({
   },
 }));
 
-import {
-  getCountry,
-  getThemeBySlug,
-  getIndicatorsForTheme,
-} from "@sdmx-surfer/country-snapshots/internal/content";
+import { getCountry, getThemeBySlug } from "@sdmx-surfer/country-snapshots/internal/content";
 
 describe("catalogue helpers", () => {
   it("looks up countries by code", () => {
@@ -35,11 +31,6 @@ describe("catalogue helpers", () => {
 
   it("looks up themes by slug", () => {
     expect(getThemeBySlug("health")?.id).toBe("II");
-  });
-
-  it("returns indicators for a theme in numeric id order", () => {
-    const ids = getIndicatorsForTheme("II").map((i) => i.id);
-    expect(ids).toEqual(["II.1", "II.2"]);
   });
 });
 

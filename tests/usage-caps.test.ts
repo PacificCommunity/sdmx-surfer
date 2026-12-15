@@ -24,12 +24,14 @@ import {
 const ENV_KEYS = ["OPEN_TIER_DAILY_TURNS", "OPEN_TIER_MAX_DASHBOARDS", "AI_BUDGET_CAP_USD", "AI_BUDGET_EPOCH"];
 const NOW = new Date("2026-11-17T03:30:00.000Z");
 
-function rows(n: number) {
-  return Array.from({ length: n }, (_, i) => ({ id: String(i) }));
+/** A count(*) answer: the caps count in SQL rather than fetch the rows. */
+function counted(n: number) {
+  return [{ count: n }];
 }
 
 function renderedWhere() {
   expect(mock.queries).toHaveLength(1);
+  expect(mock.queries[0].columns).toEqual(["count"]);
   return renderSql(mock.queries[0].where);
 }
 
@@ -77,7 +79,7 @@ describe("checkGlobalBudget", () => {
 
 describe("turnsInLastDay", () => {
   it("counts the person's usage rows, deleted accounts included, of the last 24 hours", async () => {
-    mock.result = rows(19);
+    mock.result = counted(19);
     expect(await turnsInLastDay("u1")).toBe(19);
     const { sql, params } = renderedWhere();
     expect(sql).toContain('"usage_logs"."user_id" in (');
@@ -89,16 +91,16 @@ describe("turnsInLastDay", () => {
 
 describe("checkDashboardQuota", () => {
   const LIVE_PUBLISHED =
-    '"dashboard_sessions"."user_id" = $1 and "dashboard_sessions"."published_at" is not null and "dashboard_sessions"."deleted_at" is null';
+    '"dashboard_sessions"."user_id" = $1 and ("dashboard_sessions"."published_at" is not null and "dashboard_sessions"."deleted_at" is null)';
 
   it("counts the owner's live published dashboards and blocks at the cap", async () => {
-    mock.result = rows(5);
+    mock.result = counted(5);
     expect(await checkDashboardQuota("u1")).toEqual({ allowed: false, used: 5, cap: 5 });
     expect(renderedWhere()).toMatchObject({ sql: "(" + LIVE_PUBLISHED + ")", params: ["u1"] });
   });
 
   it("leaves out the session being re-published", async () => {
-    mock.result = rows(4);
+    mock.result = counted(4);
     expect(await checkDashboardQuota("u1", "sess-current")).toEqual({ allowed: true, used: 4, cap: 5 });
     expect(renderedWhere()).toMatchObject({
       sql: "(" + LIVE_PUBLISHED + ' and "dashboard_sessions"."id" <> $2)',

@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { and, eq, isNull } from "drizzle-orm";
 import { auth } from "../../../auth";
 import { db } from "../../../db";
 import { dashboardSessions } from "../../../db/schema";
 import { checkCsrf } from "../../../csrf";
 import { storedConfigHistory } from "../../../owned-session";
+import { readJsonBody } from "../../../json-body";
+import { ownedLiveSession } from "../../../session-scope";
 
 // ---------------------------------------------------------------------------
 // Input validation schema for PUT
@@ -38,13 +39,7 @@ export async function GET(
     const rows = await db
       .select()
       .from(dashboardSessions)
-      .where(
-        and(
-          eq(dashboardSessions.id, id),
-          eq(dashboardSessions.user_id, userId),
-          isNull(dashboardSessions.deleted_at),
-        ),
-      )
+      .where(ownedLiveSession(id, userId))
       .limit(1);
 
     if (rows.length === 0) {
@@ -81,17 +76,8 @@ export async function PUT(
   const userId = session.user.userId;
   const { id } = await params;
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    body = {};
-  }
-
-  const parsed = updateSessionSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, updateSessionSchema);
+  if ("response" in parsed) return parsed.response;
 
   const { title, messages, configHistory, configPointer } = parsed.data;
 
@@ -108,13 +94,7 @@ export async function PUT(
     const result = await db
       .update(dashboardSessions)
       .set(updates)
-      .where(
-        and(
-          eq(dashboardSessions.id, id),
-          eq(dashboardSessions.user_id, userId),
-          isNull(dashboardSessions.deleted_at),
-        ),
-      )
+      .where(ownedLiveSession(id, userId))
       .returning({ id: dashboardSessions.id });
 
     if (result.length === 0) {
@@ -147,16 +127,13 @@ export async function DELETE(
   const { id } = await params;
 
   try {
-    // Soft-delete: mark as deleted but keep data for analysis
+    // Soft-delete: mark as deleted but keep data for analysis. A session
+    // already deleted keeps its deleted_at, so a second delete (from another
+    // tab) does not restart its 30 days before the retention job erases it.
     await db
       .update(dashboardSessions)
       .set({ deleted_at: new Date() })
-      .where(
-        and(
-          eq(dashboardSessions.id, id),
-          eq(dashboardSessions.user_id, userId),
-        ),
-      );
+      .where(ownedLiveSession(id, userId));
 
     return NextResponse.json({ ok: true });
   } catch {

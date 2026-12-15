@@ -66,7 +66,6 @@ const OPERATIONS: Record<Tool, Run> = {
     { dataflow_id: "DF_POP", dimension_id: "GEO_PICT" },
     { dataflow_id: "DF_POP", dimension_id: "GEO_PICT", endpoint: "SPC" },
   ),
-  get_data_availability: operation((g) => g.getDataAvailability, { dataflow_id: "DF_POP" }, { dataflow_id: "DF_POP", endpoint: "SPC" }),
   find_code_usage_across_dataflows: operation(
     (g) => g.findCodeUsageAcrossDataflows,
     { code: "FJ", dimension_id: "GEO_PICT" },
@@ -110,7 +109,6 @@ const ANSWERS: Record<Tool, unknown> = {
     },
   },
   get_dimension_codes: { codes: [{ id: "FJ", name: "Fiji" }] },
-  get_data_availability: { dataflow_id: "DF_POP", has_constraint: true },
   find_code_usage_across_dataflows: { dataflows_with_data: [{ dataflow_id: "DF_POP" }] },
   get_structure_diagram: { mermaid_diagram: "graph TD", interpretation: ["A dataflow"] },
   get_reference_metadata: {

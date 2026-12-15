@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { auth } from "../../auth";
 import { db } from "../../db";
 import { dashboardSessions } from "../../db/schema";
 import { checkCsrf } from "../../csrf";
 import { insertSessionRow, newSessionRow, validateSessionMessages } from "../../owned-session";
+import { readJsonBody } from "../../json-body";
+import { liveSessionsOf } from "../../session-scope";
 
 // ---------------------------------------------------------------------------
 // Input validation schemas
@@ -37,9 +39,8 @@ export async function GET() {
       .delete(dashboardSessions)
       .where(
         and(
-          eq(dashboardSessions.user_id, userId),
+          liveSessionsOf(userId),
           eq(dashboardSessions.title, "Untitled"),
-          isNull(dashboardSessions.deleted_at),
           sql`jsonb_array_length(${dashboardSessions.messages}) = 0`,
           sql`${dashboardSessions.updated_at} < now() - interval '1 minute'`,
         ),
@@ -53,12 +54,7 @@ export async function GET() {
         updatedAt: dashboardSessions.updated_at,
       })
       .from(dashboardSessions)
-      .where(
-        and(
-          eq(dashboardSessions.user_id, userId),
-          isNull(dashboardSessions.deleted_at),
-        ),
-      )
+      .where(liveSessionsOf(userId))
       .orderBy(desc(dashboardSessions.updated_at))
       .limit(20);
 
@@ -95,17 +91,8 @@ export async function POST(req: Request) {
 
   const userId = session.user.userId;
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    body = {};
-  }
-
-  const parsed = createSessionSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, createSessionSchema);
+  if ("response" in parsed) return parsed.response;
 
   const { id, title, configHistory, configPointer } = parsed.data;
   // A new session's conversation comes straight from useChat, so it is held

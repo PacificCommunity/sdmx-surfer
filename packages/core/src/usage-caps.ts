@@ -18,7 +18,8 @@ import { readEnv } from "./env";
 import type { EnvironmentVariableName } from "./environment-variables";
 import { db } from "./db";
 import { usageLogs, dashboardSessions } from "./db/schema";
-import { and, eq, gte, isNull, isNotNull, ne, sql } from "drizzle-orm";
+import { and, count, eq, gte, ne, sql } from "drizzle-orm";
+import { livePublished } from "./session-scope";
 import { COST_TRUSTED_FROM } from "./admin-epoch";
 
 const DEFAULT_DAILY_TURNS = 20;
@@ -108,11 +109,11 @@ export function usageOfPerson(userId: string) {
  */
 export async function turnsInLastDay(userId: string): Promise<number> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const rows = await db
-    .select({ id: usageLogs.id })
+  const [row] = await db
+    .select({ count: count(usageLogs.id) })
     .from(usageLogs)
     .where(and(usageOfPerson(userId), gte(usageLogs.created_at, since)));
-  return rows.length;
+  return Number(row?.count ?? 0);
 }
 
 /**
@@ -132,17 +133,17 @@ export async function checkDashboardQuota(
   userId: string,
   excludeId?: string,
 ): Promise<{ allowed: boolean; used: number; cap: number }> {
-  const rows = await db
-    .select({ id: dashboardSessions.id })
+  const [row] = await db
+    .select({ count: count(dashboardSessions.id) })
     .from(dashboardSessions)
     .where(
       and(
         eq(dashboardSessions.user_id, userId),
-        isNotNull(dashboardSessions.published_at),
-        isNull(dashboardSessions.deleted_at),
+        livePublished(),
         ...(excludeId ? [ne(dashboardSessions.id, excludeId)] : []),
       ),
     );
+  const used = Number(row?.count ?? 0);
   const cap = maxDashboards();
-  return { allowed: rows.length < cap, used: rows.length, cap };
+  return { allowed: used < cap, used, cap };
 }

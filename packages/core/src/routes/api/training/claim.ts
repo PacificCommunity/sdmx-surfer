@@ -1,16 +1,17 @@
 import { readEnv } from "../../../env";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { and, count, eq, gte, like } from "drizzle-orm";
+import { like } from "drizzle-orm";
 import { randomInt } from "node:crypto";
 import { db } from "../../../db";
-import { allowedEmails, authEvents, authUsers } from "../../../db/schema";
+import { allowedEmails, authUsers } from "../../../db/schema";
+import { recentEventCounts, recordAuthEvent } from "../../../auth-events";
+import { readJsonBody } from "../../../json-body";
 import { checkCsrf } from "../../../csrf";
 import { hashPassword } from "../../../password";
 import { generatePassphrase } from "../../../passphrase";
 import { requestIp } from "../../../request-ip";
 import {
-  TRAINING_CLAIM_DENIED_EVENT,
   TRAINING_CLAIM_WINDOW_MS,
   codeMatches,
   pickFreeSlot,
@@ -49,35 +50,14 @@ export async function POST(req: Request) {
   const csrf = checkCsrf(req);
   if (csrf) return csrf;
 
-  const parsed = bodySchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Bad request" }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, bodySchema);
+  if ("response" in parsed) return parsed.response;
 
   // The code is shared by the whole room, so guessing it is the one attack
   // this route invites. Wrong codes are counted from auth_events, per address
   // and overall, like the unverified signup throttle.
   const ip = requestIp(req);
-  const recentDenials = and(
-    eq(authEvents.event_type, TRAINING_CLAIM_DENIED_EVENT),
-    gte(authEvents.created_at, new Date(Date.now() - TRAINING_CLAIM_WINDOW_MS)),
-  );
-  const [overall] = await db
-    .select({ count: count(authEvents.id) })
-    .from(authEvents)
-    .where(recentDenials);
-  const [byIp] = ip
-    ? await db
-        .select({ count: count(authEvents.id) })
-        .from(authEvents)
-        .where(and(recentDenials, eq(authEvents.ip, ip)))
-    : [];
-  if (
-    trainingClaimThrottled({
-      overall: Number(overall?.count ?? 0),
-      byIp: Number(byIp?.count ?? 0),
-    })
-  ) {
+  if (trainingClaimThrottled(await recentEventCounts("training_claim_denied", TRAINING_CLAIM_WINDOW_MS, ip))) {
     return NextResponse.json(
       {
         error: "Too many wrong codes. Wait 15 minutes, then try again.",
@@ -88,13 +68,8 @@ export async function POST(req: Request) {
   }
 
   if (!codeMatches(parsed.data.code, readEnv("TRAINING_ACCESS_CODE"))) {
-    await db
-      .insert(authEvents)
-      .values({ email: "", event_type: TRAINING_CLAIM_DENIED_EVENT, ip })
-      .catch((err: unknown) => {
-        // A lost row only weakens the throttle; the caller still gets a 401.
-        console.error("[training] could not record a denied claim", err);
-      });
+    // A lost row only weakens the throttle; the caller still gets a 401.
+    await recordAuthEvent({ email: "", event_type: "training_claim_denied", ip });
     return NextResponse.json({ error: "That code is not right." }, { status: 401 });
   }
 
@@ -134,16 +109,13 @@ export async function POST(req: Request) {
     if (created.length === 0) continue;
 
     await db.insert(allowedEmails).values({ email }).onConflictDoNothing();
-    await db
-      .insert(authEvents)
-      .values({
-        user_id: created[0].id,
-        email,
-        event_type: "training_claim",
-        ip,
-        metadata: { slot },
-      })
-      .catch(() => {});
+    await recordAuthEvent({
+      user_id: created[0].id,
+      email,
+      event_type: "training_claim",
+      ip,
+      metadata: { slot },
+    });
 
     return NextResponse.json({ email, password }, { status: 201 });
   }

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { getDashboardTitle } from "./dashboard-text";
 
 // The shape of a native dashboard config, as the library reads it. Which
 // hosts a config may fetch from and link to depends on the deployment, so
@@ -151,8 +150,4 @@ export function formatDashboardIssue(issue: z.ZodError["issues"][number]): strin
       : "config";
 
   return `${path}: ${issue.message}`;
-}
-
-export function getConfigTitle(config: DashboardConfigInput): string {
-  return getDashboardTitle(config);
 }

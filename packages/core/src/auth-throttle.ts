@@ -9,14 +9,9 @@ export const CREDENTIAL_FAILURE_WINDOW_MS = 10 * 60 * 1000;
  * Throttle credential attempts for unknown / not-allowlisted emails too.
  * We use the append-only auth_events table to avoid adding new infra.
  */
-export async function isCredentialAttemptThrottled(
-  email: string,
-  options?: { limit?: number; windowMs?: number },
-): Promise<boolean> {
-  const limit = options?.limit ?? CREDENTIAL_FAILURE_LIMIT;
-  const windowMs = options?.windowMs ?? CREDENTIAL_FAILURE_WINDOW_MS;
+export async function isCredentialAttemptThrottled(email: string): Promise<boolean> {
   const normalizedEmail = email.toLowerCase();
-  const windowStart = new Date(Date.now() - windowMs);
+  const windowStart = new Date(Date.now() - CREDENTIAL_FAILURE_WINDOW_MS);
 
   const [row] = await db
     .select({ count: count(authEvents.id) })
@@ -29,5 +24,5 @@ export async function isCredentialAttemptThrottled(
       ),
     );
 
-  return Number(row?.count ?? 0) >= limit;
+  return Number(row?.count ?? 0) >= CREDENTIAL_FAILURE_LIMIT;
 }

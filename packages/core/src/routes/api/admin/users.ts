@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { count, sum, sql, gte, isNull } from "drizzle-orm";
+import { count, eq, sum, sql, gte, isNull } from "drizzle-orm";
 import { requireAdmin } from "../../../admin-guard";
 import { db } from "../../../db";
 import { authUsers, usageLogs, dashboardSessions, authEvents } from "../../../db/schema";
@@ -114,7 +114,7 @@ export async function GET(req: Request) {
         firstLoginAt: sql<string>`min(${authEvents.created_at})`,
       })
       .from(authEvents)
-      .where(sql`${authEvents.event_type} = 'login_success'`)
+      .where(eq(authEvents.event_type, "login_success"))
       .groupBy(authEvents.user_id);
 
     // Build lookup maps

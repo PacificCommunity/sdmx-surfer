@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { accountRefusalResponse, requireAdmin } from "../../../../admin-guard";
 import { setUserRole } from "../../../../user-accounts";
+import { readJsonBody } from "../../../../json-body";
 
 // ---------------------------------------------------------------------------
 // Input validation
@@ -24,17 +25,8 @@ export async function PATCH(
 
   const { id } = await params;
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const parsed = patchSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, patchSchema);
+  if ("response" in parsed) return parsed.response;
 
   // The refusals (self-demotion, deleted account, break-glass or last
   // administrator) live in setUserRole, shared with `surfer users admin`.

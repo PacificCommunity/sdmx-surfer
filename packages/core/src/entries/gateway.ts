@@ -4,7 +4,6 @@ export { LIST_PAGE_SIZE } from "../gateway-contract";
 export type {
   CodeUsageAnswer,
   CodeUsageRequest,
-  DataAvailabilityAnswer,
   DataflowRequest,
   DataflowStructureAnswer,
   DataflowSummary,

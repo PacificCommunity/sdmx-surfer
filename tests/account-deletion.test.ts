@@ -250,7 +250,7 @@ describe("deleteAccount", () => {
   });
 
   it("still deletes when the audit event cannot be written", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     mock.failOn = "insert auth_events";
     await deleteAccount("u1", null, NOW);
     expect(mock.user?.deletedAt).toEqual(NOW);

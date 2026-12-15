@@ -12,7 +12,7 @@ import { z } from "zod";
 import { compileDashboardToolConfig, dashboardToolConfigSchema } from "./dashboard-authoring";
 import type { DashboardToolConfig } from "./dashboard-authoring";
 import { droppedOptionsNotice, sanitizeDashboard, validateDashboard } from "./dashboard-safety";
-import { getConfigTitle } from "./dashboard-schema";
+import { getDashboardTitle } from "./dashboard-text";
 import { resolveDataflowNamesFromConfig } from "./dataflow-names";
 import type { Deployment } from "./deployment-config";
 import type { SDMXDashboardConfig } from "./types";
@@ -56,7 +56,7 @@ export function applyDashboardToolConfig(config: DashboardToolConfig, deployment
   return {
     success: true,
     dashboard,
-    message: "Dashboard updated. The preview now shows: " + getConfigTitle(dashboard) + droppedOptionsNotice(droppedOptions),
+    message: "Dashboard updated. The preview now shows: " + getDashboardTitle(dashboard) + droppedOptionsNotice(droppedOptions),
   };
 }
 

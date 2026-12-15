@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import { requireAdmin } from "../../../admin-guard";
 import { db } from "../../../db";
-import { authEvents } from "../../../db/schema";
+import { recordAuthEvent } from "../../../auth-events";
 import { USAGE_EPOCH } from "../../../admin-epoch";
 import { extractDataSources } from "../../../data-explorer-url";
 import { requestIp } from "../../../request-ip";
@@ -240,18 +240,14 @@ export async function GET(req: Request): Promise<Response> {
   // A failed audit write only warns: an audit-table outage must not take the
   // admin panel down with it, and the warning still leaves a trace in the
   // function logs.
-  try {
-    await db.insert(authEvents).values({
-      user_id: session.user.userId,
-      email: session.user.email ?? "",
-      event_type: "admin_viewed_excerpts",
-      actor_user_id: session.user.userId,
-      ip: requestIp(req),
-      metadata: { endpoint: "/api/admin/activity" },
-    });
-  } catch (err) {
-    console.warn("[admin/activity] could not record excerpt view", err);
-  }
+  await recordAuthEvent({
+    user_id: session.user.userId,
+    email: session.user.email ?? "",
+    event_type: "admin_viewed_excerpts",
+    actor_user_id: session.user.userId,
+    ip: requestIp(req),
+    metadata: { endpoint: "/api/admin/activity" },
+  });
 
   return NextResponse.json(response);
 }

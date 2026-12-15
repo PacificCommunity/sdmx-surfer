@@ -23,8 +23,6 @@ import {
   normaliseDomain,
 } from "./signup-policy";
 
-/** `auth_events.event_type` of a successful signup; the throttle counts these rows. */
-export const UNVERIFIED_SIGNUP_EVENT = "unverified_signup";
 /** Successful signups allowed per client IP per hour. */
 export const UNVERIFIED_SIGNUP_IP_HOURLY_LIMIT = 5;
 /** Successful signups allowed across the whole service per hour. */

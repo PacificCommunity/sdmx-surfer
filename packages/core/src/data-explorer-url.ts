@@ -72,14 +72,6 @@ function extractSdmxUrl(raw: string): string {
   return (braceIdx >= 0 ? beforePipe.slice(0, braceIdx) : beforePipe).trim();
 }
 
-export function apiUrlToExplorerUrl(apiUrl: string): string | null {
-  const clean = extractSdmxUrl(apiUrl);
-  const endpoint = detectEndpoint(clean);
-  const parsed = parseApiUrl(clean, endpoint.agency ?? "");
-  if (!parsed) return null;
-  return endpoint.buildExplorerUrl ? endpoint.buildExplorerUrl(parsed) : null;
-}
-
 /**
  * Extract all unique data URLs from a dashboard config, paired with the
  * component title, source endpoint, and Data Explorer link when available.

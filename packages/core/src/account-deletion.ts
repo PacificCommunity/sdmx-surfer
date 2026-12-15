@@ -28,7 +28,6 @@ import { db } from "./db";
 import {
   allowedEmails,
   authAccounts,
-  authEvents,
   authMagicLinkRefs,
   authUsers,
   authVerificationTokens,
@@ -37,6 +36,8 @@ import {
   userApiKeys,
 } from "./db/schema";
 import { forgetRecentPass } from "./session-revalidation";
+import { recordAuthEvent } from "./auth-events";
+import { liveSessionsOf } from "./session-scope";
 
 /**
  * The address a deleted account is left with. Unique because the id is, so
@@ -110,20 +111,13 @@ export async function deleteAccount(
   // audit failure must not stop someone leaving: deleted_at and
   // deleted_email record the deletion regardless.
   if (!alreadyDeleted) {
-    try {
-      await db.insert(authEvents).values({
-        user_id: userId,
-        email: user.email,
-        event_type: "account_deleted",
-        actor_user_id: userId,
-        ip,
-      });
-    } catch (err) {
-      console.error(
-        "[account] could not record an account deletion event",
-        err instanceof Error ? err.message : "unknown",
-      );
-    }
+    await recordAuthEvent({
+      user_id: userId,
+      email: user.email,
+      event_type: "account_deleted",
+      actor_user_id: userId,
+      ip,
+    });
   }
 
   // Dashboards leave the gallery and /p/ at once; the retention job erases
@@ -134,7 +128,7 @@ export async function deleteAccount(
   await db
     .update(dashboardSessions)
     .set({ published_at: null, deleted_at: now })
-    .where(and(eq(dashboardSessions.user_id, userId), isNull(dashboardSessions.deleted_at)));
+    .where(liveSessionsOf(userId));
   await db
     .update(dashboardSessions)
     .set({ published_at: null })

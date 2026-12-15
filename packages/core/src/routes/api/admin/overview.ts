@@ -4,15 +4,14 @@ import {
   sum,
   sql,
   gte,
-  isNotNull,
   eq,
   desc,
-  and,
   isNull,
   type SQL,
 } from "drizzle-orm";
 import { db } from "../../../db";
 import { authUsers, usageLogs, dashboardSessions } from "../../../db/schema";
+import { livePublished } from "../../../session-scope";
 import { USAGE_EPOCH, COST_TRUSTED_FROM } from "../../../admin-epoch";
 import { requireAdmin } from "../../../admin-guard";
 import { loadInviteFunnel } from "../../../invite-funnel";
@@ -91,12 +90,7 @@ export async function GET(req: Request) {
     const [publishedRow] = await db
       .select({ c: count(dashboardSessions.id) })
       .from(dashboardSessions)
-      .where(
-        and(
-          isNotNull(dashboardSessions.published_at),
-          isNull(dashboardSessions.deleted_at),
-        ),
-      );
+      .where(livePublished());
 
     // Invite funnel (all-time)
     const funnel = await loadInviteFunnel();

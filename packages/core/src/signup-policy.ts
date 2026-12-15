@@ -113,16 +113,6 @@ export function domainRuleProblem(rule: string): string | null {
 }
 
 /**
- * Does this address belong to one of the listed domains? Each entry is an
- * exact host or a `.suffix` rule; see `domainRuleAdmits`.
- */
-export function isInstitutionalEmail(email: string, domains: string[]): boolean {
-  const host = emailDomain(email.trim().toLowerCase());
-  if (!host) return false;
-  return domains.some((d) => domainRuleAdmits(host, d));
-}
-
-/**
  * Microsoft's tenant for personal accounts, a fixed well-known id.
  *
  * A consumer account's address is its sign-in name, which Microsoft verifies by
@@ -300,12 +290,3 @@ export const PERSONAL_EMAIL_DOMAINS = [
   "yandex.com",
   "zoho.com",
 ];
-
-/**
- * Guard for the admin surface: a consumer domain admitted here would open the
- * service to everyone while looking like an ordinary row. Personal addresses
- * belong on the invite list, one at a time.
- */
-export function isPersonalEmailDomain(domain: string): boolean {
-  return PERSONAL_EMAIL_DOMAINS.includes(normaliseDomain(domain));
-}

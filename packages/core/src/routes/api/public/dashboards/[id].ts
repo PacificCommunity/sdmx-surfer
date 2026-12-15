@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "../../../../db";
 import { dashboardSessions } from "../../../../db/schema";
+import { livePublished } from "../../../../session-scope";
 import { prepareStoredDashboard } from "../../../../dashboard-preparation";
 import { DEPLOYMENT } from "../../../../deployment";
 import type { SDMXDashboardConfig } from "../../../../types";
@@ -34,13 +35,7 @@ export async function GET(
         published_at: dashboardSessions.published_at,
       })
       .from(dashboardSessions)
-      .where(
-        and(
-          eq(dashboardSessions.id, id),
-          isNotNull(dashboardSessions.published_at),
-          isNull(dashboardSessions.deleted_at),
-        ),
-      )
+      .where(and(eq(dashboardSessions.id, id), livePublished()))
       .limit(1);
 
     if (rows.length === 0) {

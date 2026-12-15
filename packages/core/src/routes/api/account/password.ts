@@ -3,8 +3,10 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { auth } from "../../../auth";
 import { db } from "../../../db";
-import { authUsers, authEvents } from "../../../db/schema";
+import { authUsers } from "../../../db/schema";
 import { checkCsrf } from "../../../csrf";
+import { readJsonBody } from "../../../json-body";
+import { recordAuthEvent } from "../../../auth-events";
 import {
   hashPassword,
   verifyPassword,
@@ -35,17 +37,8 @@ export async function PUT(req: Request) {
   const userId = session.user.userId;
   const email = session.user.email.toLowerCase();
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const parsed = changeSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, changeSchema);
+  if ("response" in parsed) return parsed.response;
 
   const shape = validatePasswordShape(parsed.data.newPassword);
   if (!shape.ok) {
@@ -93,16 +86,12 @@ export async function PUT(req: Request) {
     .set({ password_hash: newHash, failed_attempts: 0, locked_until: null })
     .where(eq(authUsers.id, userId));
 
-  try {
-    await db.insert(authEvents).values({
-      user_id: userId,
-      email,
-      event_type: "password_self_change",
-      actor_user_id: userId,
-    });
-  } catch {
-    // audit failures must not block the response
-  }
+  await recordAuthEvent({
+    user_id: userId,
+    email,
+    event_type: "password_self_change",
+    actor_user_id: userId,
+  });
 
   return NextResponse.json({ ok: true });
 }

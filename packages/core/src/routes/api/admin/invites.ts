@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "../../../db";
 import { allowedEmails, authVerificationTokens } from "../../../db/schema";
 import { requireAdmin } from "../../../admin-guard";
+import { readJsonBody } from "../../../json-body";
 import { loadInviteFunnel } from "../../../invite-funnel";
 import { buildInvitationBody, invitationSubject } from "../../../magic-link-email";
 import { emailDelivers, sendEmail } from "../../../deployment-stack";
@@ -89,17 +90,8 @@ export async function POST(req: Request) {
   const gate = await requireAdmin(req, { csrf: "strict" });
   if ("response" in gate) return gate.response;
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const parsed = inviteSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, inviteSchema);
+  if ("response" in parsed) return parsed.response;
 
   const email = parsed.data.email.toLowerCase();
   const invitedBy = gate.session.user.userId;

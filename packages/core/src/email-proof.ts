@@ -31,8 +31,6 @@ export const EMAIL_PROOF_HOURLY_LIMIT = 5;
 export const EMAIL_PROOF_COOKIE = "surfer_email_proof";
 export const EMAIL_PROOF_COOKIE_PATH = "/api/auth";
 
-export type EmailProofPurpose = EmailProof["purpose"];
-
 export const EMAIL_PROOF_REJECTIONS = [
   /** The email arrived after the proof's 15 minutes. */
   "expired",

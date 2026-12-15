@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { and, count, eq, gte, lt } from "drizzle-orm";
 import { db } from "../../../../db";
-import { emailProofs, authEvents } from "../../../../db/schema";
+import { emailProofs } from "../../../../db/schema";
+import { recordAuthEvent } from "../../../../auth-events";
+import { readJsonBody } from "../../../../json-body";
 import { isAutomatedRequest } from "../../../../deployment-stack";
 import { checkCsrf } from "../../../../csrf";
 import { hashPassword, validatePasswordShape } from "../../../../password";
@@ -59,16 +61,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Automated requests are not allowed." }, { status: 403 });
   }
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-  const parsed = startSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, startSchema);
+  if ("response" in parsed) return parsed.response;
 
   const email = normaliseProofEmail(parsed.data.email);
   if (!email) {
@@ -132,16 +126,12 @@ export async function POST(req: Request) {
     })
     .returning({ id: emailProofs.id });
 
-  try {
-    await db.insert(authEvents).values({
-      email,
-      event_type: "email_proof_started",
-      ip,
-      metadata: { purpose: parsed.data.purpose, code },
-    });
-  } catch {
-    // audit logging must never block the auth path
-  }
+  await recordAuthEvent({
+    email,
+    event_type: "email_proof_started",
+    ip,
+    metadata: { purpose: parsed.data.purpose, code },
+  });
 
   const { subject, body: messageBody } = proofMessage(code);
   const res = NextResponse.json({

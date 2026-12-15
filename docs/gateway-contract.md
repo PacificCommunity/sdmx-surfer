@@ -81,7 +81,6 @@ Every provider-scoped tool takes an `endpoint` argument, and Surfer treats it as
 | `list_dataflows` | `/api/explore` without a catalogue index, `scripts/build-index.ts` (the daily index refresh), `scripts/provenance-coverage.mts`, `surfer check --gateway --probe`, the agent | `limit` (integer), `offset` (integer), `keywords` (string, for a search only), `endpoint` | `limit`, `offset` | | `dataflows[].id`, `dataflows[].name`, `pagination.has_more` | `dataflows[].agency` |
 | `get_dataflow_structure` | `/api/explore/[id]` for a flow the index lacks, `build-index`, `generate-dataflow-dimensions`, the agent | `dataflow_id`, `endpoint` | `dataflow_id` | `include_availability` (boolean), `agency_id` | `dataflow.id`, `dataflow.name`, `structure.id`, `structure.key_template`, `structure.dimensions[].id`, `structure.dimensions[].type`, `structure.attributes`, `structure.measure` | `availability.cube_regions[].keys` |
 | `get_dimension_codes` | `/api/explore/[id]?codes=`, the agent | `dataflow_id`, `dimension_id`, `endpoint` | `dataflow_id`, `dimension_id` | | `codes[].id`, `codes[].name` | `dataflow_id`, `dimension_id` |
-| `get_data_availability` | `/api/explore/[id]?availability`, the agent | `dataflow_id`, `endpoint` | `dataflow_id` | | | |
 | `find_code_usage_across_dataflows` | `/api/explore?country=` | `code`, `dimension_id`, `endpoint` | `code`, `dimension_id` | | `dataflows_with_data[].dataflow_id` | |
 | `get_structure_diagram` | `/api/explore/[id]` (the structure diagram) | `structure_type`, `structure_id`, `endpoint` | `structure_type`, `structure_id` | | `mermaid_diagram`, `interpretation` | |
 | `get_reference_metadata` | `/api/reference-metadata` (the provenance panel), `provenance-coverage` | `dataflow_id`, `key` (when there is a data key), `endpoint` | `dataflow_id` | | `metadata_attributes[].id`, `.label`, `.status`, `.value`, `.value_kind`, `.scope`, `.language`; `notes`, `channels`, `coverage` | |
@@ -96,6 +95,7 @@ All arguments are strings unless the table says otherwise.
 | Tool | Arguments the agent is told to pass | Fields the agent relies on |
 |---|---|---|
 | `check_time_availability` | `dataflow_id`, `endpoint` | |
+| `get_data_availability` | `dataflow_id`, `endpoint` | |
 | `build_data_url` | `dataflow_id`, `filters`, `key`, `agency_id`, `endpoint` | `url`, `dataflow_id` |
 | `suggest_nonempty_queries` | `data_url`, `intent_hint`, `endpoint` | `suggestions`, `suggestions[].suggested_data_url` |
 

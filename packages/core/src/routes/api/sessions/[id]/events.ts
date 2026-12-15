@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { and, eq, isNull } from "drizzle-orm";
 import { auth } from "../../../../auth";
 import { db } from "../../../../db";
 import { dashboardSessions } from "../../../../db/schema";
 import { checkCsrf } from "../../../../csrf";
 import { clientAgentEventsBodySchema } from "../../../../agent-event-schema";
 import { clientEventRows, recordAgentEvents } from "../../../../agent-events";
+import { readJsonBody } from "../../../../json-body";
+import { ownedLiveSession } from "../../../../session-scope";
 
 // ---------------------------------------------------------------------------
 // POST /api/sessions/[id]/events — what happened to a dashboard in the
@@ -27,27 +28,13 @@ export async function POST(
 
   const { id } = await params;
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-  const parsed = clientAgentEventsBodySchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, clientAgentEventsBodySchema);
+  if ("response" in parsed) return parsed.response;
 
   const owned = await db
     .select({ id: dashboardSessions.id })
     .from(dashboardSessions)
-    .where(
-      and(
-        eq(dashboardSessions.id, id),
-        eq(dashboardSessions.user_id, session.user.userId),
-        isNull(dashboardSessions.deleted_at),
-      ),
-    )
+    .where(ownedLiveSession(id, session.user.userId))
     .limit(1);
   if (owned.length === 0) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });

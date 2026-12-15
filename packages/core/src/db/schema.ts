@@ -11,6 +11,7 @@ import {
   numeric,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { AuthEventType } from "../auth-events";
 import type { EmailProofRejection } from "../email-proof";
 
 // ---------------------------------------------------------------------------
@@ -50,12 +51,8 @@ export const authEvents = pgTable(
     user_id: text("user_id").references(() => authUsers.id),
     // email is always captured so we can trace activity by identifier
     email: text("email").notNull(),
-    // event_type: password_set | password_cleared | login_success |
-    // login_failure | account_locked | password_self_change |
-    // email_proof_started | email_proof_verified | email_proof_rejected |
-    // email_proof_completed | email_proof_failure | unverified_signup |
-    // admin_viewed_excerpts
-    event_type: text("event_type").notNull(),
+    // One of AuthEventType (auth-events.ts), which lists every event written.
+    event_type: text("event_type").$type<AuthEventType>().notNull(),
     // Who performed the action (admin for set/clear, user for self-change / login)
     actor_user_id: text("actor_user_id").references(() => authUsers.id),
     ip: text("ip"),

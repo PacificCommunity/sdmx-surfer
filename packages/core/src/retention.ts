@@ -20,7 +20,7 @@
  * whatever the failed one did not.
  */
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { secretMatches } from "./secret-match";
 import { and, inArray, isNotNull, lt, or } from "drizzle-orm";
 import { db } from "./db";
 import {
@@ -177,12 +177,10 @@ export async function runRetention(now: Date = new Date()): Promise<RetentionCou
 }
 
 /**
- * Vercel Cron sends `Authorization: Bearer ${CRON_SECRET}`. Digests are
- * compared so the check is constant-time whatever the lengths. An unset or
- * empty secret authorises nothing.
+ * Vercel Cron sends `Authorization: Bearer ${CRON_SECRET}`, compared in
+ * constant time (secretMatches). An unset or empty secret authorises nothing.
  */
 export function cronAuthorized(header: string | null, secret: string | undefined): boolean {
   if (!secret) return false;
-  const digest = (s: string) => createHash("sha256").update(s, "utf8").digest();
-  return timingSafeEqual(digest("Bearer " + secret), digest(header ?? ""));
+  return secretMatches(header ?? "", "Bearer " + secret);
 }

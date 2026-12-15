@@ -19,7 +19,6 @@ const REFERENCE_CACHE = { "cache-control": "private, max-age=3600" };
 /**
  * GET /api/explore/[id] — get dataflow structure (from index) + diagram (from MCP)
  * GET /api/explore/[id]?codes=GEO_PICT — get dimension codes (MCP)
- * GET /api/explore/[id]?availability=1 — get data availability (MCP)
  * GET /api/explore/[id]?coverage=1 — indicator list from the coverage artifact
  * GET /api/explore/[id]?coverage=1&indicator=X — that indicator's area × year grid
  *
@@ -34,7 +33,6 @@ export async function GET(
     const { id: dataflowId } = await params;
     const url = new URL(req.url);
     const codesFor = url.searchParams.get("codes");
-    const availability = url.searchParams.get("availability");
 
     if (url.searchParams.get("coverage")) {
       const loaded = loadCoverage();
@@ -64,14 +62,6 @@ export async function GET(
       const result = await sharedGateway.getDimensionCodes({
         dataflow_id: dataflowId,
         dimension_id: codesFor,
-      });
-      return Response.json(result, { headers: REFERENCE_CACHE });
-    }
-
-    // Data availability — always live from MCP
-    if (availability) {
-      const result = await sharedGateway.getDataAvailability({
-        dataflow_id: dataflowId,
       });
       return Response.json(result, { headers: REFERENCE_CACHE });
     }

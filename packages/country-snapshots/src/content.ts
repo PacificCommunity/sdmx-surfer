@@ -9,7 +9,7 @@
 import "server-only";
 
 import { snapshotContent as appContent } from "@sdmx-surfer/country-snapshots-content";
-import type { Catalogue, Country, Indicator, SnapshotContent, Theme } from "./content-types";
+import type { Catalogue, Country, SnapshotContent, Theme } from "./content-types";
 
 // Typed against the plugin's contract, so an app's content that drifts from
 // it fails here.
@@ -35,12 +35,6 @@ export function getCountry(code: string): Country | undefined {
 
 export function getThemeBySlug(slug: string): Theme | undefined {
   return catalogue.themes.find((t) => t.slug === slug);
-}
-
-export function getIndicatorsForTheme(themeId: string): Indicator[] {
-  return catalogue.indicators
-    .filter((i) => i.themeId === themeId)
-    .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
 }
 
 // The chart-type cache (its rules are chart-type-rules.ts).
