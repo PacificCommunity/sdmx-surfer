@@ -7,13 +7,15 @@ import { userApiKeys } from "../../../db/schema";
 import { checkCsrf } from "../../../csrf";
 import { encryptApiKey, isApiKeyReadable } from "../../../encryption";
 import { modelPickerOptions } from "../../../model-router";
-import { ownKeyOffers } from "../../../model-catalogue";
+import { OWN_KEY_PROVIDERS, ownKeyOffers } from "../../../model-catalogue";
+import { readJsonBody } from "../../../json-body";
 
 // ---------------------------------------------------------------------------
 // Input validation schemas
 // ---------------------------------------------------------------------------
 
-const providerEnum = z.enum(["anthropic", "openai", "google", "mistral"]);
+// The catalogue's providers, so one added there is accepted here without another list.
+const providerEnum = z.enum(Object.keys(OWN_KEY_PROVIDERS));
 
 const addKeySchema = z
   .object({
@@ -88,19 +90,10 @@ export async function POST(req: Request) {
 
   const userId = session.user.userId;
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    body = {};
-  }
+  const body = await readJsonBody(req, addKeySchema);
+  if ("response" in body) return body.response;
 
-  const parsed = addKeySchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  }
-
-  const { provider, apiKey, modelPreference } = parsed.data;
+  const { provider, apiKey, modelPreference } = body.data;
 
   try {
     const encryptedKey = encryptApiKey(apiKey, provider);
@@ -143,19 +136,10 @@ export async function DELETE(req: Request) {
 
   const userId = session.user.userId;
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    body = {};
-  }
+  const body = await readJsonBody(req, deleteKeySchema);
+  if ("response" in body) return body.response;
 
-  const parsed = deleteKeySchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
-  }
-
-  const { provider } = parsed.data;
+  const { provider } = body.data;
 
   try {
     await db

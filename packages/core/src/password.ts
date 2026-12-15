@@ -103,10 +103,18 @@ export async function recordLoginFailure(userId: string): Promise<{
   };
 }
 
-export const PASSWORD_POLICY = {
+/** The password length rule, which the server enforces and forms mirror before sending. */
+export interface PasswordPolicy {
+  minLength: number;
+  maxLength: number;
+}
+
+// Forms are client components and cannot import this module (argon2, the
+// database): their server pages pass this as a prop.
+export const PASSWORD_POLICY: Readonly<PasswordPolicy> = {
   minLength: 12,
   maxLength: 128,
-} as const;
+};
 
 export function validatePasswordShape(
   plaintext: string,

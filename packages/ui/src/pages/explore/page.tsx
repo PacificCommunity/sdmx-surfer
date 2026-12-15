@@ -8,24 +8,19 @@ import { BrandField } from "../../components/brand-field";
 import { DEPLOYMENT, NAVIGATION } from "@sdmx-surfer/core/internal/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import {
-  frameworkEntry,
   isFramework,
   isTopic,
   primaryCategoryIcon,
   topicBadgeColors,
 } from "@sdmx-surfer/core/internal/catalogue-taxonomy";
-
-interface Category {
-  scheme: string;
-  id: string;
-  name: string;
-}
+import type { DataflowCategory } from "@sdmx-surfer/core/internal/embeddings";
+import { CategoryBadge } from "./category-badge";
 
 interface Dataflow {
   id: string;
   name: string;
   description?: string;
-  categories?: Category[];
+  categories?: DataflowCategory[];
   /** One-line indicator coverage summary, when the coverage artifact has the flow. */
   coverage?: string | null;
 }
@@ -34,23 +29,6 @@ interface CountryResult {
   dataflow_id: string;
   dataflow_name: string;
   dataflow_version: string;
-}
-
-function CategoryBadge({ category }: { category: Category }) {
-  if (isFramework(category, profile.catalogue)) {
-    const fw = frameworkEntry(category.id, profile.catalogue);
-    return (
-      <span className="inline-flex items-center rounded-[var(--radius-sm)] bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary ring-1 ring-inset ring-primary/20">
-        {fw?.short || category.name}
-      </span>
-    );
-  }
-  const colors = topicBadgeColors(category.id, profile.catalogue);
-  return (
-    <span className={"inline-flex items-center rounded-[var(--radius-sm)] px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset " + colors.bg + " " + colors.text + " " + colors.ring}>
-      {category.name}
-    </span>
-  );
 }
 
 function DataflowCard({ df }: { df: Dataflow }) {
@@ -79,10 +57,10 @@ function DataflowCard({ df }: { df: Dataflow }) {
             />
           )}
           {topics.map((c) => (
-            <CategoryBadge key={c.scheme + ":" + c.id} category={c} />
+            <CategoryBadge key={c.scheme + ":" + c.id} category={c} size="sm" />
           ))}
           {devFrameworks.map((c) => (
-            <CategoryBadge key={c.scheme + ":" + c.id} category={c} />
+            <CategoryBadge key={c.scheme + ":" + c.id} category={c} size="sm" />
           ))}
         </div>
       )}

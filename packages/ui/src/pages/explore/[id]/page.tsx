@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { frameworkEntry, isFramework, isTopic, primaryCategoryIcon, topicBadgeColors } from "@sdmx-surfer/core/internal/catalogue-taxonomy";
+import { primaryCategoryIcon } from "@sdmx-surfer/core/internal/catalogue-taxonomy";
+import { dataflowBuilderContext, type ExploredDataflow } from "@sdmx-surfer/core/internal/dataflow-context";
+import type { AvailabilityInfo, DataflowCategory } from "@sdmx-surfer/core/internal/embeddings";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import { useParams } from "next/navigation";
@@ -9,34 +11,7 @@ import Link from "next/link";
 import { AppHeader } from "../../../components/app-header";
 import { AppFooter } from "../../../components/app-footer";
 import { IndicatorCoverage } from "./indicator-coverage";
-
-interface Dimension {
-  id: string;
-  position: number;
-  type: string;
-  codelist: string | null;
-}
-
-interface Category {
-  scheme: string;
-  id: string;
-  name: string;
-}
-
-interface Structure {
-  dataflow: {
-    id: string;
-    name: string;
-    description: string;
-  };
-  structure: {
-    id: string;
-    key_template: string;
-    dimensions: Dimension[];
-    attributes: Array<{ id: string; assignment_status: string }>;
-    measure: string;
-  };
-}
+import { CategoryBadge } from "../category-badge";
 
 interface DiagramData {
   mermaid_diagram: string;
@@ -55,36 +30,13 @@ interface DimensionCode {
   description?: string;
 }
 
-function CategoryBadge({ category }: { category: Category }) {
-  if (isFramework(category, profile.catalogue)) {
-    return (
-      <span className="inline-flex items-center rounded-[var(--radius-sm)] bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary ring-1 ring-inset ring-primary/20">
-        {frameworkEntry(category.id, profile.catalogue)?.short || category.name}
-      </span>
-    );
-  }
-  const colors = topicBadgeColors(category.id, profile.catalogue);
-  return (
-    <span className={"inline-flex items-center rounded-[var(--radius-sm)] px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset " + colors.bg + " " + colors.text + " " + colors.ring}>
-      {category.name}
-    </span>
-  );
-}
-
 export default function DataflowDetailPage() {
   const params = useParams();
   const dataflowId = params.id as string;
 
-  const [structure, setStructure] = useState<Structure | null>(null);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [availability, setAvailability] = useState<{
-    obsCount: number;
-    timeStart: string | null;
-    timeEnd: string | null;
-    frequencies: string[];
-    dimensions: Array<{ id: string; values: string[] }>;
-    countries: Array<{ code: string; obsCount: number; timeStart: string | null; timeEnd: string | null }>;
-  } | null>(null);
+  const [structure, setStructure] = useState<ExploredDataflow | null>(null);
+  const [categories, setCategories] = useState<DataflowCategory[]>([]);
+  const [availability, setAvailability] = useState<AvailabilityInfo | null>(null);
   const [diagram, setDiagram] = useState<DiagramData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -201,7 +153,7 @@ export default function DataflowDetailPage() {
                 />
               )}
               {categories.map((c) => (
-                <CategoryBadge key={c.scheme + ":" + c.id} category={c} />
+                <CategoryBadge key={c.scheme + ":" + c.id} category={c} size="md" />
               ))}
             </div>
           )}
@@ -222,85 +174,12 @@ export default function DataflowDetailPage() {
             <button
               type="button"
               onClick={() => {
-                // Short, natural user message
-                const prompt = "Build me a dashboard exploring " +
-                  structure.dataflow.name + ".";
-
-                // Structured context injected into system prompt (user doesn't see this)
-                const topicCats = categories
-                  .filter((c) => isTopic(c, profile.catalogue))
-                  .map((c) => c.name);
-                const devCats = categories
-                  .filter((c) => isFramework(c, profile.catalogue))
-                  .map((c) => c.name);
-
-                const codelistHints = dims
-                  .filter((d) => d.codelist)
-                  .map((d) => {
-                    const clName = (d.codelist || "").split(":").pop()?.split("(")[0] || "";
-                    return d.id + " (" + clName + ")";
-                  });
-
-                const contextLines: string[] = [
-                  "## Dataflow Context (pre-loaded from catalogue)",
-                  "",
-                  "The user wants to explore **" + dataflowId + "** (" + structure.dataflow.name + ").",
-                ];
-
-                if (structure.dataflow.description) {
-                  contextLines.push("", "**Description:** " + structure.dataflow.description);
-                }
-
-                if (topicCats.length > 0 || devCats.length > 0) {
-                  contextLines.push("", "**Categories:** " + [...topicCats, ...devCats].join(", "));
-                }
-
-                if (codelistHints.length > 0) {
-                  contextLines.push("", "**Dimensions:** " + codelistHints.join(", ") +
-                    (timeDim ? ", " + timeDim.id + " (time)" : ""));
-                }
-
-                contextLines.push(
-                  "",
-                  "**Key template:** " + structure.structure.key_template,
+                // Short, natural user message; the context goes to the system prompt, unseen.
+                const prompt = "Build me a dashboard exploring " + structure.dataflow.name + ".";
+                const dfContext = dataflowBuilderContext(
+                  { id: dataflowId, explored: structure, categories, availability },
+                  profile.catalogue,
                 );
-
-                // Availability — crucial for avoiding empty queries
-                if (availability) {
-                  contextLines.push(
-                    "",
-                    "**Data availability:**",
-                    "- Total observations: " + String(availability.obsCount),
-                    "- Time range: " + (availability.timeStart || "?") + " to " + (availability.timeEnd || "?"),
-                    "- Frequency: " + (availability.frequencies.join(", ") || "unknown"),
-                  );
-
-                  if (availability.countries.length > 0) {
-                    contextLines.push(
-                      "- Countries with data (" + String(availability.countries.length) + "):",
-                    );
-                    for (const c of availability.countries) {
-                      if (c.obsCount > 0) {
-                        contextLines.push(
-                          "  - " + c.code + ": " + String(c.obsCount) + " obs, " +
-                          (c.timeStart || "?") + "-" + (c.timeEnd || "?"),
-                        );
-                      }
-                    }
-                  }
-                }
-
-                contextLines.push(
-                  "",
-                  "**Strategy:** Start with a headline KPI for the most recent data point, " +
-                  "then show the trend over time, " +
-                  "then break down by geography or the most interesting categorical dimension. " +
-                  "Aim for a 3-4 panel dashboard that tells the story of this data. " +
-                  "Use the availability data above to pick countries and time periods that actually have data.",
-                );
-
-                const dfContext = contextLines.join("\n");
-
                 window.location.href =
                   "/builder?new=1" +
                   "&prompt=" + encodeURIComponent(prompt) +

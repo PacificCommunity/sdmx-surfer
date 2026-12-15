@@ -4,11 +4,7 @@ import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { z } from "zod";
 import { describeDomainRules, unverifiedSignupAllows } from "@sdmx-surfer/core/internal/unverified-signup";
-
-export interface PasswordPolicy {
-  minLength: number;
-  maxLength: number;
-}
+import type { PasswordPolicy } from "@sdmx-surfer/core/internal/password";
 
 const startResponseSchema = z.object({
   proofId: z.string(),

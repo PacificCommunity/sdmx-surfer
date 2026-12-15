@@ -9,6 +9,8 @@ import {
   type SortableColumn,
 } from "../../../lib/sortable-table";
 import { formatShortDate } from "../_components/format";
+import { requestJson } from "../../../lib/request-json";
+import { AdminError } from "../_components/admin-states";
 
 interface RankedRow {
   key: string;
@@ -142,32 +144,13 @@ function RankedList({ title, rows, emptyHint }: RankedListProps) {
 
 export default function ActivityPage() {
   const [data, setData] = useState<ActivityResponse | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     void (async () => {
-      try {
-        const res = await fetch("/api/admin/activity");
-        if (res.status === 401) {
-          setError("Unauthorized — sign in as an admin.");
-          return;
-        }
-        if (res.status === 403) {
-          setError("Forbidden — admin role required.");
-          return;
-        }
-        if (!res.ok) {
-          setError("Failed to load activity (HTTP " + res.status + ")");
-          return;
-        }
-        const body = (await res.json()) as ActivityResponse;
-        setData(body);
-      } catch {
-        setError("Network error — refresh to retry.");
-      } finally {
-        setLoading(false);
-      }
+      const result = await requestJson<ActivityResponse>("/api/admin/activity");
+      if (result.ok) setData(result.data);
+      else setError(result.error);
     })();
   }, []);
 
@@ -178,26 +161,20 @@ export default function ActivityPage() {
     searchText: sessionSearchText,
   });
 
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-5xl px-6 py-8">
-        <p className="text-sm text-on-surface-variant">Loading activity…</p>
-      </div>
-    );
-  }
-
   if (error) {
     return (
       <div className="mx-auto max-w-5xl px-6 py-8">
-        <div className="rounded-[var(--radius-md)] bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
+        <AdminError message={error} />
       </div>
     );
   }
 
   if (!data) {
-    return null;
+    return (
+      <div className="mx-auto max-w-5xl px-6 py-8">
+        <p className="text-sm text-on-surface-variant">Loading activity…</p>
+      </div>
+    );
   }
 
   const tiles = data.tiles;

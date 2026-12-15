@@ -8,6 +8,8 @@ import {
   type SortableColumn,
 } from "../../../lib/sortable-table";
 import { formatShortDate, formatRequestedAgo } from "../_components/format";
+import { useAdminList } from "../_components/use-admin-list";
+import { AdminError, AdminShimmer } from "../_components/admin-states";
 
 interface InviteRecord {
   email: string;
@@ -54,11 +56,9 @@ const INVITE_COLUMNS: SortableColumn<InviteRecord, InviteSortKey>[] = [
 const inviteSearchText = (i: InviteRecord): string => i.email;
 
 export default function InvitesPage() {
-  const [invites, setInvites] = useState<InviteRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { rows: invites, error, act } = useAdminList<InviteRecord>("/api/admin/invites", "invites");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviting, setInviting] = useState(false);
-  const [inviteError, setInviteError] = useState("");
   const [removingEmail, setRemovingEmail] = useState<string | null>(null);
   const [clearingLinksEmail, setClearingLinksEmail] = useState<string | null>(null);
   const [passwordBusyEmail, setPasswordBusyEmail] = useState<string | null>(null);
@@ -123,49 +123,23 @@ export default function InvitesPage() {
   }, [passwordReveal]);
 
   const invitesTable = useSortableTable<InviteRecord, InviteSortKey>({
-    rows: invites,
+    rows: invites ?? [],
     columns: INVITE_COLUMNS,
     initialSort: { key: "invited", dir: "desc" },
     searchText: inviteSearchText,
   });
 
-  async function fetchInvites() {
-    const res = await fetch("/api/admin/invites");
-    if (!res.ok) return;
-    const data = (await res.json()) as { invites: InviteRecord[] };
-    setInvites(data.invites);
-  }
-
-  useEffect(() => {
-    void (async () => {
-      await fetchInvites();
-      setLoading(false);
-    })();
-  }, []);
-
   async function handleInvite() {
     const trimmed = inviteEmail.trim();
     if (!trimmed) return;
     setInviting(true);
-    setInviteError("");
-    try {
-      const res = await fetch("/api/admin/invites", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: trimmed }),
-      });
-      if (!res.ok) {
-        const data = (await res.json()) as { error?: string };
-        setInviteError(data.error ?? "Failed to invite");
-        return;
-      }
-      setInviteEmail("");
-      await fetchInvites();
-    } catch {
-      setInviteError("Network error");
-    } finally {
-      setInviting(false);
-    }
+    const result = await act("/api/admin/invites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: trimmed }),
+    });
+    setInviting(false);
+    if (result.ok) setInviteEmail("");
   }
 
   async function handleSetPassword(email: string, verb: "set" | "reset") {
@@ -180,23 +154,14 @@ export default function InvitesPage() {
       return;
     }
     setPasswordBusyEmail(email);
-    try {
-      const res = await fetch(
-        "/api/admin/invites/" + encodeURIComponent(email) + "/password",
-        { method: "POST" },
-      );
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        alert(data.error ?? "Failed to set password");
-        return;
-      }
-      const data = (await res.json()) as PasswordReveal;
-      setPasswordReveal(data);
-      setPasswordCopied(false);
-      await fetchInvites();
-    } finally {
-      setPasswordBusyEmail(null);
-    }
+    const result = await act<PasswordReveal>(
+      "/api/admin/invites/" + encodeURIComponent(email) + "/password",
+      { method: "POST" },
+    );
+    setPasswordBusyEmail(null);
+    if (!result.ok) return;
+    setPasswordReveal(result.data);
+    setPasswordCopied(false);
   }
 
   async function handleRevokePassword(email: string) {
@@ -210,15 +175,8 @@ export default function InvitesPage() {
       return;
     }
     setPasswordBusyEmail(email);
-    try {
-      await fetch(
-        "/api/admin/invites/" + encodeURIComponent(email) + "/password",
-        { method: "DELETE" },
-      );
-      await fetchInvites();
-    } finally {
-      setPasswordBusyEmail(null);
-    }
+    await act("/api/admin/invites/" + encodeURIComponent(email) + "/password", { method: "DELETE" });
+    setPasswordBusyEmail(null);
   }
 
   async function handleCopyPassword() {
@@ -233,41 +191,17 @@ export default function InvitesPage() {
 
   async function handleClearMagicLinks(email: string) {
     setClearingLinksEmail(email);
-    try {
-      await fetch(
-        "/api/admin/invites/" + encodeURIComponent(email) + "/magic-links",
-        { method: "DELETE" },
-      );
-      await fetchInvites();
-    } finally {
-      setClearingLinksEmail(null);
-    }
+    await act("/api/admin/invites/" + encodeURIComponent(email) + "/magic-links", { method: "DELETE" });
+    setClearingLinksEmail(null);
   }
 
   async function handleRemoveInvite(email: string) {
     setRemovingEmail(email);
-    try {
-      await fetch("/api/admin/invites/" + encodeURIComponent(email), {
-        method: "DELETE",
-      });
-      await fetchInvites();
-    } finally {
-      setRemovingEmail(null);
-    }
+    await act("/api/admin/invites/" + encodeURIComponent(email), { method: "DELETE" });
+    setRemovingEmail(null);
   }
 
-  if (loading) {
-    return (
-      <div className="space-y-4">
-        {[0, 1, 2].map((i) => (
-          <div
-            key={i}
-            className="shimmer ghost-border h-24 rounded-[var(--radius-lg)]"
-          />
-        ))}
-      </div>
-    );
-  }
+  if (invites === null) return error ? <AdminError message={error} /> : <AdminShimmer />;
 
   return (
     <section>
@@ -361,8 +295,9 @@ export default function InvitesPage() {
             {inviting ? "Inviting..." : "Invite"}
           </button>
         </div>
-        {inviteError && <p className="mt-2 text-xs text-red-600">{inviteError}</p>}
       </div>
+
+      {error && <AdminError message={error} />}
 
       {invites.length === 0 ? (
         <div className="ghost-border rounded-[var(--radius-lg)] bg-surface-card px-6 py-8 text-center">

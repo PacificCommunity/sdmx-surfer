@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type * as ModelCatalogue from "@sdmx-surfer/core/internal/model-catalogue";
 
 const authMock = vi.fn();
 vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: () => authMock() }));
 
 const rowsMock = vi.fn();
+const upsertMock = vi.fn();
 vi.mock("@sdmx-surfer/core/internal/db", () => ({
   db: {
     select: () => ({
@@ -11,11 +13,28 @@ vi.mock("@sdmx-surfer/core/internal/db", () => ({
         where: () => rowsMock(),
       }),
     }),
+    insert: () => ({
+      values: (row: unknown) => ({
+        onConflictDoUpdate: () => upsertMock(row),
+      }),
+    }),
   },
   userApiKeys: {},
 }));
 
-import { GET } from "@sdmx-surfer/core/routes/api/settings/keys";
+// A provider only the catalogue knows: the route must accept it without its own list.
+vi.mock("@sdmx-surfer/core/internal/model-catalogue", async (importOriginal) => {
+  const actual = await importOriginal<typeof ModelCatalogue>();
+  return {
+    ...actual,
+    OWN_KEY_PROVIDERS: {
+      ...actual.OWN_KEY_PROVIDERS,
+      cohere: { name: "Cohere", models: [{ model: "command-a", label: "Command A" }] },
+    },
+  };
+});
+
+import { GET, POST } from "@sdmx-surfer/core/routes/api/settings/keys";
 import { encryptApiKey } from "@sdmx-surfer/core/internal/encryption";
 import type { ModelOption } from "@sdmx-surfer/core/internal/model-catalogue";
 
@@ -75,5 +94,33 @@ describe("GET /api/settings/keys", () => {
     const res = await GET();
 
     expect(res.status).toBe(401);
+  });
+});
+
+describe("POST /api/settings/keys", () => {
+  function post(body: unknown): Promise<Response> {
+    return POST(
+      new Request("http://localhost/api/settings/keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+  }
+
+  it("accepts a provider added to the catalogue, with no second list to update", async () => {
+    upsertMock.mockResolvedValue(undefined);
+
+    const res = await post({ provider: "cohere", apiKey: "co-key" });
+
+    expect(res.status).toBe(200);
+    expect(upsertMock).toHaveBeenCalledWith(expect.objectContaining({ provider: "cohere" }));
+  });
+
+  it("refuses a provider the catalogue does not list", async () => {
+    const res = await post({ provider: "not-a-provider", apiKey: "k" });
+
+    expect(res.status).toBe(400);
+    expect(upsertMock).not.toHaveBeenCalled();
   });
 });

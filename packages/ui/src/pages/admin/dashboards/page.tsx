@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { SortableHeader } from "../_components/sortable-header";
 import {
@@ -9,6 +9,8 @@ import {
   type SortableColumn,
 } from "../../../lib/sortable-table";
 import { formatShortDate } from "../_components/format";
+import { useAdminList } from "../_components/use-admin-list";
+import { AdminError, AdminShimmer } from "../_components/admin-states";
 
 interface PublishedDashboardRecord {
   id: string;
@@ -42,59 +44,28 @@ const dashboardSearchText = (d: PublishedDashboardRecord): string =>
   (d.ownerName ?? "");
 
 export default function DashboardsPage() {
-  const [publishedDashboards, setPublishedDashboards] = useState<
-    PublishedDashboardRecord[]
-  >([]);
-  const [loading, setLoading] = useState(true);
+  const { rows: publishedDashboards, error, act } = useAdminList<PublishedDashboardRecord>(
+    "/api/admin/published-dashboards",
+    "dashboards",
+  );
   const [unpublishingDashboardId, setUnpublishingDashboardId] = useState<
     string | null
   >(null);
 
   const dashboardsTable = useSortableTable<PublishedDashboardRecord, DashboardSortKey>({
-    rows: publishedDashboards,
+    rows: publishedDashboards ?? [],
     columns: DASHBOARD_COLUMNS,
     initialSort: { key: "published", dir: "desc" },
     searchText: dashboardSearchText,
   });
 
-  async function fetchPublishedDashboards() {
-    const res = await fetch("/api/admin/published-dashboards");
-    if (!res.ok) return;
-    const data = (await res.json()) as { dashboards: PublishedDashboardRecord[] };
-    setPublishedDashboards(data.dashboards);
-  }
-
-  useEffect(() => {
-    void (async () => {
-      await fetchPublishedDashboards();
-      setLoading(false);
-    })();
-  }, []);
-
   async function handleUnpublishDashboard(dashboardId: string) {
     setUnpublishingDashboardId(dashboardId);
-    try {
-      await fetch("/api/admin/published-dashboards/" + dashboardId, {
-        method: "DELETE",
-      });
-      await fetchPublishedDashboards();
-    } finally {
-      setUnpublishingDashboardId(null);
-    }
+    await act("/api/admin/published-dashboards/" + dashboardId, { method: "DELETE" });
+    setUnpublishingDashboardId(null);
   }
 
-  if (loading) {
-    return (
-      <div className="space-y-4">
-        {[0, 1, 2].map((i) => (
-          <div
-            key={i}
-            className="shimmer ghost-border h-24 rounded-[var(--radius-lg)]"
-          />
-        ))}
-      </div>
-    );
-  }
+  if (publishedDashboards === null) return error ? <AdminError message={error} /> : <AdminShimmer />;
 
   return (
     <section>
@@ -104,6 +75,8 @@ export default function DashboardsPage() {
       <p className="type-label-md mb-4 text-on-surface-variant">
         Review public dashboards and unpublish them if needed.
       </p>
+
+      {error && <AdminError message={error} />}
 
       {publishedDashboards.length === 0 ? (
         <div className="ghost-border rounded-[var(--radius-lg)] bg-surface-card px-6 py-8 text-center">

@@ -146,7 +146,7 @@ export interface OwnKeyProvider {
 //   31 Oct 2026, alternative Mistral Large 4, which mistral-large-latest
 //   resolves to) and Codestral (deprecated 30 Nov 2026, retired 31 Dec 2026)
 //   are dropped.
-export const OWN_KEY_PROVIDERS: Readonly<Record<string, OwnKeyProvider>> = {
+const OWN_KEY_CATALOGUE = {
   anthropic: {
     name: "Anthropic",
     models: [
@@ -180,7 +180,17 @@ export const OWN_KEY_PROVIDERS: Readonly<Record<string, OwnKeyProvider>> = {
       { model: "ministral-8b-latest", label: "Ministral 8B" },
     ],
   },
-};
+} satisfies Readonly<Record<string, OwnKeyProvider>>;
+
+/**
+ * A provider a user may store their own key for. Derived from the catalogue,
+ * so the settings route accepts and the settings page shows exactly what it
+ * lists, and a page missing a provider's look fails to compile.
+ */
+export type OwnKeyProviderId = keyof typeof OWN_KEY_CATALOGUE;
+
+// Looked up by the provider strings keys are stored under, hence the string index.
+export const OWN_KEY_PROVIDERS: Readonly<Record<string, OwnKeyProvider>> = OWN_KEY_CATALOGUE;
 
 /** Whether a user's own key for `provider` is offered for `model`. */
 export function ownKeyOffers(provider: string, model: string): boolean {

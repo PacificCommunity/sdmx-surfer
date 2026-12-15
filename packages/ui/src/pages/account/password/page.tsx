@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { currentUser } from "@sdmx-surfer/core/auth";
+import { PASSWORD_POLICY } from "@sdmx-surfer/core/internal/password";
 import { SurferLogo } from "../../../components/surfer-logo";
 import { ChangePasswordForm } from "./change-password-form";
 
@@ -47,7 +48,7 @@ export default async function AccountPasswordPage() {
             <span className="font-medium text-on-surface">{user.email}</span>
           </p>
 
-          <ChangePasswordForm />
+          <ChangePasswordForm passwordPolicy={PASSWORD_POLICY} />
 
           <p className="mt-6 text-[11px] leading-relaxed text-on-surface-variant">
             Forgot your current password? Ask an admin to reset it for you.

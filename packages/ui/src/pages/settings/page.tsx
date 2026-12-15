@@ -4,64 +4,53 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppFooter } from "../../components/app-footer";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
-import { OWN_KEY_PROVIDERS } from "@sdmx-surfer/core/internal/model-catalogue";
+import {
+  OWN_KEY_PROVIDERS,
+  type OwnKeyProvider,
+  type OwnKeyProviderId,
+} from "@sdmx-surfer/core/internal/model-catalogue";
+import { requestJson } from "../../lib/request-json";
 import { DangerZone } from "./danger-zone";
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-type Provider = "anthropic" | "openai" | "google" | "mistral";
-
 interface KeyRecord {
-  provider: Provider;
+  provider: string;
   modelPreference: string | null;
   updatedAt: string | null;
   unreadable: boolean;
 }
 
-interface ProviderConfig {
-  id: Provider;
-  name: string;
+interface ProviderLook {
   badge: string;
-  models: string[];
   placeholder: string;
+}
+
+interface ProviderConfig extends OwnKeyProvider, ProviderLook {
+  id: string;
 }
 
 // ---------------------------------------------------------------------------
 // Provider definitions
 // ---------------------------------------------------------------------------
 
-const PROVIDERS: ProviderConfig[] = [
-  {
-    id: "anthropic",
-    name: "Anthropic",
-    badge: "Claude",
-    models: OWN_KEY_PROVIDERS.anthropic.models.map((m) => m.model),
-    placeholder: "sk-ant-...",
-  },
-  {
-    id: "openai",
-    name: "OpenAI",
-    badge: "GPT",
-    models: OWN_KEY_PROVIDERS.openai.models.map((m) => m.model),
-    placeholder: "sk-...",
-  },
-  {
-    id: "google",
-    name: "Google",
-    badge: "Gemini",
-    models: OWN_KEY_PROVIDERS.google.models.map((m) => m.model),
-    placeholder: "AIza...",
-  },
-  {
-    id: "mistral",
-    name: "Mistral",
-    badge: "Mistral",
-    models: OWN_KEY_PROVIDERS.mistral.models.map((m) => m.model),
-    placeholder: "sk-...",
-  },
-];
+// What only this page shows for each provider. Names and models come from the
+// catalogue; keyed by its ids, so a provider added there fails to compile
+// until it has a look here.
+const PROVIDER_LOOKS: Record<OwnKeyProviderId, ProviderLook> = {
+  anthropic: { badge: "Claude", placeholder: "sk-ant-..." },
+  openai: { badge: "GPT", placeholder: "sk-..." },
+  google: { badge: "Gemini", placeholder: "AIza..." },
+  mistral: { badge: "Mistral", placeholder: "sk-..." },
+};
+
+const PROVIDERS: ProviderConfig[] = Object.entries(PROVIDER_LOOKS).map(([id, look]) => ({
+  id,
+  ...look,
+  ...OWN_KEY_PROVIDERS[id],
+}));
 
 // ---------------------------------------------------------------------------
 // Provider card
@@ -70,22 +59,24 @@ const PROVIDERS: ProviderConfig[] = [
 interface ProviderCardProps {
   config: ProviderConfig;
   keyRecord: KeyRecord | undefined;
-  onSave: (provider: Provider, apiKey: string, modelPreference: string) => Promise<void>;
-  onRemove: (provider: Provider) => Promise<void>;
+  /** Resolves to the route's reason when it refused, else null. */
+  onSave: (provider: string, apiKey: string, modelPreference: string) => Promise<string | null>;
+  onRemove: (provider: string) => Promise<string | null>;
 }
 
 function ProviderCard({ config, keyRecord, onSave, onRemove }: ProviderCardProps) {
   const [apiKey, setApiKey] = useState("");
   const [modelPreference, setModelPreference] = useState(
-    keyRecord?.modelPreference ?? config.models[0],
+    keyRecord?.modelPreference ?? config.models[0].model,
   );
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [confirmation, setConfirmation] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   // Sync model preference when keyRecord changes
   useEffect(() => {
-    setModelPreference(keyRecord?.modelPreference ?? config.models[0]);
+    setModelPreference(keyRecord?.modelPreference ?? config.models[0].model);
   }, [keyRecord, config.models]);
 
   const isConfigured = Boolean(keyRecord);
@@ -95,23 +86,23 @@ function ProviderCard({ config, keyRecord, onSave, onRemove }: ProviderCardProps
     if (!apiKey.trim()) return;
     setSaving(true);
     setConfirmation("");
-    try {
-      await onSave(config.id, apiKey.trim(), modelPreference);
-      setApiKey("");
-      setConfirmation("Key saved");
-      setTimeout(() => setConfirmation(""), 3000);
-    } finally {
-      setSaving(false);
+    setError(null);
+    const refusal = await onSave(config.id, apiKey.trim(), modelPreference);
+    setSaving(false);
+    if (refusal) {
+      setError(refusal);
+      return;
     }
+    setApiKey("");
+    setConfirmation("Key saved");
+    setTimeout(() => setConfirmation(""), 3000);
   }
 
   async function handleRemove() {
     setRemoving(true);
-    try {
-      await onRemove(config.id);
-    } finally {
-      setRemoving(false);
-    }
+    setError(null);
+    setError(await onRemove(config.id));
+    setRemoving(false);
   }
 
   return (
@@ -167,9 +158,9 @@ function ProviderCard({ config, keyRecord, onSave, onRemove }: ProviderCardProps
           onChange={(e) => setModelPreference(e.target.value)}
           className="focus-architectural ghost-border w-full rounded-[var(--radius-sm)] bg-surface-low px-3 py-2 text-sm text-on-surface transition-colors hover:bg-surface-high"
         >
-          {config.models.map((model) => (
-            <option key={model} value={model}>
-              {model}
+          {config.models.map((m) => (
+            <option key={m.model} value={m.model}>
+              {m.label}
             </option>
           ))}
         </select>
@@ -230,6 +221,12 @@ function ProviderCard({ config, keyRecord, onSave, onRemove }: ProviderCardProps
           </span>
         )}
       </div>
+
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -247,50 +244,39 @@ export default function SettingsPage() {
   // Fetch existing keys on mount
   useEffect(() => {
     void (async () => {
-      try {
-        const res = await fetch("/api/settings/keys");
-        if (!res.ok) {
-          setError("Failed to load key settings");
-          return;
-        }
-        const data = (await res.json()) as { keys: KeyRecord[] };
-        setKeys(data.keys);
-      } catch {
-        setError("Network error — please refresh");
-      } finally {
-        setLoading(false);
-      }
+      const result = await requestJson<{ keys: KeyRecord[] }>("/api/settings/keys");
+      if (result.ok) setKeys(result.data.keys);
+      else setError("Could not load your key settings: " + result.error);
+      setLoading(false);
     })();
   }, []);
 
-  async function handleSave(provider: Provider, apiKey: string, modelPreference: string) {
-    const res = await fetch("/api/settings/keys", {
+  async function handleSave(provider: string, apiKey: string, modelPreference: string) {
+    const result = await requestJson("/api/settings/keys", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ provider, apiKey, modelPreference }),
     });
-    if (!res.ok) throw new Error("Save failed");
+    if (!result.ok) return result.error;
 
-    // Refresh keys list
-    const refreshRes = await fetch("/api/settings/keys");
-    if (refreshRes.ok) {
-      const data = (await refreshRes.json()) as { keys: KeyRecord[] };
-      setKeys(data.keys);
-    }
+    const refreshed = await requestJson<{ keys: KeyRecord[] }>("/api/settings/keys");
+    if (refreshed.ok) setKeys(refreshed.data.keys);
+    return null;
   }
 
-  async function handleRemove(provider: Provider) {
-    const res = await fetch("/api/settings/keys", {
+  async function handleRemove(provider: string) {
+    const result = await requestJson("/api/settings/keys", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ provider }),
     });
-    if (!res.ok) throw new Error("Remove failed");
+    if (!result.ok) return result.error;
 
     setKeys((prev) => prev.filter((k) => k.provider !== provider));
+    return null;
   }
 
-  function getKeyRecord(provider: Provider): KeyRecord | undefined {
+  function getKeyRecord(provider: string): KeyRecord | undefined {
     return keys.find((k) => k.provider === provider);
   }
 

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import type { PasswordPolicy } from "@sdmx-surfer/core/internal/password";
 
-export function ChangePasswordForm() {
+export function ChangePasswordForm({ passwordPolicy }: { passwordPolicy: PasswordPolicy }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -19,8 +20,10 @@ export function ChangePasswordForm() {
       setError("New password fields do not match.");
       return;
     }
-    if (newPassword.length < 12) {
-      setError("New password must be at least 12 characters.");
+    if (newPassword.length < passwordPolicy.minLength || newPassword.length > passwordPolicy.maxLength) {
+      setError(
+        "New password must be " + passwordPolicy.minLength + " to " + passwordPolicy.maxLength + " characters.",
+      );
       return;
     }
 
@@ -86,7 +89,7 @@ export function ChangePasswordForm() {
             required
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="at least 12 characters"
+            placeholder={"at least " + passwordPolicy.minLength + " characters"}
             className="focus-architectural w-full rounded-[var(--radius-md)] border border-outline-variant bg-surface-low px-4 py-3 font-mono text-sm text-on-surface placeholder:text-text-muted transition-colors"
           />
         </div>

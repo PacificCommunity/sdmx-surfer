@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { SortableHeader } from "../_components/sortable-header";
 import {
   dateValue,
@@ -9,6 +9,8 @@ import {
 } from "../../../lib/sortable-table";
 import { StatsTile } from "../_components/stats-tile";
 import { formatUsd, formatShortDate } from "../_components/format";
+import { useAdminList } from "../_components/use-admin-list";
+import { AdminError, AdminShimmer } from "../_components/admin-states";
 
 interface CostBreakdownRow {
   model: string | null;
@@ -63,59 +65,28 @@ const USER_COLUMNS: SortableColumn<UserRecord, UserSortKey>[] = [
 const userSearchText = (u: UserRecord): string => u.email + " " + (u.name ?? "");
 
 export default function UsersPage() {
-  const [users, setUsers] = useState<UserRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { rows: users, error, act } = useAdminList<UserRecord>("/api/admin/users", "users");
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
 
   const usersTable = useSortableTable<UserRecord, UserSortKey>({
-    rows: users,
+    rows: users ?? [],
     columns: USER_COLUMNS,
     initialSort: { key: "last_active", dir: "desc" },
     searchText: userSearchText,
   });
 
-  async function fetchUsers(): Promise<void> {
-    const res = await fetch("/api/admin/users");
-    if (!res.ok) return;
-    const data = (await res.json()) as { users: UserRecord[] };
-    setUsers(data.users);
-  }
-
-  useEffect(() => {
-    void (async () => {
-      await fetchUsers();
-      setLoading(false);
-    })();
-  }, []);
-
   async function handleToggleRole(user: UserRecord) {
-    const newRole = user.role === "admin" ? "user" : "admin";
     setTogglingId(user.id);
-    try {
-      await fetch("/api/admin/users/" + user.id, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: newRole }),
-      });
-      await fetchUsers();
-    } finally {
-      setTogglingId(null);
-    }
+    await act("/api/admin/users/" + user.id, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role: user.role === "admin" ? "user" : "admin" }),
+    });
+    setTogglingId(null);
   }
 
-  if (loading) {
-    return (
-      <div className="space-y-4">
-        {[0, 1, 2].map((i) => (
-          <div
-            key={i}
-            className="shimmer ghost-border h-24 rounded-[var(--radius-lg)]"
-          />
-        ))}
-      </div>
-    );
-  }
+  if (users === null) return error ? <AdminError message={error} /> : <AdminShimmer />;
 
   return (
     <section>
@@ -126,6 +97,8 @@ export default function UsersPage() {
         All registered users and their usage statistics. Deleted accounts stay
         listed, marked, so their past use can be reviewed.
       </p>
+
+      {error && <AdminError message={error} />}
 
       {users.length === 0 ? (
         <div className="ghost-border rounded-[var(--radius-lg)] bg-surface-card px-6 py-8 text-center">
