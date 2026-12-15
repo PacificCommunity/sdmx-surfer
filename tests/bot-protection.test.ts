@@ -4,7 +4,7 @@ import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOT_PROTECTED_REQUESTS, startBotProtection } from "@sdmx-surfer/core/internal/bot-protection";
 import { protectRequests } from "@sdmx-surfer/core/bot-protection/vercel-botid";
-import { botProtectionMeta } from "@sdmx-surfer/core/internal/bot-protection-server";
+import { botProtectionMeta } from "@sdmx-surfer/core/internal/deployment-stack";
 import { routeManifests } from "@sdmx-surfer/core/internal/routes/app-routes";
 import type { AppRoutes } from "@sdmx-surfer/core/routes";
 import type { BotProtection } from "@sdmx-surfer/core/stack";

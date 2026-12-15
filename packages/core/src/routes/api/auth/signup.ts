@@ -3,7 +3,7 @@ import { z } from "zod";
 import { and, count, eq, gte } from "drizzle-orm";
 import { db } from "../../../db";
 import { authUsers, authEvents } from "../../../db/schema";
-import { isAutomatedRequest } from "../../../bot-protection-server";
+import { isAutomatedRequest } from "../../../deployment-stack";
 import { checkCsrf } from "../../../csrf";
 import { hashPassword, validatePasswordShape } from "../../../password";
 import { isEmailAdmitted } from "../../../admission";

@@ -2,7 +2,7 @@
 // The browser half attaches its token to these requests (the stack's
 // browserModule, loaded by the app's instrumentation-client.ts, which
 // `surfer routes sync` writes), and their route handlers classify them with
-// isAutomatedRequest() (bot-protection-server.ts). Both halves read this
+// isAutomatedRequest() (deployment-stack.ts). Both halves read this
 // list. Every request listed must be classified by its handler, and every
 // handler that classifies must be listed, or real users are classified as
 // bots (tests/bot-protection.test.ts).

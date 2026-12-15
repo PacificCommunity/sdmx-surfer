@@ -45,7 +45,7 @@ const ALLOWED: ReadonlyArray<{ dir: string; readers: RegExp }> = [
     // gateway client, the catalogue index and coverage caches, and the
     // stack's services (the platform model, outgoing email, the bot check).
     readers:
-      /^(profile\/(index|agent)\.ts|deployment(-stack)?\.ts|routes\/.*|auth\.ts|mcp-client\.ts|embeddings\.ts|dataflow-names\.ts|coverage\/load\.ts|model-router\.ts|send-email\.ts|bot-protection-server\.ts)$/,
+      /^(profile\/(index|agent)\.ts|deployment(-stack)?\.ts|routes\/.*|auth\.ts|mcp-client\.ts|embeddings\.ts|dataflow-names\.ts|coverage\/load\.ts|model-router\.ts)$/,
   },
   { dir: "packages/ui/src", readers: /^(pages\/.*|components\/root-layout\.tsx)$/ },
   ...(SNAPSHOTS_PRESENT ? [{ dir: "packages/country-snapshots/src", readers: /^(routes\/.*|pages\/.*)$/ }] : []),

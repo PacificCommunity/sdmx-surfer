@@ -1,5 +1,5 @@
 import { brandThemeCss } from "@sdmx-surfer/core/internal/brand-tokens";
-import { botProtectionMeta } from "@sdmx-surfer/core/internal/bot-protection-server";
+import { botProtectionMeta } from "@sdmx-surfer/core/internal/deployment-stack";
 import { DEPLOYMENT_PROXIED_HOST_NAMES } from "@sdmx-surfer/core/internal/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import { BRAND_GOOGLE_FONTS_HREF } from "../lib/brand-theme";

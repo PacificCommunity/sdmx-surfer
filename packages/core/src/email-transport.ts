@@ -7,7 +7,7 @@
 //           smtps://… for implicit TLS on 465)
 //   log     printed to the server console, for local development only
 //
-// Core sends through whichever the deployment runs (send-email.ts), from
+// Core sends through whichever the deployment runs (sendEmail, deployment-stack.ts), from
 // EMAIL_FROM. Receiving mail (the email-proof webhook) is a separate matter
 // and stays on Resend; see email-proof.ts.
 //

@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { botProtectionChoice, databaseChoice, emailChoice, modelRouteChoice } from "@sdmx-surfer/core/internal/stack";
 import { stackBotProtection, stackEmail, stackModels } from "@sdmx-surfer/core/internal/stack-adapters";
-import { botProtectionMeta, isAutomatedRequest } from "@sdmx-surfer/core/internal/bot-protection-server";
-import { deploymentModels } from "@sdmx-surfer/core/internal/deployment-stack";
+import { botProtectionMeta, deploymentModels, emailDelivers, isAutomatedRequest } from "@sdmx-surfer/core/internal/deployment-stack";
 import { checkEnvironment } from "@sdmx-surfer/core/internal/environment-check";
-import { emailDelivers } from "@sdmx-surfer/core/internal/send-email";
 import { defineStack, directModels, noBotProtection, smtpEmail } from "@sdmx-surfer/core/stack";
 import type { ModelGateway, SurferStack } from "@sdmx-surfer/core/stack";
 import { stack as REFERENCE_STACK } from "../apps/reference/surfer.stack";

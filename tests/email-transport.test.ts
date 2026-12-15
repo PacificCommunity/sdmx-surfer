@@ -51,7 +51,7 @@ vi.mock("@sdmx-surfer/core/internal/db", async () => {
 });
 
 import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "@sdmx-surfer/core/internal/magic-link-email";
-import { emailDelivers, sendEmail } from "@sdmx-surfer/core/internal/send-email";
+import { emailDelivers, sendEmail } from "@sdmx-surfer/core/internal/deployment-stack";
 import { profile } from "@sdmx-surfer/core/profile";
 import { POST as invite } from "@sdmx-surfer/core/routes/api/admin/invites";
 
