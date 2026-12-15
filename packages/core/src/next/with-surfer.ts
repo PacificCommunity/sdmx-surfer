@@ -28,8 +28,7 @@ import {
   SAME_ORIGIN_FRAME_ANCESTORS,
 } from "../content-security-policy";
 import { createDeployment } from "../deployment-config";
-import { appModuleAliases, appModules, appPackages } from "../routes/app-routes";
-import { checkPluginRoutes } from "../routes/plugin-routes";
+import { appModuleAliases, appModules, appPackages, checkPluginRoutes } from "../routes/app-routes";
 import type { SurferProfile } from "../profile/types";
 import type { AppRoutes } from "../routes/types";
 

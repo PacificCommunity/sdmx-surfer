@@ -4,7 +4,7 @@
 // with the app's profile in next.config.ts, so a plugin written for another
 // contract version, or two plugins claiming one id, fail the build rather
 // than a page. A plugin reaches the app twice, in profile.plugins and in its
-// extension in surfer.routes.ts, so checkPluginRoutes (../routes) checks the
+// extension in surfer.routes.ts, so checkPluginRoutes (../routes/app-routes.ts) checks the
 // extension's declaration with checkPlugin too.
 
 import { PLUGIN_API_VERSION, type SurferPlugin } from "./types";

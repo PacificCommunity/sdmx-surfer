@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { primaryCategoryIcon } from "@sdmx-surfer/core/internal/category-icons";
-import { frameworkEntry, isFramework, isTopic, topicBadgeColors } from "@sdmx-surfer/core/internal/catalogue-taxonomy";
+import { frameworkEntry, isFramework, isTopic, primaryCategoryIcon, topicBadgeColors } from "@sdmx-surfer/core/internal/catalogue-taxonomy";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 import { useParams } from "next/navigation";

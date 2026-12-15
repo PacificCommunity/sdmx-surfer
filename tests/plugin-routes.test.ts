@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { proxyMatcher } from "@sdmx-surfer/core/internal/cli/routes";
-import { checkPluginRoutes } from "@sdmx-surfer/core/internal/routes/plugin-routes";
+import { checkPluginRoutes } from "@sdmx-surfer/core/internal/routes/app-routes";
 import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { withSurfer } from "@sdmx-surfer/core/next/with-surfer";
 import { PLUGIN_API_VERSION, type SurferPlugin } from "@sdmx-surfer/core/plugin";

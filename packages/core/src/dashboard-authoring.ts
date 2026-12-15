@@ -181,6 +181,7 @@ export function dashboardToolConfigSchema(mapPresets: readonly MapPreset[]) {
 type NativeVisualConfig = z.infer<typeof visualConfigSchema>;
 type NativeDashboardConfig = z.infer<typeof dashboardConfigSchema>;
 type NoteIntent = z.infer<typeof noteIntentSchema>;
+type CommonVisual = z.infer<typeof commonVisualSchema>;
 type KpiIntent = z.infer<typeof kpiIntentSchema>;
 type TableIntent = z.infer<typeof tableIntentSchema>;
 type ChartIntent = z.infer<typeof chartIntentSchema>;
@@ -206,6 +207,31 @@ function toTextConfig(
   return { text: value };
 }
 
+/**
+ * The fields every intent visual compiles the same way (commonVisualSchema).
+ * A note's body is its `note`, the text the library shows under the title.
+ */
+function commonFields(
+  intent: CommonVisual,
+  type: NativeVisualConfig["type"],
+  note: CommonVisual["note"] = intent.note,
+) {
+  return {
+    id: intent.id,
+    type,
+    colSize: intent.colSize,
+    title: toTextConfig(intent.title),
+    subtitle: toTextConfig(intent.subtitle),
+    note: toTextConfig(note),
+    frame: intent.frame,
+    adaptiveTextSize: intent.adaptiveTextSize,
+    download: intent.download,
+    dataLink: intent.dataLink,
+    metadataLink: intent.metadataLink,
+    extraOptions: intent.extraOptions,
+  };
+}
+
 function ensureAllDimensions(url: string): string {
   try {
     const parsed = new URL(url);
@@ -223,35 +249,13 @@ function ensureAllDimensions(url: string): string {
 
 function compileNote(intent: NoteIntent): NativeVisualConfig {
   return {
-    id: intent.id,
-    type: "note",
-    colSize: intent.colSize,
-    title: toTextConfig(intent.title),
-    subtitle: toTextConfig(intent.subtitle),
-    note: toTextConfig(intent.body),
-    frame: intent.frame,
-    adaptiveTextSize: intent.adaptiveTextSize,
-    download: intent.download,
-    dataLink: intent.dataLink,
-    metadataLink: intent.metadataLink,
-    extraOptions: intent.extraOptions,
+    ...commonFields(intent, "note", intent.body),
   };
 }
 
 function compileKpi(intent: KpiIntent): NativeVisualConfig {
   return {
-    id: intent.id,
-    type: "value",
-    colSize: intent.colSize,
-    title: toTextConfig(intent.title),
-    subtitle: toTextConfig(intent.subtitle),
-    note: toTextConfig(intent.note),
-    frame: intent.frame,
-    adaptiveTextSize: intent.adaptiveTextSize,
-    download: intent.download,
-    dataLink: intent.dataLink,
-    metadataLink: intent.metadataLink,
-    extraOptions: intent.extraOptions,
+    ...commonFields(intent, "value"),
     xAxisConcept: intent.valueConcept ?? DEFAULT_VALUE_CONCEPT,
     data: ensureAllDimensions(intent.dataUrl),
     unit: intent.unit,
@@ -262,18 +266,7 @@ function compileKpi(intent: KpiIntent): NativeVisualConfig {
 function compileTable(intent: TableIntent): NativeVisualConfig {
   const urls = Array.isArray(intent.dataUrl) ? intent.dataUrl : [intent.dataUrl];
   return {
-    id: intent.id,
-    type: "table",
-    colSize: intent.colSize,
-    title: toTextConfig(intent.title),
-    subtitle: toTextConfig(intent.subtitle),
-    note: toTextConfig(intent.note),
-    frame: intent.frame,
-    adaptiveTextSize: intent.adaptiveTextSize,
-    download: intent.download,
-    dataLink: intent.dataLink,
-    metadataLink: intent.metadataLink,
-    extraOptions: intent.extraOptions,
+    ...commonFields(intent, "table"),
     xAxisConcept: intent.xAxis,
     data: urls.length === 1 ? ensureAllDimensions(urls[0]) : urls.map(ensureAllDimensions),
     ...(intent.seriesBy ? { legend: { concept: intent.seriesBy } } : {}),
@@ -319,17 +312,7 @@ function compileChart(intent: ChartIntent): NativeVisualConfig {
     : ensureAllDimensions(intent.dataUrl);
 
   return {
-    id: intent.id,
-    type: intent.chartType,
-    colSize: intent.colSize,
-    title: toTextConfig(intent.title),
-    subtitle: toTextConfig(intent.subtitle),
-    note: toTextConfig(intent.note),
-    frame: intent.frame,
-    adaptiveTextSize: intent.adaptiveTextSize,
-    download: intent.download,
-    dataLink: intent.dataLink,
-    metadataLink: intent.metadataLink,
+    ...commonFields(intent, intent.chartType),
     extraOptions,
     xAxisTitle: toTextConfig(intent.categoryAxisTitle),
     yAxisTitle: toTextConfig(intent.axisTitle),
@@ -391,18 +374,7 @@ function compileMap(intent: MapIntent, mapPresets: readonly MapPreset[]): Native
     "}";
 
   return {
-    id: intent.id,
-    type: "map",
-    colSize: intent.colSize,
-    title: toTextConfig(intent.title),
-    subtitle: toTextConfig(intent.subtitle),
-    note: toTextConfig(intent.note),
-    frame: intent.frame,
-    adaptiveTextSize: intent.adaptiveTextSize,
-    download: intent.download,
-    dataLink: intent.dataLink,
-    metadataLink: intent.metadataLink,
-    extraOptions: intent.extraOptions,
+    ...commonFields(intent, "map"),
     xAxisConcept: intent.geoDimension,
     colorScheme: intent.colorScheme ?? "Blues",
     data: mapData,

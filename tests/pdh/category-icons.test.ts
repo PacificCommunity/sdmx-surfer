@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import {
   categoryIconPath,
   primaryCategoryIcon,
-} from "@sdmx-surfer/core/internal/category-icons";
+} from "@sdmx-surfer/core/internal/catalogue-taxonomy";
 import { profile } from "@sdmx-surfer/core/profile";
 
 const { catalogue } = profile;

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { primaryCategoryIcon } from "@sdmx-surfer/core/internal/category-icons";
 import Link from "next/link";
 import { AppHeader } from "../../components/app-header";
 import { AppFooter } from "../../components/app-footer";
@@ -12,6 +11,7 @@ import {
   frameworkEntry,
   isFramework,
   isTopic,
+  primaryCategoryIcon,
   topicBadgeColors,
 } from "@sdmx-surfer/core/internal/catalogue-taxonomy";
 
@@ -66,7 +66,7 @@ function DataflowCard({ df }: { df: Dataflow }) {
       {/* Category badges, with the Pacific Data Hub pictogram for the domain
           where one exists. Only five of the ten categories have a pictogram
           that honestly means them, so this is absent more often than not; see
-          @sdmx-surfer/core/category-icons. The badges stay because the pictograms cover
+          @sdmx-surfer/core/catalogue-taxonomy. The badges stay because the pictograms cover
           subjects only, not the SDG/BP50/NMDI frameworks. */}
       {(topics.length > 0 || devFrameworks.length > 0) && (
         <div className="mb-2.5 flex flex-wrap items-center gap-1">

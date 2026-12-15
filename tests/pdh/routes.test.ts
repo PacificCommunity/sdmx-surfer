@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkRoutes, proxyMatcher } from "@sdmx-surfer/core/internal/cli/routes";
 import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { withSurfer } from "@sdmx-surfer/core/next/with-surfer";
-import { checkPluginRoutes } from "@sdmx-surfer/core/internal/routes/plugin-routes";
+import { checkPluginRoutes } from "@sdmx-surfer/core/internal/routes/app-routes";
 import { profile } from "@sdmx-surfer/core/profile";
 import type { AppRoutes } from "@sdmx-surfer/core/routes";
 import { ROUTES as PDH_ROUTES } from "../../surfer.routes";
