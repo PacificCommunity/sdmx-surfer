@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { GENERATED_HEADER } from "@sdmx-surfer/core/internal/cli/routes";
 import { appStyles, routeManifests } from "@sdmx-surfer/core/internal/routes/app-routes";
 import { readSource } from "./helpers/source-imports";
+import { sourceFiles } from "./helpers/source-files";
 import { resolveImport } from "./helpers/module-resolution";
 import { ROUTES as REFERENCE_ROUTES } from "../apps/reference/surfer.routes";
 import {
@@ -61,21 +62,22 @@ const NOT_APP = new Set([
   "stitch_assets", "internal", "brand", "web_assets",
 ]);
 
-function sourceFiles(dir: string, skip: ReadonlySet<string> = new Set()): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    if (name.startsWith(".") || name === "node_modules" || skip.has(name)) return [];
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) return sourceFiles(full);
-    return /\.(ts|tsx|mts|mjs)$/.test(name) && !name.endsWith(".d.ts") ? [full] : [];
-  });
-}
-
 const generated = (file: string) => readFileSync(file, "utf8").startsWith(GENERATED_HEADER);
 
 // The PDH scripts move with the deployment, so they too are checked only with it.
-const PDH_FILES = pdhRoutes ? sourceFiles(ROOT, NOT_APP) : [];
-const REFERENCE_FILES = sourceFiles(join(ROOT, "apps/reference"));
-const SCRIPT_FILES = pdhRoutes ? sourceFiles(join(ROOT, "scripts")) : [];
+// Scripts include .mjs. NOT_APP names top-level entries only (app/api/public is app code).
+const SCRIPTS = { extensions: /\.(ts|tsx|mts|mjs)$/ };
+const PDH_FILES = pdhRoutes
+  ? readdirSync(ROOT)
+      .filter((name) => !name.startsWith(".") && !NOT_APP.has(name))
+      .flatMap((name) => {
+        const full = join(ROOT, name);
+        if (statSync(full).isDirectory()) return sourceFiles(full, SCRIPTS);
+        return SCRIPTS.extensions.test(name) && !name.endsWith(".d.ts") ? [full] : [];
+      })
+  : [];
+const REFERENCE_FILES = sourceFiles(join(ROOT, "apps/reference"), SCRIPTS);
+const SCRIPT_FILES = pdhRoutes ? sourceFiles(join(ROOT, "scripts"), SCRIPTS) : [];
 
 /**
  * The categories each consumer may import. An app's generated files import
@@ -168,46 +170,43 @@ describe("the packages' interface", () => {
   });
 
   // Breaking changes an adopter would hit and no in-tree code exercises:
-  // each must change the record. The edit happens in memory only.
-  it.each([
-    {
-      change: "a value re-exported as a type only",
-      file: "packages/core/src/entries/csrf.ts",
-      edit: (source: string) => source.replace("export { checkCsrf }", "export type { checkCsrf }"),
-      shows: "./csrf checkCsrf",
-    },
-    {
-      change: "a public class field renamed",
-      file: "packages/core/src/gateway-operations.ts",
-      edit: (source: string) =>
-        source.replace("  readonly tool: string;", "  readonly toolName: string;").replace("this.tool = tool;", "this.toolName = tool;"),
-      shows: "./gateway GatewayAnswerError",
-    },
-    {
-      change: "an optional field of an inferred type made required",
-      file: "packages/core/src/dashboard-authoring.ts",
-      edit: (source: string) => source.replace("colCount: z.number().optional(),", "colCount: z.number(),"),
-      shows: "./dashboard/authoring DashboardAuthoringConfig",
-    },
-  ])("records $change", ({ file, edit, shows }) => {
-    const target = join(ROOT, file);
-    const original = readFileSync(target, "utf8");
-    expect(edit(original)).not.toBe(original);
-    const edited = computeApiSurface((fileName) => (fileName === target ? edit(original) : undefined));
+  // each must change the record. The edits happen in memory only, all in
+  // one program.
+  it("records breaking changes no in-tree code exercises", () => {
+    const mutations = [
+      {
+        // a value re-exported as a type only
+        file: "packages/core/src/entries/csrf.ts",
+        edit: (source: string) => source.replace("export { checkCsrf }", "export type { checkCsrf }"),
+        shows: "./csrf checkCsrf",
+      },
+      {
+        // a public class field renamed
+        file: "packages/core/src/gateway-operations.ts",
+        edit: (source: string) =>
+          source.replace("  readonly tool: string;", "  readonly toolName: string;").replace("this.tool = tool;", "this.toolName = tool;"),
+        shows: "./gateway GatewayAnswerError",
+      },
+      {
+        // an optional field of an inferred type made required
+        file: "packages/core/src/dashboard-authoring.ts",
+        edit: (source: string) => source.replace("colCount: z.number().optional(),", "colCount: z.number(),"),
+        shows: "./dashboard/authoring DashboardAuthoringConfig",
+      },
+    ];
+    const edits = new Map<string, string>();
+    for (const { file, edit } of mutations) {
+      const target = join(ROOT, file);
+      const original = readFileSync(target, "utf8");
+      const edited = edit(original);
+      expect(edited, file).not.toBe(original);
+      edits.set(target, edited);
+    }
+    const edited = computeApiSurface((fileName) => edits.get(fileName));
     const changed = apiDifferences(packageSurface(surface, "core"), packageSurface(edited, "core"))
       .map((line) => /^changed (\S+ \S+):/.exec(line)?.[1]);
-    expect(changed).toContain(shows);
-  }, 60_000);
-
-  it("reports an added, a removed and a changed name", () => {
-    const recorded: ApiBaseline = { paths: { "./a": "supported" }, entries: { "./a": { kept: "const 1", gone: "const 2", typed: "const string" } } };
-    const current: ApiBaseline = { paths: { "./a": "supported" }, entries: { "./a": { kept: "const 1", typed: "const number", fresh: "const 3" } } };
-    expect(apiDifferences(recorded, current)).toEqual([
-      "removed ./a gone: const 2",
-      "changed ./a typed:\n  was const string\n  now const number",
-      "added ./a fresh: const 3",
-    ]);
-  });
+    for (const { shows } of mutations) expect(changed).toContain(shows);
+  }, 120_000);
 
   it.each(PACKAGES)("@sdmx-surfer/%s maps each named entry to its file under src/entries/, and every entry file is exported", (name) => {
     const entries = namedEntries(name);

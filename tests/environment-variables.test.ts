@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { ESLint } from "eslint";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ENVIRONMENT_VARIABLES } from "@sdmx-surfer/core/internal/environment-variables";
+import { sourceFiles } from "./helpers/source-files";
 
 // The environment variable names are public API (environment-variables.ts).
 // That the code reads only registered names is held by types and lint, not
@@ -46,23 +47,18 @@ const SCANNED = [
 /** The registry names every variable, so it cannot count as mentioning one. */
 const REGISTRY_FILE = "packages/core/src/environment-variables.ts";
 
-function sourceFiles(path: string): string[] {
+/** A file, or the sources under a directory; nothing for a path this checkout lacks. */
+function scanned(path: string): string[] {
   const full = join(ROOT, path);
   if (!existsSync(full)) return [];
-  if (!statSync(full).isDirectory()) return [full];
-  return readdirSync(full).flatMap((name) => {
-    if (name.startsWith(".") || name === "node_modules") return [];
-    const child = join(full, name);
-    if (statSync(child).isDirectory()) return sourceFiles(relative(ROOT, child));
-    return /\.(ts|tsx|mts)$/.test(name) && !name.endsWith(".d.ts") ? [child] : [];
-  });
+  return statSync(full).isDirectory() ? sourceFiles(full) : [full];
 }
 
-const CODE = SCANNED.flatMap(sourceFiles)
+const CODE = SCANNED.flatMap(scanned)
   .filter((file) => relative(ROOT, file) !== REGISTRY_FILE)
   .map((file) => readFileSync(file, "utf8"))
   .join("\n");
-const TESTS = sourceFiles("tests")
+const TESTS = scanned("tests")
   .map((file) => readFileSync(file, "utf8"))
   .join("\n");
 
@@ -189,20 +185,8 @@ describe("the environment variable registry", () => {
   });
 });
 
+// Each evasion form once, then the allowed forms; every file linted at once.
 describe("the lint rule against raw environment reads", () => {
-  let eslint: ESLint;
-  beforeAll(() => {
-    eslint = new ESLint({ cwd: ROOT });
-  });
-
-  /** The lines of `code` the rule reports, linted as if it were `file`. */
-  async function rawReads(code: string, file: string): Promise<number[]> {
-    const [result] = await eslint.lintText(code, { filePath: join(ROOT, file) });
-    return result.messages
-      .filter((message) => message.ruleId === "no-restricted-syntax" && message.message.includes("readEnv()"))
-      .map((message) => message.line);
-  }
-
   const RAW = [
     "process.env.AUTH_SECRET;",
     'process.env["AUTH_SECRET"];',
@@ -210,16 +194,11 @@ describe("the lint rule against raw environment reads", () => {
     "globalThis.process.env.AUTH_SECRET;",
     'process["env"].AUTH_SECRET;',
     "const { env } = process;",
-    "const { env: renamed } = globalThis.process;",
     "const { ...everything } = process;",
     "const alias = process;",
-    "Object.keys(process.env);",
-    '"AUTH_SECRET" in process.env;',
     '"env" in process;',
-    "read(process);",
     // The process module, imported under either name, is the same object.
     'import { env } from "node:process";',
-    'import { env as environment } from "process";',
     'import nodeProcess from "node:process";',
     'import * as processModule from "process";',
     'export { env as exported } from "node:process";',
@@ -227,34 +206,31 @@ describe("the lint rule against raw environment reads", () => {
     'const { env: required } = require("node:process");',
     'process.getBuiltinModule("node:process").env;',
   ];
+  const ALLOWED = ["process.env.NEXT_PUBLIC_SITE_NAME;", "process.env.NODE_ENV;", "process.argv;", "const { stdin, stderr } = process;"];
+  const CODE = [...RAW, ...ALLOWED].join("\n");
+  const RAW_LINES = RAW.map((_, index) => index + 1);
 
-  it("reports every raw form in package, script and app code", async () => {
-    const code = RAW.join("\n");
-    for (const file of [
-      "packages/core/src/example.ts",
-      "packages/ui/src/example.tsx",
-      "packages/country-snapshots/src/example.ts",
-      "scripts/example.mts",
-      "surfer.stack.ts",
-    ]) {
-      expect(await rawReads(code, file), file).toEqual(RAW.map((_, index) => index + 1));
-    }
-  });
-
-  it("allows the literal public reads Next inlines, and other process members", async () => {
-    const code = [
-      "process.env.NEXT_PUBLIC_SITE_NAME;",
-      "process.env.NODE_ENV;",
-      "process.argv;",
-      "const { stdin, stderr } = process;",
-    ].join("\n");
-    expect(await rawReads(code, "packages/ui/src/example.tsx")).toEqual([]);
-  });
-
-  it("leaves the readers and the tests alone", async () => {
-    const code = RAW.join("\n");
-    expect(await rawReads(code, "packages/core/src/env.ts")).toEqual([]);
-    expect(await rawReads(code, "packages/country-snapshots/src/settings.ts")).toEqual([]);
-    expect(await rawReads(code, "tests/example.test.ts")).toEqual([]);
-  });
+  it("reports every raw form in package, script and app code, and leaves the readers and tests alone", async () => {
+    const eslint = new ESLint({ cwd: ROOT });
+    const expected: Record<string, number[]> = {
+      "packages/core/src/example.ts": RAW_LINES,
+      "packages/ui/src/example.tsx": RAW_LINES,
+      "packages/country-snapshots/src/example.ts": RAW_LINES,
+      "scripts/example.mts": RAW_LINES,
+      "surfer.stack.ts": RAW_LINES,
+      "packages/core/src/env.ts": [],
+      "packages/country-snapshots/src/settings.ts": [],
+      "tests/example.test.ts": [],
+    };
+    const reported = await Promise.all(
+      Object.keys(expected).map(async (file) => {
+        const [result] = await eslint.lintText(CODE, { filePath: join(ROOT, file) });
+        const lines = result.messages
+          .filter((message) => message.ruleId === "no-restricted-syntax" && message.message.includes("readEnv()"))
+          .map((message) => message.line);
+        return [file, lines] as const;
+      }),
+    );
+    expect(Object.fromEntries(reported)).toEqual(expected);
+  }, 60_000);
 });

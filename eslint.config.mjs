@@ -231,8 +231,8 @@ export default [
   {
     // Package boundaries, as they will be once the packages are their own
     // repositories: a package imports no app file and no package above it.
-    // Core imports neither UI nor a plugin; UI imports no plugin. Mirrored by
-    // tests/package-boundaries.test.ts.
+    // Core imports neither UI nor a plugin; UI imports no plugin. Relative
+    // paths that leave a package are checked by tests/package-boundaries.test.ts.
     files: ["packages/core/**/*.{ts,tsx}"],
     rules: {
       "@typescript-eslint/no-restricted-imports": [

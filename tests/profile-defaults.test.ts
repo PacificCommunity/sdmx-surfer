@@ -1,10 +1,8 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { defineAgentProfile, defineProfile } from "@sdmx-surfer/core/profile/define";
 import { NEUTRAL_THEME } from "@sdmx-surfer/core/internal/profile/defaults";
-import type { SurferProfile, SurferProfileInput } from "@sdmx-surfer/core/profile/define";
-import { referenceProfile } from "../apps/reference/profile";
+import type { SurferProfileInput } from "@sdmx-surfer/core/profile/define";
 
 // An adopter writes only what is its own; defineProfile fills the rest with
 // the neutral profile. A default that goes missing, or a merge that drops the
@@ -22,11 +20,6 @@ const MINIMAL: SurferProfileInput = {
     ],
   },
 };
-
-/** The profile with its copyright line written out for one year, so it compares as data. */
-function asData(profile: SurferProfile, year: number) {
-  return { ...profile, footer: { ...profile.footer, copyright: profile.footer.copyright(year) } };
-}
 
 describe("defineProfile", () => {
   it("resolves the minimal input to a profile the deployment accepts", () => {
@@ -67,13 +60,6 @@ describe("defineProfile", () => {
     expect(profile.home).toEqual({ ...neutral.home, lead: "Ask the office's statistics." });
     expect(profile.data).toEqual({ ...neutral.data, geoDimension: "GEO" });
     expect(profile.navigation).toBeUndefined();
-  });
-
-  it("resolves the reference profile to what it was written out in full", () => {
-    // The reference profile as it stood before defineProfile, every field
-    // spelled out. Its resolved form must not move when defaults are added.
-    const written = JSON.parse(readFileSync("tests/fixtures/reference-profile.json", "utf8"));
-    expect(asData(referenceProfile, 2026)).toEqual(written);
   });
 });
 

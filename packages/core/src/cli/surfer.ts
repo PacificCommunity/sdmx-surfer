@@ -73,6 +73,8 @@ import type { StackReport } from "../environment-check";
 import type { SurferProfile } from "../profile/types";
 import type { AppRoutes } from "../routes/types";
 import { checkRoutes, syncRoutes } from "./routes";
+import { parseSurferArguments, UsageError } from "./surfer-arguments";
+import type { Flags } from "./surfer-arguments";
 
 const USAGE = [
   "Usage:",
@@ -88,8 +90,6 @@ const USAGE = [
   "  surfer api-keys reencrypt [--apply]",
   "  surfer retention run",
 ].join("\n");
-
-class UsageError extends Error {}
 
 /** One of the app's modules, located at run time: a static import cannot name it. */
 async function appExport<T>(appDir: string, file: string, name: string): Promise<T> {
@@ -198,7 +198,6 @@ async function check(appDir: string, withEnvironment: boolean, production: boole
 }
 
 async function routesCommand(appDir: string, command: string | undefined): Promise<number> {
-  if (command !== "sync" && command !== "check") throw new UsageError();
   const routes = await appExport<AppRoutes>(appDir, "surfer.routes.ts", "ROUTES");
   const stack = await appStack(appDir);
   if (command === "check") return reportRouteDifferences(appDir, routes, stack) > 0 ? 1 : 0;
@@ -210,7 +209,6 @@ async function routesCommand(appDir: string, command: string | undefined): Promi
 }
 
 async function dbCommand(command: string | undefined): Promise<number> {
-  if (command !== "status" && command !== "migrate") throw new UsageError();
   const database = databaseChoice(processEnvironment());
   if (database.url === null) throw new Error("No database: set DATABASE_URL (or POSTGRES_URL).");
   console.log("database: " + describeDatabase(database));
@@ -287,7 +285,6 @@ async function usersCommand(command: string | undefined, operands: string[], fla
   const accounts = await import("../user-accounts");
 
   if (command === "list") {
-    if (operands.length > 0) throw new UsageError();
     const users = await accounts.listUsers();
     for (const user of users) {
       const state = [
@@ -302,7 +299,6 @@ async function usersCommand(command: string | undefined, operands: string[], fla
     return 0;
   }
 
-  if (operands.length !== 1) throw new UsageError();
   const email = accounts.operatorEmail(operands[0]);
 
   if (command === "add") {
@@ -326,17 +322,13 @@ async function usersCommand(command: string | undefined, operands: string[], fla
     console.log("under 'Sign in with a password instead'.");
     return 0;
   }
-  if (command === "admin") {
-    const revoke = flags.has("--revoke");
-    await accounts.setUserRole({ email }, revoke ? "user" : "admin", "operator");
-    console.log(email + (revoke ? " is no longer an administrator." : " is an administrator."));
-    return 0;
-  }
-  throw new UsageError();
+  const revoke = flags.has("--revoke");
+  await accounts.setUserRole({ email }, revoke ? "user" : "admin", "operator");
+  console.log(email + (revoke ? " is no longer an administrator." : " is an administrator."));
+  return 0;
 }
 
-async function retentionCommand(command: string | undefined): Promise<number> {
-  if (command !== "run") throw new UsageError();
+async function retentionCommand(): Promise<number> {
   // Imported here, after the environment loads: db binds its connection on load.
   const { runRetention } = await import("../retention");
   const counts = await runRetention();
@@ -344,8 +336,7 @@ async function retentionCommand(command: string | undefined): Promise<number> {
   return 0;
 }
 
-async function traineesCommand(appDir: string, command: string | undefined, operands: string[]): Promise<number> {
-  if ((command !== "list" && command !== "park" && command !== "delete") || operands.length > 0) throw new UsageError();
+async function traineesCommand(appDir: string, command: string | undefined): Promise<number> {
   const { site } = await appExport<SurferProfile>(appDir, CORE_APP_MODULES["@sdmx-surfer/profile"], "profile");
   // Imported here, after the environment loads: db binds its connection on load.
   const trainees = await import("../trainee-accounts");
@@ -372,10 +363,9 @@ async function traineesCommand(appDir: string, command: string | undefined, oper
   return 0;
 }
 
-async function emailCommand(appDir: string, command: string | undefined, operands: string[], flags: Flags): Promise<number> {
-  if (command !== "test" || operands.length === 0) throw new UsageError();
-  const from = flagValue(flags, "--from=");
-  const origin = flagValue(flags, "--origin=");
+async function emailCommand(appDir: string, operands: string[], flags: Flags): Promise<number> {
+  const from = flags.get("--from=");
+  const origin = flags.get("--origin=");
   // The addresses as `users` reads them. Imported here, after the
   // environment loads, as everywhere: user-accounts binds db on load.
   const { operatorEmail } = await import("../user-accounts");
@@ -389,8 +379,7 @@ async function emailCommand(appDir: string, command: string | undefined, operand
   return results.some(({ error }) => error !== null) ? 1 : 0;
 }
 
-async function apiKeysCommand(command: string | undefined, operands: string[], flags: Flags): Promise<number> {
-  if (command !== "reencrypt" || operands.length > 0) throw new UsageError();
+async function apiKeysCommand(flags: Flags): Promise<number> {
   const env = processEnvironment();
   if (!env.ENCRYPTION_SECRET) throw new Error("ENCRYPTION_SECRET is not set.");
   if (!env.ENCRYPTION_SECRET_PREVIOUS) {
@@ -444,29 +433,6 @@ async function builtCheck(appDir: string, distDir: string): Promise<number> {
   return 0;
 }
 
-// A flag by name ("--admin"), or with its value for one that takes a value
-// ("--from=" → the sender).
-type Flags = ReadonlyMap<string, string>;
-
-// The flags each command accepts, a name ending in "=" taking a value;
-// anything else is a usage error rather than silently ignored (a mistyped
-// --admin must not invite a plain user).
-const FLAGS: Readonly<Record<string, readonly string[]>> = {
-  check: ["--env", "--gateway", "--probe", "--built", "--built="],
-  "users add": ["--admin"],
-  "users password": ["--generate"],
-  "users admin": ["--revoke"],
-  "email test": ["--from=", "--origin="],
-  "api-keys reencrypt": ["--apply"],
-};
-
-/** A value flag's value, or undefined without it; an empty value is a usage error. */
-function flagValue(flags: Flags, name: string): string | undefined {
-  const value = flags.get(name);
-  if (value === "") throw new UsageError();
-  return value;
-}
-
 async function main(args: readonly string[]): Promise<number> {
   const appDir = process.cwd();
   const production = readEnv("NODE_ENV") === "production";
@@ -479,22 +445,11 @@ async function main(args: readonly string[]): Promise<number> {
       (production ? "" : " (NODE_ENV=production reads production's)"),
   );
 
-  const words = args.filter((arg) => !arg.startsWith("--"));
-  const flags: Flags = new Map(
-    args
-      .filter((arg) => arg.startsWith("--"))
-      .map((arg) => (arg.includes("=") ? [arg.slice(0, arg.indexOf("=") + 1), arg.slice(arg.indexOf("=") + 1)] : [arg, ""])),
-  );
-  const [group, command, ...operands] = words;
-  const allowed = FLAGS[group === "check" ? group : group + " " + command] ?? [];
-
   try {
-    if ([...flags.keys()].some((flag) => !allowed.includes(flag))) throw new UsageError();
+    const { group, command, operands, flags } = parseSurferArguments(args);
     switch (group) {
       case "check": {
-        if (command !== undefined) throw new UsageError();
-        if (flags.has("--probe") && !flags.has("--gateway")) throw new UsageError();
-        const builtDir = flagValue(flags, "--built=") ?? (flags.has("--built") ? ".next" : undefined);
+        const builtDir = flags.get("--built=") ?? (flags.has("--built") ? ".next" : undefined);
         let status = await check(appDir, flags.has("--env"), production);
         if (flags.has("--gateway")) status = Math.max(status, await gatewayCheck(appDir, flags.has("--probe")));
         if (builtDir !== undefined) status = Math.max(status, await builtCheck(appDir, builtDir));
@@ -507,13 +462,13 @@ async function main(args: readonly string[]): Promise<number> {
       case "users":
         return await usersCommand(command, operands, flags);
       case "trainees":
-        return await traineesCommand(appDir, command, operands);
+        return await traineesCommand(appDir, command);
       case "email":
-        return await emailCommand(appDir, command, operands, flags);
+        return await emailCommand(appDir, operands, flags);
       case "api-keys":
-        return await apiKeysCommand(command, operands, flags);
+        return await apiKeysCommand(flags);
       case "retention":
-        return await retentionCommand(command);
+        return await retentionCommand();
       default:
         throw new UsageError();
     }

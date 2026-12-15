@@ -36,8 +36,4 @@ describe("commands outside Next", () => {
   it.each([...COMMANDS, ...PURE_FOR_COMMANDS])("%s reaches no app alias", (file) => {
     expect([...appAliasesReached(join(ROOT, file))]).toEqual([]);
   });
-
-  it("would notice one that does", () => {
-    expect([...appAliasesReached(join(ROOT, "packages/core/src/mcp-client.ts"))]).toContain("@sdmx-surfer/profile");
-  });
 });

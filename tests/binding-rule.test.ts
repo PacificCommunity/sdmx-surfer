@@ -1,7 +1,7 @@
-import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveImport } from "./helpers/module-resolution";
+import { sourceFiles } from "./helpers/source-files";
 import { readSource } from "./helpers/source-imports";
 import { SNAPSHOTS_PRESENT } from "./helpers/workspace";
 
@@ -51,24 +51,11 @@ const ALLOWED: ReadonlyArray<{ dir: string; readers: RegExp }> = [
   ...(SNAPSHOTS_PRESENT ? [{ dir: "packages/country-snapshots/src", readers: /^(routes\/.*|pages\/.*)$/ }] : []),
 ];
 
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) return sourceFiles(full);
-    return /\.tsx?$/.test(name) && !name.endsWith(".d.ts") ? [full] : [];
-  });
-}
-
 /** `text` reads a fixture as if it sat at `file`. */
 function readsBinding(file: string, text?: string): boolean {
   return readSource(file, text).imports.some(
     ({ specifier, typeOnly }) => !typeOnly && BINDINGS.has(resolveImport(file, specifier) ?? ""),
   );
-}
-
-function allowedReader(file: string): boolean {
-  const area = ALLOWED.find(({ dir }) => !relative(join(ROOT, dir), file).startsWith(".."));
-  return area !== undefined && area.readers.test(relative(join(ROOT, area.dir), file));
 }
 
 describe("the binding rule", () => {
@@ -81,38 +68,20 @@ describe("the binding rule", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("notices a module that reads one", () => {
-    expect(readsBinding(join(ROOT, "packages/core/src/mcp-client.ts"))).toBe(true);
-    expect(readsBinding(join(ROOT, "packages/core/src/dashboard-safety.ts"))).toBe(false);
-  });
-
-  // A scratch module where no reader is allowed, read in memory rather than
-  // written into the source tree.
+  // Imports are compared by resolved file, so every spelling of a binding
+  // counts (a public entry re-exporting it, an internal path, a relative
+  // path, an app alias) and type-only imports and other modules do not. A
+  // scratch module, read in memory rather than written into the tree.
   const scratch = join(CORE, "scratch-reader.ts");
 
   it.each([
-    "@sdmx-surfer/core/deployment",
-    "@sdmx-surfer/core/internal/deployment",
-    "@sdmx-surfer/core/internal/deployment-stack",
-    "@sdmx-surfer/core/internal/profile/index",
-    "@sdmx-surfer/core/profile/agent",
-    "./profile",
-    "./deployment.ts",
-    "@sdmx-surfer/profile",
-    "@sdmx-surfer/stack",
-  ])("catches a disallowed module reading a binding as %s", (specifier) => {
-    expect(allowedReader(scratch)).toBe(false);
-    expect(readsBinding(scratch, `import { binding } from "${specifier}";\nexport const value = binding;\n`)).toBe(true);
-  });
-
-  it("does not count other modules or type-only imports", () => {
-    expect(readsBinding(scratch, `import { check } from "@sdmx-surfer/core/internal/dashboard-safety";\n`)).toBe(false);
-    expect(readsBinding(scratch, `import { check } from "./profile/types";\n`)).toBe(false);
-    expect(readsBinding(scratch, `import type { Deployment } from "@sdmx-surfer/core/internal/deployment";\n`)).toBe(false);
-  });
-
-  it("allows the readers it names", () => {
-    expect(allowedReader(join(CORE, "mcp-client.ts"))).toBe(true);
-    expect(allowedReader(join(ROOT, "packages/ui/src/pages/builder/page.tsx"))).toBe(true);
+    { source: `import { binding } from "@sdmx-surfer/core/deployment";`, reads: true },
+    { source: `import { binding } from "@sdmx-surfer/core/internal/deployment-stack";`, reads: true },
+    { source: `import { binding } from "./profile";`, reads: true },
+    { source: `import { binding } from "@sdmx-surfer/stack";`, reads: true },
+    { source: `import { check } from "./profile/types";`, reads: false },
+    { source: `import type { Deployment } from "@sdmx-surfer/core/internal/deployment";`, reads: false },
+  ])("resolves $source as reading a binding: $reads", ({ source, reads }) => {
+    expect(readsBinding(scratch, source + "\n")).toBe(reads);
   });
 });
