@@ -19,6 +19,7 @@ import {
   domainRuleAdmits,
   domainRuleProblem,
   emailDomain,
+  isBootstrapAdmin,
   normaliseDomain,
 } from "@/lib/signup-policy";
 
@@ -78,9 +79,17 @@ export function unverifiedSignupDomains(): string[] {
   return rules;
 }
 
-/** May this address register without proving it? */
+/**
+ * May this address register without proving it? Never a break-glass
+ * administrator's: those are admitted everywhere and promoted to admin, so an
+ * unproved account for one would be an admin account for whoever made it.
+ * (The list is server-only, so the login page's copy of this check cannot see
+ * it; the API refuses.)
+ */
 export function unverifiedSignupAllows(email: string, rules: string[]): boolean {
-  const host = emailDomain(email.trim().toLowerCase());
+  const normalized = email.trim().toLowerCase();
+  if (isBootstrapAdmin(normalized)) return false;
+  const host = emailDomain(normalized);
   if (!host) return false;
   return rules.some((rule) => domainRuleAdmits(host, rule));
 }

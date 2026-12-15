@@ -307,3 +307,26 @@ export const PERSONAL_EMAIL_DOMAINS = [
 export function isPersonalEmailDomain(domain: string): boolean {
   return PERSONAL_EMAIL_DOMAINS.includes(normaliseDomain(domain));
 }
+
+/**
+ * Did this sign-in prove the address? Everything but a password does: the
+ * magic link and email proof by mail, OAuth by the provider (GitHub and
+ * Microsoft are checked in the signIn callback). A password proves nothing
+ * when the account came from unverified sign-up.
+ */
+export function signInProvesEmail(provider: string | null | undefined): boolean {
+  return typeof provider === "string" && provider !== "" && provider !== "credentials";
+}
+
+/**
+ * May this sign-in restore a break-glass account's admin role? Only when the
+ * address has been proved, now or before: a password on an account nobody
+ * verified could belong to whoever registered the address first.
+ */
+export function mayRestoreBootstrapAdmin(
+  provider: string | null | undefined,
+  emailVerified: Date | null,
+): boolean {
+  return signInProvesEmail(provider) || emailVerified !== null;
+}
+

@@ -20,6 +20,7 @@ import {
   isBootstrapAdmin,
   entraEmailIsVerified,
   signupIsOpenFor,
+  mayRestoreBootstrapAdmin,
 } from "@/lib/signup-policy";
 import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "@/lib/magic-link-email";
 import { isEmailAdmitted } from "@/lib/admission";
@@ -508,13 +509,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     // a deleted, de-listed or demoted user does not keep a week-long session.
     // Runs in the Node runtime only; the edge middleware merely decodes the
     // token, which is enough because every API route calls auth() here.
-    async jwt({ token, user }) {
+    async jwt({ token, user, account }) {
       if (!user) return revalidateToken(token, Date.now());
 
       if (user.email) {
         const email = user.email.toLowerCase();
         const rows = await db
-          .select({ id: authUsers.id, role: authUsers.role })
+          .select({ id: authUsers.id, role: authUsers.role, emailVerified: authUsers.emailVerified })
           .from(authUsers)
           .where(eq(authUsers.email, email))
           .limit(1);
@@ -528,8 +529,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           // the migration is most likely to produce: a provider returning a
           // slightly different address, so the adapter creates a fresh row
           // with the default role and the administrator quietly becomes an
-          // ordinary user with no way back.
-          if (isBootstrapAdmin(email) && rows[0].role !== "admin") {
+          // ordinary user with no way back. Only for a proved address: a
+          // password on an unverified account proves nothing.
+          if (
+            isBootstrapAdmin(email) &&
+            rows[0].role !== "admin" &&
+            mayRestoreBootstrapAdmin(account?.provider, rows[0].emailVerified)
+          ) {
             await db
               .update(authUsers)
               .set({ role: "admin" })

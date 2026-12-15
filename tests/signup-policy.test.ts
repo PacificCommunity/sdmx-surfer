@@ -8,6 +8,8 @@ import {
   emailDomain,
   entraEmailIsVerified,
   isBootstrapAdmin,
+  mayRestoreBootstrapAdmin,
+  signInProvesEmail,
   isInstitutionalEmail,
   isPersonalEmailDomain,
   normaliseDomain,
@@ -283,4 +285,23 @@ describe("suffix domain rules", () => {
     expect(domainRuleProblem(".govt.nz")).toBeNull();
     expect(domainRuleProblem("spc.int")).toBeNull();
   });
+});
+
+describe("verified sign-ins", () => {
+  it("counts every provider but the password as proving the address", () => {
+    for (const p of ["email", "email-proof", "google", "github", "microsoft-entra-id"]) {
+      expect(signInProvesEmail(p)).toBe(true);
+    }
+    expect(signInProvesEmail("credentials")).toBe(false);
+    expect(signInProvesEmail(undefined)).toBe(false);
+  });
+
+  it("restores a break-glass admin only for a proved address", () => {
+    expect(mayRestoreBootstrapAdmin("credentials", null)).toBe(false);
+    expect(mayRestoreBootstrapAdmin("credentials", new Date())).toBe(true);
+    expect(mayRestoreBootstrapAdmin("google", null)).toBe(true);
+    expect(mayRestoreBootstrapAdmin("email", null)).toBe(true);
+    expect(mayRestoreBootstrapAdmin(undefined, null)).toBe(false);
+  });
+
 });

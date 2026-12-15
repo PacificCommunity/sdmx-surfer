@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   describeDomainRules,
   parseUnverifiedSignupDomains,
@@ -61,5 +61,19 @@ describe("describeDomainRules", () => {
     expect(describeDomainRules(["mfat.govt.nz", "spc.int", ".govt.nz"])).toBe(
       "mfat.govt.nz, spc.int or any subdomain of govt.nz",
     );
+  });
+});
+
+describe("unverifiedSignupAllows: break-glass administrators", () => {
+  const original = process.env.AUTH_BOOTSTRAP_ADMINS;
+  afterEach(() => {
+    if (original === undefined) delete process.env.AUTH_BOOTSTRAP_ADMINS;
+    else process.env.AUTH_BOOTSTRAP_ADMINS = original;
+  });
+
+  it("refuses a bootstrap admin's address even at a listed domain", () => {
+    process.env.AUTH_BOOTSTRAP_ADMINS = "boss@mfat.govt.nz";
+    expect(unverifiedSignupAllows(" Boss@MFAT.govt.nz", ["mfat.govt.nz"])).toBe(false);
+    expect(unverifiedSignupAllows("staff@mfat.govt.nz", ["mfat.govt.nz"])).toBe(true);
   });
 });
