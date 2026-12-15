@@ -225,7 +225,7 @@ describe("assistantChatHandler", () => {
     expect(mock.streamText).not.toHaveBeenCalled();
   });
 
-  it("streams the extension's prefix over the deployment's gateway tools, records cost, and keeps the conversation for the signed-in user", async () => {
+  it("streams the extension's prefix over the deployment's gateway tools, records cost and the reply, and keeps the conversation for the signed-in user", async () => {
     const seen: AssistantContext[] = [];
     const res = await chatHandler(seen)(post({ messages: [userMessage], sessionId: "c1" }));
     expect(res.status).toBe(200);
@@ -240,9 +240,9 @@ describe("assistantChatHandler", () => {
 
     const steps = [paidStep("0.25"), { ...paidStep("0.5"), text: "About 100,000." }];
     for (const step of steps) args.onStepEnd(step);
-    await args.onEnd({ steps, usage: { inputTokens: 20, outputTokens: 4, inputTokenDetails: {} } });
+    await args.onEnd({ text: "About 100,000.", steps, usage: { inputTokens: 20, outputTokens: 4, inputTokenDetails: {} } });
     expect(mock.usageRows).toEqual([
-      expect.objectContaining({ cost_usd: "0.75", input_tokens: 20, output_tokens: 4, key_source: "platform-test" }),
+      expect.objectContaining({ cost_usd: "0.75", input_tokens: 20, output_tokens: 4, key_source: "platform-test", ai_response: "About 100,000." }),
     ]);
     expect(mock.saveConversationTurn).toHaveBeenCalledWith({
       ownerId: "u1",

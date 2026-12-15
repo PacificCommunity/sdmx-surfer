@@ -285,8 +285,7 @@ export async function POST(req: Request) {
           events.add(turnRow(end.outcome, currentStep + 1));
           return;
         }
-        const { text, steps } = end;
-        logger.setAiResponse(text);
+        const { steps } = end;
         // MCP tool calls are recorded here, from `steps[]`, rather than from
         // onStepEnd's `dynamicToolCalls`: in production the latter path
         // recorded nothing (turns with 15 steps logged only the single

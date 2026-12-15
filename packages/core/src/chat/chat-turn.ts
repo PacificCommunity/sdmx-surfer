@@ -159,7 +159,7 @@ type EndEvent<TOOLS extends ToolSet> = Parameters<StreamTextOnEndCallback<TOOLS>
 
 /** How a streamed turn ended. */
 export type TurnEnd<TOOLS extends ToolSet> =
-  | { outcome: "finished"; text: string; steps: EndEvent<TOOLS>["steps"] }
+  | { outcome: "finished"; steps: EndEvent<TOOLS>["steps"] }
   | { outcome: "error"; error: unknown }
   | { outcome: "aborted" };
 
@@ -222,8 +222,11 @@ export function streamTurn<TOOLS extends ToolSet>(turn: TurnStream<TOOLS>): Resp
       return observe?.onStepEnd?.(step);
     },
     onEnd: async ({ text, steps, usage }) => {
+      // Both chats keep an excerpt of the reply with the prompt, which
+      // retention clears after three months (admin/retention.ts).
+      logger.setAiResponse(text);
       logPromptCache(name, usage, steps.length);
-      await close({ outcome: "finished", text, steps });
+      await close({ outcome: "finished", steps });
     },
     // Mid-stream gateway, provider or transport failures land here. onEnd
     // does not fire on error, so this is the only place to keep the failed turn.
