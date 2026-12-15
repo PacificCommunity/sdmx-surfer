@@ -98,19 +98,10 @@ async function sendMagicLink(params: {
           VALUES (${refId}, ${url}, NOW() + INTERVAL '15 minutes')`
     );
   } catch (err) {
-    // If DB storage fails, fall back to direct URL (less safe but functional)
+    // Without the stored ref there is no safe link to send: the callback URL
+    // must never travel in the email or the verify page's query string.
     console.error("Failed to store magic link ref:", err);
-    const verifyUrl = baseUrl + "/login/verify?url=" + encodeURIComponent(url);
-    const { html, text } = buildMagicLinkBody(verifyUrl);
-    const { error } = await resend.emails.send({
-      from,
-      to: identifier,
-      subject: MAGIC_LINK_SUBJECT,
-      html,
-      text,
-    });
-    if (error) throw new Error("Failed to send magic link: " + error.message);
-    return;
+    throw new Error("Could not prepare the sign-in link.");
   }
 
   // The email contains only the ref ID — no auth token or callback URL

@@ -3,6 +3,7 @@
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { SurferLogo } from "@/components/surfer-logo";
+import { magicLinkCallbackTarget } from "@/lib/magic-link-target";
 
 /**
  * Intermediate page for magic link sign-in.
@@ -17,19 +18,11 @@ function VerifyContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Support both ?ref=<id> (production) and ?url=<callback> (dev fallback)
   const refId = searchParams.get("ref");
-  const directUrl = searchParams.get("url");
 
   async function handleSignIn() {
     setLoading(true);
     setError(null);
-
-    if (directUrl) {
-      // Dev fallback — URL passed directly
-      window.location.href = directUrl;
-      return;
-    }
 
     if (!refId) return;
 
@@ -37,20 +30,21 @@ function VerifyContent() {
       const res = await fetch("/api/auth/magic-link-ref?ref=" + encodeURIComponent(refId));
       const data = await res.json();
 
-      if (!res.ok || !data.url) {
+      const target = magicLinkCallbackTarget(data.url, window.location.origin);
+      if (!res.ok || !target) {
         setError(data.error || "This link has expired or already been used.");
         setLoading(false);
         return;
       }
 
-      window.location.href = data.url;
+      window.location.href = target;
     } catch {
       setError("Something went wrong. Please try again.");
       setLoading(false);
     }
   }
 
-  if (!refId && !directUrl) {
+  if (!refId) {
     return (
       <div className="rounded-[var(--radius-xl)] bg-surface-card shadow-ambient ghost-border p-8 text-center">
         <p className="text-sm text-on-surface-variant">
