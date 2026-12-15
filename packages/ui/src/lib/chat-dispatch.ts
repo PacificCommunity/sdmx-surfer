@@ -1,6 +1,6 @@
 import type { ChatStatus } from "ai";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
-import type { ModelOption, ModelSource } from "@sdmx-surfer/core/internal/model-options";
+import type { ModelOption, ModelSource } from "@sdmx-surfer/core/internal/model-catalogue";
 
 // Who pays for a builder turn must never depend on network timing. A request
 // without a sourced choice falls back on the server to the user's most recent
@@ -39,6 +39,12 @@ export interface TurnBody {
   modelOverride: SourcedModel;
   /** Catalogue context for the agent, sent once, with the first turn after it was set. */
   dataflowContext?: string;
+  /**
+   * What the preview reported, on a repair turn. It goes in its own field,
+   * never in the message, so the server hands it to the model only inside
+   * its quarantine (routes/api/chat.ts).
+   */
+  previewError?: string;
 }
 
 export interface Turn {
@@ -165,21 +171,29 @@ export class ChatDispatchGate {
     this.update({});
   }
 
-  /** A typed message or a repair. Rejects with DispatchBlockedError, sending nothing, without a listed selection. */
-  submit(text: string): Promise<void> {
+  /**
+   * A typed message, or a repair with the preview's error. Rejects with
+   * DispatchBlockedError, sending nothing, without a listed selection.
+   */
+  submit(text: string, previewError?: string): Promise<void> {
     const { blocked, selected } = this.state;
     if (blocked !== null || selected === null) {
       return Promise.reject(new DispatchBlockedError(blocked ?? "empty"));
     }
-    return this.dispatch(text, selected);
+    return this.dispatch(text, selected, previewError);
   }
 
-  private dispatch(text: string, { source, provider, model }: ModelOption): Promise<void> {
+  private dispatch(
+    text: string,
+    { source, provider, model }: ModelOption,
+    previewError?: string,
+  ): Promise<void> {
     const body: TurnBody = { modelOverride: { source, provider, model } };
     if (this.context !== null) {
       body.dataflowContext = this.context;
       this.context = null;
     }
+    if (previewError !== undefined) body.previewError = previewError;
     return this.send({ text, body });
   }
 
@@ -229,7 +243,6 @@ export interface ChatRequestParts {
   messages: readonly unknown[];
   trigger: "submit-message" | "regenerate-message";
   messageId: string | undefined;
-  previewError: string | undefined;
   currentConfig: SDMXDashboardConfig | undefined;
 }
 

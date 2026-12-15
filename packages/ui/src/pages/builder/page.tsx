@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState, useRef, useCallback, useSyncExternalStore } from "react";
 import { useChat } from "@ai-sdk/react";
 import type { UIMessage } from "ai";
@@ -9,139 +8,64 @@ import { ChatPanel } from "../../components/chat-panel";
 import { DashboardPreview } from "../../components/dashboard-preview";
 import { PublishDialog } from "../../components/publish-dialog";
 import { AppHeader } from "../../components/app-header";
+import { BuilderToolbar } from "../../components/builder-toolbar";
 import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 import { useConfigHistory } from "../../lib/use-config-history";
 import {
   generateSessionId,
   saveSession,
   loadSession,
-  listSessions,
   deleteSession,
   publishSession,
   unpublishSession,
   recordSessionEvents,
-  type PublishInput,
-  type SessionData,
-  type SessionSummary,
 } from "@sdmx-surfer/core/internal/session";
+import type { PublishInput, SessionData } from "@sdmx-surfer/core/internal/session";
 import { getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard-text";
 import { extractDashboardConfig } from "@sdmx-surfer/core/internal/dashboard-messages";
-import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "../../lib/chat-ui";
+import { extractDataSources } from "@sdmx-surfer/core/internal/data-explorer-url";
+import { CHAT_UI_THROTTLE_MS } from "../../lib/chat-ui";
 import {
   ChatDispatchGate,
   chatRequestBody,
   dispatchBlockMessage,
   fetchModelOptions,
-  repairMayGo,
 } from "../../lib/chat-dispatch";
+import {
+  freshSession,
+  isPublished,
+  readBuilderLaunch,
+  storedSession,
+  unpublished,
+} from "../../lib/builder-session";
+import type { BuilderSession, SaveState } from "../../lib/builder-session";
+import { SessionEventReporter } from "../../lib/session-event-reporter";
+import { syncDashboardConfigIntoMessages } from "../../lib/sync-dashboard-messages";
+import { usePreviewRepair } from "../../lib/use-preview-repair";
 import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/agent-event-schema";
-import { modelUnavailableMessage } from "@sdmx-surfer/core/internal/model-options";
+import { modelUnavailableMessage } from "@sdmx-surfer/core/internal/model-catalogue";
+import type { ModelOption } from "@sdmx-surfer/core/internal/model-catalogue";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
 
-function syncDashboardConfigIntoMessages(
-  messages: UIMessage[],
-  config: SDMXDashboardConfig,
-): UIMessage[] {
-  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex--) {
-    const message = messages[messageIndex];
-
-    if (message.role !== "assistant") {
-      continue;
-    }
-
-    let partWasUpdated = false;
-    const updatedParts = message.parts.map((part) => {
-      const isUpdateDashboard =
-        part.type === "tool-update_dashboard" ||
-        (part.type === "dynamic-tool" && part.toolName === "update_dashboard");
-
-      if (!isUpdateDashboard || part.state !== "output-available") {
-        return part;
-      }
-
-      partWasUpdated = true;
-      return {
-        ...part,
-        input: { config },
-        output: {
-          success: true,
-          dashboard: config,
-          message: "Dashboard updated. The preview now shows: " + getDashboardTitle(config),
-        },
-      };
-    });
-
-    if (partWasUpdated) {
-      return messages.map((entry, index) =>
-        index === messageIndex ? { ...entry, parts: updatedParts } : entry,
-      );
-    }
-  }
-
-  const manualMessageId = "manual-dashboard-" + String(Date.now());
-
-  return [
-    ...messages,
-    {
-      id: manualMessageId,
-      role: "assistant",
-      parts: [
-        {
-          type: "tool-update_dashboard",
-          toolCallId: manualMessageId,
-          state: "output-available",
-          input: { config },
-          output: {
-            success: true,
-            dashboard: config,
-            message:
-              "Dashboard updated. The preview now shows: " +
-              getDashboardTitle(config),
-          },
-        },
-      ],
-    },
-  ];
-}
-
 export default function BuilderPage() {
-  const [sessionId, setSessionId] = useState<string>("");
+  const [session, setSession] = useState(() => freshSession(""));
   const [sessionLoaded, setSessionLoaded] = useState(false);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
-  const [sessionMenu, setSessionMenu] = useState(false);
-  const [sessions, setSessions] = useState<SessionSummary[]>([]);
-  const [isPublished, setIsPublished] = useState(false);
-  const [publishedAt, setPublishedAt] = useState<string | null>(null);
-  const [publicTitle, setPublicTitle] = useState<string | null>(null);
-  const [publicDescription, setPublicDescription] = useState<string | null>(null);
-  const [authorDisplayName, setAuthorDisplayName] = useState<string | null>(null);
-  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [publishBusy, setPublishBusy] = useState(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autosaveSessionRef = useRef<string | null>(null);
-  const pendingPreviewErrorRef = useRef<string | null>(null);
-  const outgoingPreviewErrorRef = useRef<string | null>(null);
-  const lastForwardedPreviewErrorRef = useRef<string | null>(null);
   const configJsonRef = useRef("");
+  const sessionId = session.id;
+
+  // Callbacks that must stay stable (the transport, timers, the memoised
+  // preview) read the open session here. Set at render, and ahead of it when
+  // a session is replaced (replaceSession), so a save or an edit still under
+  // way for the session being left can tell it is gone.
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
 
   const configHistory = useConfigHistory();
-
-  // The events route takes reports only on a session the server holds. A new
-  // dashboard can finish drawing before its first save, so its reports wait
-  // here for that save instead of being refused.
-  const storedSessionsRef = useRef(new Set<string>());
-  const pendingOutcomesRef = useRef(new Map<string, ClientAgentEvent[]>());
-  const markStored = useCallback((id: string) => {
-    storedSessionsRef.current.add(id);
-    const pending = pendingOutcomesRef.current.get(id);
-    if (!pending) return;
-    pendingOutcomesRef.current.delete(id);
-    // The route takes at most 20 events per request.
-    for (let start = 0; start < pending.length; start += 20) {
-      recordSessionEvents(id, pending.slice(start, start + 20));
-    }
-  }, []);
+  const [reporter] = useState(() => new SessionEventReporter(recordSessionEvents));
 
   // A hand edit not yet applied belongs to the session it was made in. The
   // preview is keyed by session, so leaving one discards its draft: ask first.
@@ -157,8 +81,6 @@ export default function BuilderPage() {
   );
 
   // Stable transport: reads the session ID from a ref so it never recreates
-  const sessionIdRef = useRef(sessionId);
-  sessionIdRef.current = sessionId;
   const transportRef = useRef(
     new DefaultChatTransport({
       api: "/api/chat",
@@ -175,12 +97,11 @@ export default function BuilderPage() {
             messages,
             trigger,
             messageId,
-            previewError: outgoingPreviewErrorRef.current ?? undefined,
             currentConfig: history[pointer] ?? undefined,
           }),
           headers: {
             ...(typeof headers === "object" && headers !== null && !Array.isArray(headers) ? headers : {}),
-            "x-session-id": sessionIdRef.current || "anonymous",
+            "x-session-id": sessionRef.current.id || "anonymous",
           },
         };
       },
@@ -201,8 +122,6 @@ export default function BuilderPage() {
   messagesRef.current = messages;
   const sendMessageRef = useRef(sendMessage);
   sendMessageRef.current = sendMessage;
-  const statusRef = useRef(status);
-  statusRef.current = status;
 
   // Turns go only through the dispatch gate (lib/chat-dispatch.ts): it holds
   // the picker's options and choice and sends nothing until a listed model is
@@ -225,40 +144,51 @@ export default function BuilderPage() {
   useEffect(() => {
     if (modelRefused) loadModels();
   }, [modelRefused, loadModels]);
-  const selectedListed =
-    dispatch.selected !== null && dispatch.options.some((m) => m.id === dispatch.selected?.id);
+
+  // ── Opening a session ──
+  // Every session change goes through here: the open session is replaced
+  // whole, with its conversation and its dashboard history.
+  const replaceSession = useCallback(
+    (
+      next: BuilderSession,
+      nextMessages: UIMessage[],
+      history: SDMXDashboardConfig[],
+      pointer: number,
+    ) => {
+      sessionRef.current = next;
+      setSession(next);
+      setMessagesRef.current(nextMessages);
+      configHistoryRef.current.restore(history, pointer);
+      configJsonRef.current = "";
+    },
+    [],
+  );
+
+  /** Opens a new, empty session; returns its ID. */
+  const openFreshSession = useCallback(() => {
+    const next = freshSession(generateSessionId());
+    replaceSession(next, [], [], -1);
+    return next.id;
+  }, [replaceSession]);
+
+  const openStoredSession = useCallback(
+    (saved: SessionData) => {
+      reporter.markStored(saved.sessionId);
+      replaceSession(storedSession(saved), saved.messages, saved.configHistory, saved.configPointer);
+    },
+    [replaceSession, reporter],
+  );
 
   // ── Session restore on mount (handles ?session=, ?prompt=, ?fork= query params) ──
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const targetSession = params.get("session");
-    const initialPrompt = params.get("prompt");
-    const forceNew = params.get("new") === "1";
-    const dfContext = params.get("dfContext");
-    const forkFrom = params.get("fork");
-
-    // Clean one-shot params from URL without reloading, but keep ?session=
-    // so page refresh reloads the same session.
-    if (initialPrompt || forceNew || dfContext || forkFrom) {
-      const keepSession = targetSession ? "?session=" + targetSession : "";
-      window.history.replaceState({}, "", "/builder" + keepSession);
-    }
+    const launch = readBuilderLaunch(window.location.search);
+    if (launch.cleanUrl !== null) window.history.replaceState({}, "", launch.cleanUrl);
 
     // Fork from a published dashboard — load its config into a new session
-    if (forkFrom) {
+    const forkFrom = launch.fork;
+    if (forkFrom !== null) {
       void (async () => {
-        const newSessionId = generateSessionId();
-        setSessionId(newSessionId);
-        setMessages([]);
-        configHistoryRef.current.restore([], -1);
-        configJsonRef.current = "";
-        setIsPublished(false);
-        setPublishedAt(null);
-        setPublicTitle(null);
-        setPublicDescription(null);
-        setAuthorDisplayName(null);
-        setPublishDialogOpen(false);
-        setSaveState("idle");
+        const newSessionId = openFreshSession();
 
         try {
           const res = await fetch("/api/public/dashboards/" + forkFrom, {
@@ -272,19 +202,17 @@ export default function BuilderPage() {
               configJsonRef.current = JSON.stringify(forkedConfig);
 
               // Build context for the AI describing the existing dashboard
-              const { extractDataSources } = await import("@sdmx-surfer/core/internal/data-explorer-url");
-              const { getDashboardTitle: getTitle } = await import("@sdmx-surfer/core/internal/dashboard-text");
-              const sources = extractDataSources(forkedConfig);
-              const sourcesSummary = sources
+              const sourcesSummary = extractDataSources(forkedConfig)
                 .map((s) => s.componentTitle + " (" + s.componentType + ", dataflow: " + s.dataflowId + ")")
                 .join("; ");
-              const context =
+              gate.setContext(
                 "The user is starting from an existing published dashboard: \"" +
-                getTitle(forkedConfig) + "\". " +
-                "It contains: " + sourcesSummary + ". " +
-                "The full config is already loaded in the preview. " +
-                "Help them explore further — they can refine filters, add new views, compare with other data, or reshape the existing panels.";
-              gate.setContext(context);
+                  getDashboardTitle(forkedConfig) + "\". " +
+                  "It contains: " + sourcesSummary + ". " +
+                  "The full config is already loaded in the preview. " +
+                  "Help them explore further — they can refine filters, add new views, compare with other data, or reshape the existing panels.",
+              );
+              // Saved at once: the fork is a dashboard already.
               autosaveSessionRef.current = newSessionId;
               window.history.replaceState({}, "", "/builder?session=" + newSessionId);
             }
@@ -298,76 +226,41 @@ export default function BuilderPage() {
       return;
     }
 
-    if (forceNew) {
+    if (launch.fresh) {
       // Force a fresh session (from "Start New Dashboard" or topic cards)
-      setSessionId(generateSessionId());
-      setMessages([]);
-      configHistory.restore([], -1);
-      configJsonRef.current = "";
-      setIsPublished(false);
-      setPublishedAt(null);
-      setPublicTitle(null);
-      setPublicDescription(null);
-      setAuthorDisplayName(null);
-      setPublishDialogOpen(false);
+      openFreshSession();
       setSessionLoaded(true);
 
       // The prompt waits in the gate for a listed model; its context goes with it.
-      if (initialPrompt) {
-        gate.queueInitialPrompt(initialPrompt, dfContext);
-      } else if (dfContext) {
-        gate.setContext(dfContext);
+      if (launch.prompt !== null) {
+        gate.queueInitialPrompt(launch.prompt, launch.dataflowContext);
+      } else if (launch.dataflowContext !== null) {
+        gate.setContext(launch.dataflowContext);
       }
       return;
     }
 
-    if (targetSession) {
-      // Load a specific session (from "Open" button on welcome page)
-      void (async () => {
-        const saved = await loadSession(targetSession);
-        if (saved) {
-          setSessionId(saved.sessionId);
-          markStored(saved.sessionId);
-          setMessages(saved.messages);
-          if (saved.configHistory.length > 0) {
-            configHistoryRef.current.restore(saved.configHistory, saved.configPointer);
-          }
-          setIsPublished(Boolean(saved.publishedAt));
-          setPublishedAt(saved.publishedAt);
-          setPublicTitle(saved.publicTitle);
-          setPublicDescription(saved.publicDescription);
-          setAuthorDisplayName(saved.authorDisplayName);
-          setSaveState("saved");
-        }
-        setSessionLoaded(true);
-      })();
-      return;
-    }
-
-    // Default: resume last session or start fresh
+    // The session asked for (the "Open" button on the welcome page), or else
+    // the last one. A session that cannot be read starts a fresh one, which
+    // then saves as usual.
     void (async () => {
-      const saved = await loadSession();
+      const saved = await loadSession(launch.session ?? undefined);
       if (saved) {
-        setSessionId(saved.sessionId);
-        markStored(saved.sessionId);
-        setMessages(saved.messages);
-        if (saved.configHistory.length > 0) {
-          configHistoryRef.current.restore(saved.configHistory, saved.configPointer);
-        }
-        setIsPublished(Boolean(saved.publishedAt));
-        setPublishedAt(saved.publishedAt);
-        setPublicTitle(saved.publicTitle);
-        setPublicDescription(saved.publicDescription);
-        setAuthorDisplayName(saved.authorDisplayName);
-        setSaveState("saved");
+        openStoredSession(saved);
       } else {
-        setSessionId(generateSessionId());
+        openFreshSession();
       }
       setSessionLoaded(true);
     })();
   }, []);
 
   // ── Debounced session save ──
+  const setSaveState = useCallback((id: string, saveState: SaveState) => {
+    setSession((current) =>
+      current.id === id && current.saveState !== saveState ? { ...current, saveState } : current,
+    );
+  }, []);
+
   const clearScheduledSave = useCallback(() => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
@@ -376,9 +269,9 @@ export default function BuilderPage() {
   }, []);
 
   const doSave = useCallback(async () => {
-    const savingId = sessionIdRef.current;
-    if (!savingId) return;
-    setSaveState("saving");
+    const { id: savingId, publication } = sessionRef.current;
+    if (!savingId) return false;
+    setSaveState(savingId, "saving");
     const { history, pointer } = configHistoryRef.current.snapshot();
     const currentConfig = configHistoryRef.current.current;
     const data: SessionData = {
@@ -388,24 +281,27 @@ export default function BuilderPage() {
       configPointer: pointer,
       title: currentConfig ? getDashboardTitle(currentConfig) : "Untitled",
       updatedAt: new Date().toISOString(),
-      publishedAt,
-      publicTitle,
-      publicDescription,
-      authorDisplayName,
+      ...publication,
     };
     const ok = await saveSession(data);
-    if (ok) markStored(savingId);
+    if (ok) reporter.markStored(savingId);
     // Saving the session being left (New session, switching) must not mark
     // the one now open as saved.
-    if (sessionIdRef.current !== savingId) return ok;
-    setSaveState(ok ? "saved" : "idle");
+    if (sessionRef.current.id !== savingId) return ok;
+    setSaveState(savingId, ok ? "saved" : "idle");
     // Once a new session exists on the server, a refresh should reopen it.
     const sessionUrl = "/builder?session=" + savingId;
     if (ok && window.location.pathname + window.location.search !== sessionUrl) {
       window.history.replaceState({}, "", sessionUrl);
     }
     return ok;
-  }, [authorDisplayName, markStored, publicDescription, publicTitle, publishedAt]);
+  }, [reporter, setSaveState]);
+
+  /** Saves the open session now instead of after the debounce. */
+  const saveNow = useCallback(() => {
+    clearScheduledSave();
+    return doSave();
+  }, [clearScheduledSave, doSave]);
 
   const debouncedSave = useCallback(() => {
     clearScheduledSave();
@@ -413,9 +309,6 @@ export default function BuilderPage() {
   }, [clearScheduledSave, doSave]);
 
   useEffect(() => clearScheduledSave, [clearScheduledSave]);
-
-  const saveStateRef = useRef(saveState);
-  saveStateRef.current = saveState;
 
   useEffect(() => {
     if (sessionLoaded && sessionId) {
@@ -430,10 +323,10 @@ export default function BuilderPage() {
       // render outlasts CHAT_UI_THROTTLE_MS (a long restored transcript),
       // a burst of chunks passes its limit (error #185) and useChat aborts
       // the reply.
-      if (saveStateRef.current !== "idle") setSaveState("idle");
+      if (sessionRef.current.saveState !== "idle") setSaveState(sessionId, "idle");
       debouncedSave();
     }
-  }, [messages, configHistory.current, sessionLoaded, sessionId, debouncedSave]);
+  }, [messages, configHistory.current, sessionLoaded, sessionId, debouncedSave, setSaveState]);
 
   // ── Extract config from messages → push to history ──
   useEffect(() => {
@@ -452,7 +345,7 @@ export default function BuilderPage() {
   // session.
   const handleConfigEdit = useCallback(
     (edited: SDMXDashboardConfig) => {
-      if (sessionId !== sessionIdRef.current) return;
+      if (sessionId !== sessionRef.current.id) return;
       configJsonRef.current = JSON.stringify(edited);
       configHistoryRef.current.push(edited);
       setMessagesRef.current((currentMessages) =>
@@ -464,18 +357,13 @@ export default function BuilderPage() {
 
   // Outcomes for the de-identified event log (agent-events.ts). Stable, so
   // the memoised preview does not re-render for it.
-  const recordOutcome = useCallback((event: ClientAgentEvent) => {
-    const id = sessionIdRef.current;
-    if (!id) return;
-    if (storedSessionsRef.current.has(id)) {
-      recordSessionEvents(id, [event]);
-      return;
-    }
-    const pending = pendingOutcomesRef.current.get(id) ?? [];
-    // A session that is never saved keeps only its first reports.
-    if (pending.length < 40) pending.push(event);
-    pendingOutcomesRef.current.set(id, pending);
-  }, []);
+  const recordOutcome = useCallback(
+    (event: ClientAgentEvent) => {
+      const id = sessionRef.current.id;
+      if (id) reporter.record(id, event);
+    },
+    [reporter],
+  );
 
   const handleUndo = useCallback(() => {
     const config = configHistoryRef.current.undo();
@@ -495,14 +383,10 @@ export default function BuilderPage() {
     }
   }, [recordOutcome]);
 
-  // Keyboard: Escape closes the sessions menu; Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z
-  // (or Ctrl+Y) undo and redo dashboard changes, except while typing.
+  // Keyboard: Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z (or Ctrl+Y) undo and redo
+  // dashboard changes, except while typing.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setSessionMenu(false);
-        return;
-      }
       const target = event.target;
       if (
         target instanceof HTMLElement &&
@@ -524,188 +408,105 @@ export default function BuilderPage() {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [handleUndo, handleRedo]);
 
-  // ── New session ──
+  // ── Leaving the open session ──
+  // For a new, empty one: New session, a model switch mid-conversation, the
+  // open session deleted. What the gate holds belongs to the session left.
+  // Until the new session's first save, a refresh starts a fresh one.
+  const startNewSession = useCallback(() => {
+    gate.forget();
+    openFreshSession();
+    window.history.replaceState({}, "", "/builder?new=1");
+  }, [gate, openFreshSession]);
+
   const handleNewSession = useCallback(() => {
     if (!confirmLeavingDraft()) return;
-    // Save current session first
-    clearScheduledSave();
-    void doSave();
-    gate.forget();
-    setSessionId(generateSessionId());
-    setMessagesRef.current([]);
-    configHistoryRef.current.restore([], -1);
-    configJsonRef.current = "";
-    setIsPublished(false);
-    setPublishedAt(null);
-    setPublicTitle(null);
-    setPublicDescription(null);
-    setAuthorDisplayName(null);
-    setPublishDialogOpen(false);
-    setSaveState("idle");
-    // Until the new session's first save, a refresh starts a fresh one.
-    window.history.replaceState({}, "", "/builder?new=1");
-  }, [clearScheduledSave, confirmLeavingDraft, doSave, gate]);
+    void saveNow();
+    startNewSession();
+  }, [confirmLeavingDraft, saveNow, startNewSession]);
+
+  const chooseModel = useCallback(
+    (option: ModelOption): boolean => {
+      // In a conversation, switching models starts a new session.
+      if (messagesRef.current.some((m) => m.role === "user")) {
+        if (!confirmLeavingDraft()) return false;
+        const ok = window.confirm(
+          "Switching models will start a new session.\n\n" +
+          "Your current session will be saved. Continue?",
+        );
+        if (!ok) return false;
+        void saveNow();
+        startNewSession();
+      }
+      gate.choose(option);
+      return true;
+    },
+    [confirmLeavingDraft, gate, saveNow, startNewSession],
+  );
+
+  const handleOpenSession = useCallback(
+    async (targetId: string): Promise<boolean> => {
+      if (!confirmLeavingDraft()) return false;
+      void saveNow(); // save current first
+      const saved = await loadSession(targetId);
+      if (!saved) return false;
+      gate.forget();
+      openStoredSession(saved);
+      window.history.replaceState({}, "", "/builder?session=" + saved.sessionId);
+      return true;
+    },
+    [confirmLeavingDraft, gate, openStoredSession, saveNow],
+  );
+
+  const handleDeleteSession = useCallback(
+    async (targetId: string) => {
+      await deleteSession(targetId);
+      // The menu offers only other sessions, but this one may have been
+      // opened while the delete was under way.
+      if (targetId === sessionRef.current.id) {
+        clearScheduledSave();
+        startNewSession();
+      }
+    },
+    [clearScheduledSave, startNewSession],
+  );
 
   // ── Publish / Unpublish ──
+  const setPublishDialogOpen = useCallback((publishDialogOpen: boolean) => {
+    setSession((current) => ({ ...current, publishDialogOpen }));
+  }, []);
+
   const openPublishDialog = useCallback(() => {
     if (!configHistoryRef.current.current) return;
     setPublishDialogOpen(true);
-  }, []);
+  }, [setPublishDialogOpen]);
 
   const handlePublish = useCallback(async (input: PublishInput): Promise<string | null> => {
-    if (!sessionIdRef.current) return "Start a conversation before publishing.";
-    clearScheduledSave();
+    const publishingId = sessionRef.current.id;
+    if (!publishingId) return "Start a conversation before publishing.";
     setPublishBusy(true);
-    const saved = await doSave();
+    const saved = await saveNow();
     if (!saved) {
       setPublishBusy(false);
       return "Couldn't save the dashboard before publishing. Check your connection and try again.";
     }
-    const outcome = await publishSession(sessionIdRef.current, input, profile.product.name);
+    const outcome = await publishSession(publishingId, input, profile.product.name);
     setPublishBusy(false);
     if (!outcome.ok) return outcome.message;
-    setIsPublished(true);
-    setPublishedAt(outcome.result.publishedAt);
-    setPublicTitle(outcome.result.publicTitle);
-    setPublicDescription(outcome.result.publicDescription);
-    setAuthorDisplayName(outcome.result.authorDisplayName);
+    setSession((current) =>
+      current.id === publishingId ? { ...current, publication: outcome.result } : current,
+    );
     return null;
-  }, [clearScheduledSave, doSave]);
+  }, [saveNow]);
 
   const handleUnpublish = useCallback(async () => {
-    if (!sessionIdRef.current) return;
-    const ok = await unpublishSession(sessionIdRef.current);
-    if (ok) {
-      setIsPublished(false);
-      setPublishedAt(null);
+    const id = sessionRef.current.id;
+    if (!id) return;
+    if (await unpublishSession(id)) {
+      setSession((current) => (current.id === id ? unpublished(current) : current));
     }
   }, []);
 
-  // ── Switch to an existing session ──
-  const handleLoadSession = useCallback((targetId: string) => {
-    if (!confirmLeavingDraft()) return;
-    clearScheduledSave();
-    void doSave(); // save current first
-    void (async () => {
-      const saved = await loadSession(targetId);
-      if (!saved) return;
-      gate.forget();
-      setSessionId(saved.sessionId);
-      markStored(saved.sessionId);
-      setMessagesRef.current(saved.messages);
-      if (saved.configHistory.length > 0) {
-        configHistoryRef.current.restore(saved.configHistory, saved.configPointer);
-      } else {
-        configHistoryRef.current.restore([], -1);
-      }
-      configJsonRef.current = "";
-      setIsPublished(Boolean(saved.publishedAt));
-      setPublishedAt(saved.publishedAt);
-      setPublicTitle(saved.publicTitle);
-      setPublicDescription(saved.publicDescription);
-      setAuthorDisplayName(saved.authorDisplayName);
-      setPublishDialogOpen(false);
-      setSessionMenu(false);
-      setSaveState("idle");
-      window.history.replaceState({}, "", "/builder?session=" + saved.sessionId);
-    })();
-  }, [clearScheduledSave, confirmLeavingDraft, doSave, gate, markStored]);
-
-  // ── Delete a session ──
-  const handleDeleteSession = useCallback((targetId: string, title: string) => {
-    if (!window.confirm("Delete \u201c" + title + "\u201d? Its conversation and dashboard will be removed.")) return;
-    clearScheduledSave();
-    void (async () => {
-      await deleteSession(targetId);
-      setSessions(await listSessions());
-      // If deleting the current session, start fresh
-      if (targetId === sessionIdRef.current) {
-        const newId = generateSessionId();
-        gate.forget();
-        setSessionId(newId);
-        setMessagesRef.current([]);
-        configHistoryRef.current.restore([], -1);
-        configJsonRef.current = "";
-        setIsPublished(false);
-        setPublishedAt(null);
-        setPublicTitle(null);
-        setPublicDescription(null);
-        setAuthorDisplayName(null);
-        setPublishDialogOpen(false);
-        setSaveState("idle");
-        window.history.replaceState({}, "", "/builder");
-      }
-    })();
-  }, [clearScheduledSave, gate]);
-
-  // ── Error forwarding ──
-  const errorCountRef = useRef(0);
-  const MAX_AUTO_ERRORS = 2;
-
-  const forwardPreviewError = useCallback(
-    async (error: string) => {
-      if (lastForwardedPreviewErrorRef.current === error) {
-        pendingPreviewErrorRef.current = null;
-        return;
-      }
-
-      // Limit auto-error forwarding to prevent loops
-      errorCountRef.current += 1;
-      if (errorCountRef.current > MAX_AUTO_ERRORS) {
-        pendingPreviewErrorRef.current = null;
-        return;
-      }
-
-      lastForwardedPreviewErrorRef.current = error;
-      pendingPreviewErrorRef.current = null;
-
-      try {
-        // Typed library errors already carry a targeted "FIX:" instruction
-        // (@sdmx-surfer/core/render-error-hints); only untyped failures need the blanket
-        // reminder, which would otherwise be noise on a structural error.
-        const hasTargetedFix = error.includes("FIX:");
-        await gate.submit(
-          PREVIEW_REPAIR_PREFIX + " " +
-            error +
-            " Apply the fix and call update_dashboard again with the corrected config." +
-            (hasTargetedFix ? "" : " Every data URL MUST come from probe_data_url (or build_data_url).") +
-            "]",
-        );
-      } catch {
-        lastForwardedPreviewErrorRef.current = null;
-        pendingPreviewErrorRef.current = error;
-      }
-    },
-    [gate],
-  );
-
-  const handlePreviewError = useCallback(
-    (error: string) => {
-      pendingPreviewErrorRef.current = error;
-
-      // Like any turn, a repair waits for a listed model as well as an idle chat.
-      if (repairMayGo(statusRef.current, gate.getState())) {
-        void forwardPreviewError(error);
-      }
-    },
-    [forwardPreviewError, gate],
-  );
-
-  useEffect(() => {
-    if (repairMayGo(status, dispatch) && pendingPreviewErrorRef.current) {
-      void forwardPreviewError(pendingPreviewErrorRef.current);
-    }
-  }, [dispatch, forwardPreviewError, status]);
-
-  // Keep statusRef in sync for the effect
-  useEffect(() => {
-    statusRef.current = status;
-  }, [status]);
-
-  useEffect(() => {
-    lastForwardedPreviewErrorRef.current = null;
-    errorCountRef.current = 0; // Reset error counter on new config
-  }, [configHistory.current]);
+  const handlePreviewError = usePreviewRepair(gate, status, dispatch, configHistory.current);
 
   // Why nothing can be sent, above the chat. Loading is shown only while a
   // prompt waits on it, and a model gone after a refused turn is already
@@ -716,8 +517,10 @@ export default function BuilderPage() {
       ? null
       : dispatch.blocked;
 
+  const published = isPublished(session);
+  const publicUrl = published && sessionId ? "/p/" + sessionId : undefined;
   const suggestedPublicTitle =
-    publicTitle ||
+    session.publication.publicTitle ||
     (configHistory.current ? getDashboardTitle(configHistory.current) : "Untitled dashboard");
 
   return (
@@ -731,235 +534,15 @@ export default function BuilderPage() {
         sticky
         items={[]}
         actions={
-          <div className="flex items-center gap-2">
-            {/* Model picker */}
-            <select
-              value={dispatch.selected?.id ?? ""}
-              onChange={(e) => {
-                const found = dispatch.options.find((m) => m.id === e.target.value);
-                if (!found) return;
-
-                // If there's an active conversation, switching models starts a new session
-                const hasUserMessages = messagesRef.current.some(
-                  (m: { role: string }) => m.role === "user",
-                );
-                if (hasUserMessages) {
-                  if (!confirmLeavingDraft()) {
-                    e.target.value = dispatch.selected?.id ?? "";
-                    return;
-                  }
-                  const ok = window.confirm(
-                    "Switching models will start a new session.\n\n" +
-                    "Your current session will be saved. Continue?",
-                  );
-                  if (!ok) {
-                    e.target.value = dispatch.selected?.id ?? "";
-                    return;
-                  }
-                  clearScheduledSave();
-                  void doSave();
-                  gate.forget();
-                  setSessionId(generateSessionId());
-                  setMessagesRef.current([]);
-                  configHistoryRef.current.restore([], -1);
-                  configJsonRef.current = "";
-                  setIsPublished(false);
-                  setPublishedAt(null);
-                  setPublicTitle(null);
-                  setPublicDescription(null);
-                  setAuthorDisplayName(null);
-                  setPublishDialogOpen(false);
-                  setSaveState("idle");
-                }
-
-                gate.choose(found);
-              }}
-              className="rounded-[var(--radius-md)] border border-white/35 bg-white/10 px-2 py-1 text-sm text-white [&>option]:text-on-surface"
-              title="Active model"
-              aria-label="AI model"
-            >
-              {dispatch.selected === null && (
-                <option value="" disabled>
-                  {dispatch.status === "loading"
-                    ? "Loading models…"
-                    : dispatch.status === "failed"
-                      ? "Models not loaded"
-                      : "No models available"}
-                </option>
-              )}
-              {dispatch.selected !== null && !selectedListed && (
-                <option value={dispatch.selected.id} disabled>
-                  {dispatch.selected.label + " (unavailable)"}
-                </option>
-              )}
-              {dispatch.options.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-
-            {/* Always present and the same size, so autosave never shifts the
-                header: hollow = unsaved changes, grey = saving, blue = saved.
-                The words are in the tooltip and for screen readers. */}
-            <span
-              role="status"
-              title={
-                saveState === "saved"
-                  ? "All changes saved"
-                  : saveState === "saving"
-                    ? "Saving…"
-                    : "Not saved yet"
-              }
-              aria-label={
-                saveState === "saved"
-                  ? "All changes saved"
-                  : saveState === "saving"
-                    ? "Saving"
-                    : "Not saved yet"
-              }
-              className="flex h-7 w-5 cursor-default items-center justify-center"
-            >
-              <span
-                className={
-                  "h-2.5 w-2.5 rounded-full border-2 transition-colors duration-300 " +
-                  (saveState === "saved"
-                    ? "border-white bg-white"
-                    : saveState === "saving"
-                      ? "border-white/60 bg-white/60"
-                      : "border-white/80 bg-transparent")
-                }
-              />
-            </span>
-
-            {/* Settings link */}
-            <Link
-              href="/settings"
-              className="rounded-full p-2 text-white/85 transition-colors hover:bg-white/15 hover:text-white"
-              title="Settings"
-              aria-label="Settings"
-            >
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 010 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 010-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28z" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
-            </Link>
-
-            {/* Admin link */}
-            <Link
-              href="/admin"
-              className="rounded-full p-2 text-white/85 transition-colors hover:bg-white/15 hover:text-white"
-              title="Admin"
-              aria-label="Admin"
-            >
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
-              </svg>
-            </Link>
-
-            {/* Session picker */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  void listSessions().then((s) => setSessions(s));
-                  setSessionMenu((v) => !v);
-                }}
-                aria-expanded={sessionMenu}
-                className="flex items-center gap-1.5 rounded-[var(--radius-md)] border border-white/40 px-3 py-1 text-sm font-medium text-white transition-colors hover:bg-white/10"
-              >
-                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z" />
-                </svg>
-                Sessions
-              </button>
-
-              {sessionMenu && (
-                <>
-                  <div
-                    className="fixed inset-0 z-20"
-                    onClick={() => setSessionMenu(false)}
-                  />
-                  <div className="absolute right-0 z-30 mt-2 w-72 rounded-[var(--radius-lg)] bg-surface-card p-2 shadow-lift">
-                    {/* New session */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSessionMenu(false);
-                        handleNewSession();
-                      }}
-                      className="flex w-full items-center gap-2 rounded-[var(--radius-md)] px-3 py-2 text-left text-xs font-medium text-primary transition-colors hover:bg-surface-low"
-                    >
-                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                      </svg>
-                      New session
-                    </button>
-
-                    {sessions.length > 0 && (
-                      <div className="my-1 h-px bg-surface-high" />
-                    )}
-
-                    {/* Session list */}
-                    <div className="max-h-60 overflow-y-auto">
-                      {sessions.map((s) => (
-                        <div
-                          key={s.sessionId}
-                          className={
-                            "group flex items-center justify-between rounded-[var(--radius-md)] px-3 py-2 transition-colors hover:bg-surface-low " +
-                            (s.sessionId === sessionId ? "bg-surface-low" : "")
-                          }
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleLoadSession(s.sessionId)}
-                            className="flex-1 text-left"
-                          >
-                            <div className="text-xs font-medium text-on-surface">
-                              {s.title}
-                              {s.sessionId === sessionId && (
-                                <span className="ml-1.5 text-xs text-on-secondary-container">(current)</span>
-                              )}
-                            </div>
-                            <div className="text-xs text-on-surface-variant">
-                              {new Date(s.updatedAt).toLocaleDateString("en-GB", {
-                                day: "numeric",
-                                month: "short",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </div>
-                          </button>
-                          {s.sessionId !== sessionId && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteSession(s.sessionId, s.title);
-                              }}
-                              className="ml-2 rounded-full p-1 text-on-surface-variant opacity-0 transition-opacity hover:text-red-700 focus-visible:opacity-100 group-hover:opacity-100"
-                              title="Delete session"
-                              aria-label={"Delete session \u201c" + s.title + "\u201d"}
-                            >
-                              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                              </svg>
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-
-                    {sessions.length === 0 && (
-                      <p className="px-3 py-2 text-xs text-on-surface-variant">
-                        No saved sessions yet
-                      </p>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
+          <BuilderToolbar
+            dispatch={dispatch}
+            onChooseModel={chooseModel}
+            saveState={session.saveState}
+            sessionId={sessionId}
+            onNewSession={handleNewSession}
+            onOpenSession={handleOpenSession}
+            onDeleteSession={handleDeleteSession}
+          />
         }
       />
 
@@ -1015,24 +598,24 @@ export default function BuilderPage() {
             canUndo={configHistory.canUndo}
             canRedo={configHistory.canRedo}
             presentUrl={sessionId ? "/dashboard/" + sessionId : undefined}
-            isPublished={isPublished}
+            isPublished={published}
             onPublish={openPublishDialog}
             onEditPublishDetails={openPublishDialog}
             onUnpublish={handleUnpublish}
-            publicUrl={isPublished && sessionId ? "/p/" + sessionId : undefined}
+            publicUrl={publicUrl}
             onOutcome={recordOutcome}
             onDraftChange={handleDraftChange}
           />
         </main>
       </div>
       <PublishDialog
-        open={publishDialogOpen}
+        open={session.publishDialogOpen}
         busy={publishBusy}
-        initialAuthorDisplayName={authorDisplayName}
-        initialPublicTitle={publicTitle}
-        initialPublicDescription={publicDescription}
+        initialAuthorDisplayName={session.publication.authorDisplayName}
+        initialPublicTitle={session.publication.publicTitle}
+        initialPublicDescription={session.publication.publicDescription}
         suggestedTitle={suggestedPublicTitle}
-        publicUrl={isPublished && sessionId ? "/p/" + sessionId : undefined}
+        publicUrl={publicUrl}
         onClose={() => {
           if (!publishBusy) setPublishDialogOpen(false);
         }}

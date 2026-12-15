@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ModelOption } from "@sdmx-surfer/core/internal/model-options";
+import type { ModelOption } from "@sdmx-surfer/core/internal/model-catalogue";
 import {
   ChatDispatchGate,
   DispatchBlockedError,
@@ -38,7 +38,6 @@ function builder() {
         messages: [{ role: "user", parts: [{ type: "text", text: turn.text }] }],
         trigger: "submit-message",
         messageId: undefined,
-        previewError: undefined,
         currentConfig: undefined,
       }),
     );
