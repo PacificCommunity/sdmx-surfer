@@ -105,6 +105,11 @@ export function dashboardReferenceProblems(config: unknown): string[] {
 // "<" (as in "aged < 15") is text there too, so it stays.
 const MARKUP = /<[a-zA-Z/!?][^>]*>?/g;
 
+// The library replaces "{DIM}" in titles with a dimension's id or name before
+// writing them with innerHTML, so "<{FREQ} onmouseover=…>" becomes "<A …>"
+// in the viewer's page. A "<" right before "{" is turned into a lookalike.
+const LT_BEFORE_PLACEHOLDER = /<(?=\{)/g;
+
 /** Text with every HTML tag, comment and declaration removed. */
 export function stripMarkup(text: string): string {
   let previous: string;
@@ -114,7 +119,7 @@ export function stripMarkup(text: string): string {
     previous = current;
     current = current.replace(MARKUP, "");
   } while (current !== previous);
-  return current;
+  return current.replace(LT_BEFORE_PLACEHOLDER, "\u2039");
 }
 
 function stripMarkupDeep(value: unknown, key: string): unknown {

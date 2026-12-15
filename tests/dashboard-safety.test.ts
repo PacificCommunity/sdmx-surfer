@@ -65,6 +65,13 @@ describe("stripMarkup", () => {
     expect(stripMarkup("Children aged < 5 and >= 2")).toBe("Children aged < 5 and >= 2");
     expect(stripMarkup("Under-5 mortality <5%")).toBe("Under-5 mortality <5%");
   });
+
+  it("breaks a tag the library would build by filling in a {DIM} placeholder", () => {
+    // The library turns "{FREQ}" into e.g. "A" and writes map titles with innerHTML.
+    const out = stripMarkup("<{FREQ} onmouseover=alert(1)>Map");
+    expect(out).not.toMatch(/<\{/);
+    expect(stripMarkup("<<b>{FREQ} onmouseover=alert(1)>")).not.toMatch(/<\{/);
+  });
 });
 
 describe("sanitizeDashboard", () => {
