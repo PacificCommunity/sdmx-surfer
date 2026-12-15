@@ -115,17 +115,6 @@ export async function turnsInLastDay(userId: string): Promise<number> {
   return rows.length;
 }
 
-/** The builder's per-user daily turn cap (OPEN_TIER_DAILY_TURNS). */
-export async function checkDailyTurns(userId: string): Promise<{
-  allowed: boolean;
-  used: number;
-  cap: number;
-}> {
-  const used = await turnsInLastDay(userId);
-  const cap = dailyTurnCap();
-  return { allowed: used < cap, used, cap };
-}
-
 /**
  * The refusal while the global budget pauses AI requests. `stillAvailable`
  * closes it with what the person can still use from where they asked.
@@ -156,44 +145,4 @@ export async function checkDashboardQuota(
     );
   const cap = maxDashboards();
   return { allowed: rows.length < cap, used: rows.length, cap };
-}
-
-export type CapDecision =
-  | { allowed: true }
-  | { allowed: false; status: number; reason: string; message: string };
-
-/**
- * Gate for the chat agent: global budget first (applies to all), then the
- * per-user daily turn cap (open tier only; admins exempt). Returns a typed
- * decision the route can turn into an HTTP response; `productName` names the
- * app in the budget refusal.
- */
-export async function checkChatAllowed(
-  userId: string,
-  role: string | undefined,
-  productName: string,
-): Promise<CapDecision> {
-  const budget = await checkGlobalBudget();
-  if (!budget.allowed) {
-    return {
-      allowed: false,
-      status: 503,
-      reason: "global_budget",
-      message: budgetPausedMessage(productName, "Your saved dashboards are still available."),
-    };
-  }
-
-  if (role !== "admin") {
-    const turns = await checkDailyTurns(userId);
-    if (!turns.allowed) {
-      return {
-        allowed: false,
-        status: 429,
-        reason: "daily_turns",
-        message: `You have reached today's limit of ${turns.cap} requests. It resets within 24 hours. Your dashboards stay available in the meantime.`,
-      };
-    }
-  }
-
-  return { allowed: true };
 }

@@ -1,20 +1,4 @@
-import {
-  convertToModelMessages,
-  createUIMessageStreamResponse,
-  isStepCount,
-  streamText,
-  toUIMessageStream,
-  tool,
-  type SystemModelMessage,
-  type UIMessage,
-} from "ai";
-import { sharedMcpTools } from "../../mcp-client";
-import { getModelForUser, STREAM_TIMEOUT } from "../../model-router";
-import { ModelUnavailableError, modelUnavailableResponse } from "../../model-options";
-import { auth } from "../../auth";
-import { checkCsrf } from "../../csrf";
-import { checkChatAllowed } from "../../usage-caps";
-import { chatDisabled, chatDisabledResponse } from "../../chat-availability";
+import { tool, type SystemModelMessage } from "ai";
 import { z } from "zod";
 import type { DashboardToolConfig } from "../../dashboard-authoring";
 import {
@@ -33,8 +17,6 @@ import { indicatorCoverageTool } from "../../coverage/tool";
 import { DEPLOYMENT } from "../../deployment";
 import { profile } from "../../profile";
 import { agentProfile } from "../../profile/agent";
-import { sanitizeToolInputs } from "../../sanitize-messages";
-import { filterMcpTools } from "../../mcp-tool-policy";
 import { currentDashboardContext } from "../../dashboard-messages";
 import {
   createTurnEvents,
@@ -42,7 +24,16 @@ import {
   dashboardRejectedRow,
   toolEventRow,
 } from "../../agent-events";
-import type { ModelConfig } from "../../model-router";
+import {
+  admitTurn,
+  failedTurn,
+  gatewayTools,
+  readConversation,
+  readTurnBody,
+  resolveTurnModel,
+  streamTurn,
+} from "../../chat-turn";
+import { dailyTurnCap } from "../../usage-caps";
 import type { SDMXDashboardConfig } from "../../types";
 
 // update_dashboard's input, offering the deployment's map presets by name.
@@ -58,9 +49,14 @@ const MAX_DATAFLOW_CONTEXT_CHARS = 8000;
 
 const chatRequestSchema = z.object({
   messages: z
-    .array(z.unknown())
+    .array(z.record(z.string(), z.unknown()))
     .max(MAX_MESSAGES, "Too many messages in this turn"),
-  previewError: z.string().max(MAX_PREVIEW_ERROR_CHARS).optional(),
+  // Clipped rather than refused: the builder's report lists every panel of
+  // the dashboard, and a long one must still get its repair.
+  previewError: z
+    .string()
+    .transform((text) => text.slice(0, MAX_PREVIEW_ERROR_CHARS))
+    .optional(),
   // The picker's choice. `source` says who pays; without it (older clients)
   // the router keeps its earlier precedence (model-router.ts, ModelOverride).
   modelOverride: z.object({
@@ -111,26 +107,20 @@ const NUDGE_MESSAGE =
   "After emitting the dashboard, tell the user this is a first draft and offer to refine it.";
 
 export async function POST(req: Request) {
-  const csrfError = checkCsrf(req);
-  if (csrfError) return csrfError;
+  const cap = dailyTurnCap();
+  const userId = await admitTurn(req, {
+    productName: profile.product.name,
+    stillAvailable: "Your saved dashboards are still available.",
+    dailyTurns: {
+      cap,
+      reached: `You have reached today's limit of ${cap} requests. It resets within 24 hours. Your dashboards stay available in the meantime.`,
+    },
+  });
+  if (userId instanceof Response) return userId;
 
-  const session = await auth();
-  if (!session?.user?.userId) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  const userId = session.user.userId;
-
-  if (chatDisabled()) return chatDisabledResponse();
-
-  // Usage caps: global AI budget (everyone) + per-user daily turns (open tier;
-  // admins exempt). Refuse before any model spend if a limit is reached.
-  const cap = await checkChatAllowed(userId, session.user.role, profile.product.name);
-  if (!cap.allowed) {
-    return Response.json(
-      { error: cap.reason, message: cap.message },
-      { status: cap.status },
-    );
-  }
+  const body = await readTurnBody(req, (raw) => chatRequestSchema.parse(raw));
+  if (body instanceof Response) return body;
+  const { previewError, modelOverride, dataflowContext, currentConfig } = body;
 
   const sessionId = req.headers.get("x-session-id") || "anonymous";
   const logger = createRequestLogger(userId, sessionId);
@@ -146,52 +136,15 @@ export async function POST(req: Request) {
     detail: { steps, model: modelId, nudged },
   });
 
-  // An unreadable body is the client's error, and writes no usage row, so it
-  // does not use up one of the person's daily turns.
-  let body: z.infer<typeof chatRequestSchema>;
   try {
-    body = chatRequestSchema.parse(await req.json());
-  } catch {
-    return Response.json({ error: "invalid request" }, { status: 400 });
-  }
-
-  try {
-    const { messages, previewError, modelOverride, dataflowContext, currentConfig } = body;
-
     // Before any other work: a route the user chose that cannot serve the
-    // turn is refused with a reason the builder shows, never moved to
-    // another payer.
-    let modelConfig: ModelConfig;
-    try {
-      modelConfig = await getModelForUser(userId, modelOverride);
-    } catch (error) {
-      if (error instanceof ModelUnavailableError) return modelUnavailableResponse(error);
-      throw error;
-    }
+    // turn is refused with a reason the builder shows.
+    const modelConfig = await resolveTurnModel(userId, logger, modelOverride);
+    if (modelConfig instanceof Response) return modelConfig;
     modelId = modelConfig.modelId;
-    logger.setModelInfo(modelConfig.modelId, modelConfig.providerId, modelConfig.keySource);
 
-    // Extract last user message for logging
-    const uiMessages = messages as Array<{ role?: string; parts?: Array<{ type?: string; text?: string }> }>;
-    const lastUser = uiMessages.filter((m) => m.role === "user").pop();
-    const lastUserText = lastUser?.parts
-      ?.filter((p) => p.type === "text")
-      .map((p) => p.text)
-      .join(" ") || "";
-    logger.setUserMessage(lastUserText);
-
-    // Offer the model only the documented discovery workflow; the app calls
-    // the rest (diagram, code usage) directly in its own routes.
-    const mcpTools = filterMcpTools(await sharedMcpTools(), DEPLOYMENT.providers);
-
-    const sanitizedMessages = sanitizeToolInputs(
-      messages as Array<Record<string, unknown>>,
-    );
-
-    const modelMessages = await convertToModelMessages(
-      sanitizedMessages as Parameters<typeof convertToModelMessages>[0],
-      { ignoreIncompleteToolCalls: true },
-    );
+    const { messages, modelMessages } = await readConversation(body.messages, logger);
+    const mcpTools = await gatewayTools(DEPLOYMENT);
 
     // Tier 2: extract knowledge from conversation history
     const tier2Knowledge = extractKnowledgeFromMessages(modelMessages);
@@ -202,15 +155,14 @@ export async function POST(req: Request) {
       ? "## Preview Repair Context\n\n" +
         "The previous dashboard render failed in the live preview. " +
         "Treat this as hidden system feedback, not as a user message. " +
+        "The block below lists each failure; a \"FIX:\" after one is the repair the app suggests for its error code. " +
         "Fix only the broken component(s), then call update_dashboard again.\n\n" +
         quarantine(previewError, "preview-error")
       : "";
     const quarantinedDataflowContext = dataflowContext
       ? quarantine(dataflowContext, "dataflow-context")
       : "";
-    // Same trust boundary as messages, which convertToModelMessages consumes.
-    const uiMessageList = messages as UIMessage[];
-    const dashboardContext = currentDashboardContext(currentConfig, uiMessageList);
+    const dashboardContext = currentDashboardContext(currentConfig, messages);
     const currentDashboardPrompt = dashboardContext
       ? "## Current Dashboard\n\n" +
         dashboardContext.instructions +
@@ -292,129 +244,77 @@ export async function POST(req: Request) {
         },
       }),
     };
-    const result = streamText({
-      model: modelConfig.model,
+
+    return streamTurn({
+      name: "api/chat",
+      logger,
+      model: modelConfig,
       instructions: systemMessages,
       messages: modelMessages,
-      providerOptions: modelConfig.providerOptions || {},
-      timeout: STREAM_TIMEOUT,
       tools,
-      stopWhen: isStepCount(STEP_LIMIT),
-      // Instructions returned here carry forward to later steps, so every
-      // step states its own: the nudge applies only while it is due.
-      prepareStep: ({ stepNumber }) => {
-        currentStep = stepNumber;
+      maxSteps: STEP_LIMIT,
+      observe: {
+        // Instructions returned here carry forward to later steps, so every
+        // step states its own: the nudge applies only while it is due.
+        prepareStep: ({ stepNumber }) => {
+          currentStep = stepNumber;
 
-        if (stepNumber >= NUDGE_AT && !dashboardEmitted) {
-          // The nudge goes right after the stable base, which keeps its
-          // cache breakpoint: the cached prefix (tools, base) is unchanged,
-          // so a nudge step still reads it and pays only for what follows.
-          const [base, ...volatile] = systemMessages;
-          nudged = true;
-          return { instructions: [base, { role: "system", content: NUDGE_MESSAGE }, ...volatile] };
-        }
+          if (stepNumber >= NUDGE_AT && !dashboardEmitted) {
+            // The nudge goes right after the stable base, which keeps its
+            // cache breakpoint: the cached prefix (tools, base) is unchanged,
+            // so a nudge step still reads it and pays only for what follows.
+            const [base, ...volatile] = systemMessages;
+            nudged = true;
+            return { instructions: [base, { role: "system", content: NUDGE_MESSAGE }, ...volatile] };
+          }
 
-        return { instructions: systemMessages };
+          return { instructions: systemMessages };
+        },
+        onStepStart: ({ stepNumber }) => timer.stepStarted(stepNumber),
+        onChunk: ({ chunk }) => timer.chunk(chunk.type),
+        // Tools run within the step prepareStep last numbered.
+        onToolExecutionEnd: ({ toolCall, toolExecutionMs, toolOutput }) => {
+          toolMs.set(toolCall.toolCallId, toolExecutionMs);
+          timer.toolFinished(currentStep, toolCall.toolName, toolExecutionMs, toolOutput.type === "tool-result");
+        },
+        onStepEnd: () => timer.stepFinished(),
       },
-      onStepStart: ({ stepNumber }) => timer.stepStarted(stepNumber),
-      onChunk: ({ chunk }) => timer.chunk(chunk.type),
-      // Tools run within the step prepareStep last numbered.
-      onToolExecutionEnd: ({ toolCall, toolExecutionMs, toolOutput }) => {
-        toolMs.set(toolCall.toolCallId, toolExecutionMs);
-        timer.toolFinished(currentStep, toolCall.toolName, toolExecutionMs, toolOutput.type === "tool-result");
-      },
-      // Cost and tokens are summed as each step ends, so a turn that ends
-      // in onError or onAbort (stream timeout) still records what the
-      // platform already paid.
-      onStepEnd: (step) => {
-        timer.stepFinished();
-        logger.recordStep(modelConfig.stepCost(step), step.usage);
-      },
-      onEnd: async ({ text, usage, steps }) => {
-        logger.setAiResponse(text);
+      settle: (end) => {
         logger.setStepTimings(timer.summary());
+        if (end.outcome !== "finished") {
+          events.add(turnRow(end.outcome, currentStep + 1));
+          return;
+        }
+        const { text, steps } = end;
+        logger.setAiResponse(text);
         // MCP tool calls are recorded here, from `steps[]`, rather than from
         // onStepEnd's `dynamicToolCalls`: in production the latter path
         // recorded nothing (turns with 15 steps logged only the single
         // self-logged update_dashboard call), leaving admin analytics blind
         // to the entire SDMx layer. `steps[]` is the same array the cost sum
-        // above relies on, so it is known to be populated. update_dashboard
+        // relies on, so it is known to be populated. update_dashboard
         // logs itself in execute(); skip it here to avoid double counting.
         // Its outcome row was recorded as it ran and is placed here, so the
         // stored events follow the order the calls were made.
-        // Analytics must never stop the usage row from being written: from
-        // August to November 2026 an exception here (outputs read from
-        // `toolCalls`, where they do not exist) silently dropped every turn
-        // that used an SDMX tool, and with it the budget and turn caps.
-        try {
-          steps.forEach((step, stepIndex) => {
-            step.toolCalls.forEach((call, callIndex) => {
-              const position = { step: stepIndex, call: callIndex };
-              if (call.toolName === "update_dashboard") {
-                events.place(call.toolCallId, position);
-                return;
-              }
-              const result = step.toolResults.find((r) => r.toolCallId === call.toolCallId);
-              logger.recordToolCall(call.toolName, call.input, result?.output, stepIndex);
-              events.add(toolEventRow(call.toolName, call.input, result?.output, toolMs.get(call.toolCallId)), position);
-            });
+        steps.forEach((step, stepIndex) => {
+          step.toolCalls.forEach((call, callIndex) => {
+            const position = { step: stepIndex, call: callIndex };
+            if (call.toolName === "update_dashboard") {
+              events.place(call.toolCallId, position);
+              return;
+            }
+            const result = step.toolResults.find((r) => r.toolCallId === call.toolCallId);
+            logger.recordToolCall(call.toolName, call.input, result?.output, stepIndex);
+            events.add(toolEventRow(call.toolName, call.input, result?.output, toolMs.get(call.toolCallId)), position);
           });
-          events.add(turnRow(steps.length >= STEP_LIMIT ? "step_limit" : "finished", steps.length));
-          // Cache observability: read ≫ write on warm turns means the
-          // system-message cache breakpoint is working (see systemMessages).
-          const cacheDetails = usage.inputTokenDetails;
-          if (cacheDetails?.cacheReadTokens || cacheDetails?.cacheWriteTokens) {
-            console.info(
-              "[api/chat] prompt cache: read=" +
-                (cacheDetails.cacheReadTokens ?? 0) +
-                " write=" +
-                (cacheDetails.cacheWriteTokens ?? 0) +
-                " uncached=" +
-                (cacheDetails.noCacheTokens ?? 0) +
-                " across " +
-                steps.length +
-                " steps",
-            );
-          }
-        } catch (err) {
-          console.error("[api/chat] usage analytics failed", err);
-          logger.recordError("usage analytics: " + (err instanceof Error ? err.message : String(err)));
-        }
-        await Promise.all([logger.flush(), events.flush()]);
+        });
+        events.add(turnRow(steps.length >= STEP_LIMIT ? "step_limit" : "finished", steps.length));
       },
-      // Mid-stream gateway / provider / transport failures land here. onEnd
-      // does NOT fire on error, so this is the only place to persist the
-      // failed turn.
-      onError: async ({ error }) => {
-        console.error("[api/chat] streamText error", error);
-        logger.recordError(error instanceof Error ? error.message : String(error));
-        logger.setStepTimings(timer.summary());
-        events.add(turnRow("error", currentStep + 1));
-        await Promise.all([logger.flush().catch(() => {}), events.flush()]);
-      },
-      // Client disconnected mid-stream (tab closed, navigation). onEnd
-      // does not fire in that case; persist the turn here too.
-      onAbort: async () => {
-        logger.setStepTimings(timer.summary());
-        events.add(turnRow("aborted", currentStep + 1));
-        await Promise.all([logger.flush().catch(() => {}), events.flush()]);
-      },
+      persist: () => events.flush(),
     });
-
-    return createUIMessageStreamResponse({ stream: toUIMessageStream({ stream: result.stream, tools }) });
   } catch (error) {
-    // Full error is captured in logger + server console; the client gets a
-    // generic message so we never leak provider response bodies, partial
-    // auth headers, or internal file paths that may be embedded in thrown
-    // errors from the AI SDK / gateway / MCP.
-    console.error("[api/chat] Request failed", error);
-    logger.recordError(error instanceof Error ? error.message : String(error));
     events.add(turnRow("error", 0));
-    await Promise.all([logger.flush(), events.flush()]);
-
-    return Response.json(
-      { error: "The chat request failed. Please try again." },
-      { status: 500 },
-    );
+    const [response] = await Promise.all([failedTurn("api/chat", logger, error), events.flush()]);
+    return response;
   }
 }

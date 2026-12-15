@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// One stable `where` mock so we can program each query's result, including the
-// two sequential queries inside checkChatAllowed.
+// One stable `where` mock so we can program each query's result.
 const { whereMock } = vi.hoisted(() => ({ whereMock: vi.fn() }));
 
 vi.mock("@sdmx-surfer/core/internal/db", () => ({
@@ -27,9 +26,8 @@ import {
   maxDashboards,
   aiBudgetCapUsd,
   checkGlobalBudget,
-  checkDailyTurns,
+  turnsInLastDay,
   checkDashboardQuota,
-  checkChatAllowed,
 } from "@sdmx-surfer/core/internal/usage-caps";
 
 const ENV_KEYS = [
@@ -97,17 +95,10 @@ describe("usage-caps", () => {
     });
   });
 
-  describe("checkDailyTurns", () => {
-    it("allows below the cap", async () => {
+  describe("turnsInLastDay", () => {
+    it("counts the person's usage rows of the last 24 hours", async () => {
       whereMock.mockResolvedValueOnce(rows(19));
-      const r = await checkDailyTurns("u1");
-      expect(r).toEqual({ allowed: true, used: 19, cap: 20 });
-    });
-
-    it("blocks at the cap", async () => {
-      whereMock.mockResolvedValueOnce(rows(20));
-      const r = await checkDailyTurns("u1");
-      expect(r.allowed).toBe(false);
+      expect(await turnsInLastDay("u1")).toBe(19);
     });
   });
 
@@ -121,43 +112,6 @@ describe("usage-caps", () => {
     it("allows below the cap (excluding the current session)", async () => {
       whereMock.mockResolvedValueOnce(rows(4));
       const r = await checkDashboardQuota("u1", "sess-current");
-      expect(r.allowed).toBe(true);
-    });
-  });
-
-  describe("checkChatAllowed", () => {
-    it("blocks everyone (incl. admin) when the global budget is reached", async () => {
-      process.env.AI_BUDGET_CAP_USD = "100";
-      whereMock.mockResolvedValueOnce([{ total: "100" }]); // budget query
-      const r = await checkChatAllowed("u1", "admin", "Test Surfer");
-      expect(r.allowed).toBe(false);
-      if (!r.allowed) expect(r.status).toBe(503);
-    });
-
-    it("blocks an open-tier user over the daily turn cap", async () => {
-      whereMock
-        .mockResolvedValueOnce([{ total: "10" }]) // budget OK
-        .mockResolvedValueOnce(rows(20)); // turns at cap
-      const r = await checkChatAllowed("u1", "user", "Test Surfer");
-      expect(r.allowed).toBe(false);
-      if (!r.allowed) {
-        expect(r.status).toBe(429);
-        expect(r.reason).toBe("daily_turns");
-      }
-    });
-
-    it("exempts admins from the per-user daily cap when budget is OK", async () => {
-      whereMock.mockResolvedValueOnce([{ total: "10" }]); // budget OK; turns not queried
-      const r = await checkChatAllowed("admin-1", "admin", "Test Surfer");
-      expect(r.allowed).toBe(true);
-      expect(whereMock).toHaveBeenCalledTimes(1); // daily-turn query skipped
-    });
-
-    it("allows an open-tier user within both limits", async () => {
-      whereMock
-        .mockResolvedValueOnce([{ total: "10" }]) // budget OK
-        .mockResolvedValueOnce(rows(3)); // turns under cap
-      const r = await checkChatAllowed("u1", "user", "Test Surfer");
       expect(r.allowed).toBe(true);
     });
   });

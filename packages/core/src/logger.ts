@@ -172,3 +172,6 @@ export function createRequestLogger(userId: string, sessionId: string) {
     },
   };
 }
+
+/** One turn's usage row, as the chat handlers fill it in. */
+export type RequestLogger = ReturnType<typeof createRequestLogger>;

@@ -10,7 +10,7 @@ import type * as UsageCaps from "@sdmx-surfer/core/internal/usage-caps";
 // its costing, and the handlers' order are the real ones.
 
 const mock = vi.hoisted(() => ({
-  session: { user: { userId: "u1" } } as { user?: { userId?: string } } | null,
+  session: { user: { userId: "u1" } } as { user?: { userId?: string; role?: string } } | null,
   budgetAllowed: true,
   turns: 0,
   streamText: vi.fn(),
@@ -56,6 +56,7 @@ import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { agentProfile } from "@sdmx-surfer/core/profile/agent";
 import { platformModel } from "@sdmx-surfer/core/internal/model-gateways";
 import type { ModelGateway } from "@sdmx-surfer/core/stack";
+import { ModelUnavailableError, modelUnavailableMessage } from "@sdmx-surfer/core/internal/model-catalogue";
 
 // A platform gateway that reports each step's cost as the Vercel gateway does.
 const REPORTING: ModelGateway = {
@@ -179,6 +180,25 @@ describe("assistantChatHandler", () => {
     expect(mock.sharedMcpTools).not.toHaveBeenCalled();
     expect(mock.getModelForUser).not.toHaveBeenCalled();
     expect(mock.streamText).not.toHaveBeenCalled();
+  });
+
+  it("exempts admins from the daily turn cap, as the builder does", async () => {
+    mock.session = { user: { userId: "a1", role: "admin" } };
+    mock.turns = 5;
+    expect((await chatHandler()(post({ messages: [userMessage] }))).status).toBe(200);
+    expect(mock.streamText).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a model route that cannot serve the turn with the 409 the client shows, recording no turn", async () => {
+    const reason = "This deployment no longer offers p/gone. Choose another model to continue.";
+    mock.getModelForUser.mockRejectedValue(new ModelUnavailableError(reason));
+
+    const res = await chatHandler()(post({ messages: [userMessage] }));
+
+    expect(res.status).toBe(409);
+    expect(modelUnavailableMessage(await res.text())).toBe(reason);
+    expect(mock.streamText).not.toHaveBeenCalled();
+    expect(mock.usageRows).toEqual([]);
   });
 
   it("refuses a request the extension cannot read with 400, recording no turn", async () => {

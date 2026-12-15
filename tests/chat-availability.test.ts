@@ -1,14 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const authMock = vi.fn();
-const checkChatAllowedMock = vi.fn();
+const checkGlobalBudgetMock = vi.fn();
 const getModelForUserMock = vi.fn();
 const createMCPClientMock = vi.fn();
 
 vi.mock("@sdmx-surfer/core/internal/auth", () => ({ auth: () => authMock() }));
 vi.mock("@sdmx-surfer/core/internal/db", () => ({ db: {}, dashboardSessions: {} }));
 vi.mock("@sdmx-surfer/core/internal/usage-caps", () => ({
-  checkChatAllowed: (...args: unknown[]) => checkChatAllowedMock(...args),
+  dailyTurnCap: () => 20,
+  checkGlobalBudget: (...args: unknown[]) => checkGlobalBudgetMock(...args),
+  turnsInLastDay: async () => 0,
 }));
 vi.mock("@sdmx-surfer/core/internal/model-router", () => ({
   getModelForUser: (...args: unknown[]) => getModelForUserMock(...args),
@@ -67,7 +69,7 @@ describe("POST /api/chat with the kill switch on", () => {
     vi.stubEnv("NEXTAUTH_URL", APP);
     vi.stubEnv("AI_CHAT_DISABLED", "1");
     authMock.mockReset();
-    checkChatAllowedMock.mockReset();
+    checkGlobalBudgetMock.mockReset();
     getModelForUserMock.mockReset();
     createMCPClientMock.mockReset();
   });
@@ -84,7 +86,7 @@ describe("POST /api/chat with the kill switch on", () => {
       error: "chat_disabled",
       message: "The AI assistant is temporarily unavailable.",
     });
-    expect(checkChatAllowedMock).not.toHaveBeenCalled();
+    expect(checkGlobalBudgetMock).not.toHaveBeenCalled();
     expect(getModelForUserMock).not.toHaveBeenCalled();
     expect(createMCPClientMock).not.toHaveBeenCalled();
   });
