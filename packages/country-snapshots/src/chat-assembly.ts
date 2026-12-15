@@ -2,7 +2,8 @@ import type { ToolSet } from "ai";
 import { z } from "zod";
 import { createUpdateDashboardTool } from "@sdmx-surfer/core/dashboard/authoring";
 import type { Deployment } from "@sdmx-surfer/core/deployment/define";
-import { getMode, catalogueTool } from "./catalogue-access";
+import { catalogueTool } from "./catalogue-access";
+import { catalogueAccessMode } from "./settings";
 import {
   buildSnapshotSystemPromptParts,
   type SnapshotContext,
@@ -96,7 +97,7 @@ export function buildSnapshotTools(
   if (mode === "index") {
     return {
       ...gatewayTools, // index mode is allowed to mutate
-      ...(getMode() === "tool"
+      ...(catalogueAccessMode() === "tool"
         ? { list_catalogue_indicators: catalogueTool }
         : {}),
       update_dashboard: createUpdateDashboardTool(deployment),
@@ -105,7 +106,7 @@ export function buildSnapshotTools(
   const safeTools = Object.fromEntries(
     Object.entries(gatewayTools).filter(([name]) => name !== "update_dashboard"),
   );
-  return getMode() === "tool"
+  return catalogueAccessMode() === "tool"
     ? { ...safeTools, list_catalogue_indicators: catalogueTool }
     : safeTools;
 }

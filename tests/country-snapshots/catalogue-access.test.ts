@@ -38,7 +38,7 @@ vi.mock("../../content/country-snapshots/catalogue.generated", () => ({
   },
 }));
 
-import { renderCatalogueForPrompt, getMode } from "@sdmx-surfer/country-snapshots/internal/catalogue-access";
+import { renderCatalogueForPrompt } from "@sdmx-surfer/country-snapshots/internal/catalogue-access";
 
 describe("renderCatalogueForPrompt", () => {
   it("includes every theme title", () => {
@@ -68,24 +68,5 @@ describe("renderCatalogueForPrompt", () => {
     const text = renderCatalogueForPrompt();
     expect(text).toContain("TO: Tonga, Polynesia, MFAT-priority=1");
     expect(text).toContain("WS: Samoa, Polynesia, MFAT-priority=1");
-  });
-});
-
-describe("getMode", () => {
-  it("defaults to prompt", () => {
-    delete process.env.SNAPSHOT_CATALOGUE_MODE;
-    expect(getMode()).toBe("prompt");
-  });
-
-  it("returns tool when env says so", () => {
-    process.env.SNAPSHOT_CATALOGUE_MODE = "tool";
-    expect(getMode()).toBe("tool");
-    delete process.env.SNAPSHOT_CATALOGUE_MODE;
-  });
-
-  it("defaults to prompt for any other value", () => {
-    process.env.SNAPSHOT_CATALOGUE_MODE = "rag";
-    expect(getMode()).toBe("prompt");
-    delete process.env.SNAPSHOT_CATALOGUE_MODE;
   });
 });

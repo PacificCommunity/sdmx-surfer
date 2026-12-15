@@ -9,7 +9,7 @@
 //
 // Client-safe: the browser bundle loads this module.
 
-import type { ProtectRequests, ProtectedRequest } from "./define-stack";
+import type { BotProtection, ProtectRequests, ProtectedRequest } from "./define-stack";
 
 export const BOT_PROTECTED_REQUESTS: readonly ProtectedRequest[] = [
   { path: "/api/auth/signup", method: "POST" },
@@ -25,6 +25,15 @@ export const BOT_PROTECTED_REQUESTS: readonly ProtectedRequest[] = [
  * would fail).
  */
 export const BOT_PROTECTION_META = "surfer-bot-protection";
+
+/**
+ * The content of that <meta> for a bot protection: its name where it has a
+ * browser half to start, else null (no meta). The root layout renders it,
+ * and `surfer check --built` (built-sign-in.ts) compares a build's with it.
+ */
+export function botProtectionMetaContent(botProtection: BotProtection): string | null {
+  return botProtection.browserModule === null ? null : botProtection.name;
+}
 
 /** Starts the browser half on a page whose server classifies the protected requests. */
 export function startBotProtection(protectRequests: ProtectRequests): void {

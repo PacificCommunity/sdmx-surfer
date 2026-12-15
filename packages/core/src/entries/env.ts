@@ -1,1 +1,0 @@
-export { readEnv } from "../env";

@@ -1,11 +1,13 @@
 // The `surfer` command, run in an app's directory (`npm run surfer -- <command>`):
 //
-//   check [--env] [--gateway [--probe]]
+//   check [--env] [--gateway [--probe]] [--built[=<dir>]]
 //                                the app's configuration, route files and brand stylesheet;
 //                                --env adds the deployment's environment (stack and variables);
 //                                --gateway connects to MCP_GATEWAY_URL and checks it against
 //                                Surfer's gateway contract (docs/gateway-contract.md); --probe
-//                                also lists one dataflow from each of the deployment's providers
+//                                also lists one dataflow from each of the deployment's providers;
+//                                --built compares the sign-in page and bot protection a build
+//                                rendered (in .next, or <dir>) with what this environment gives
 //   routes sync                  write the app's route files, instrumentation-client.ts (the stack's bot
 //                                protection), app/surfer.css and tsconfig.json's alias paths
 //   routes check                 exit 1 if they differ from ROUTES
@@ -55,6 +57,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import nextEnv from "@next/env";
 import { appThemeTokenConflicts } from "../brand-tokens";
+import { builtSignInDifferences } from "../built-sign-in";
 import { createDeployment } from "../deployment-config";
 import { checkGateway } from "../gateway-check";
 import { checkEnvironment, databaseLocation } from "../environment-check";
@@ -62,6 +65,7 @@ import { CORE_APP_MODULES } from "../routes/app-routes";
 import { checkPluginRoutes } from "../routes/plugin-routes";
 import { generatePassphrase } from "../passphrase";
 import { databaseChoice } from "../stack";
+import { stackBotProtection } from "../stack-adapters";
 import { sendTestSignInEmail } from "../test-sign-in-email";
 import { traineeEmailDomain } from "../training-access";
 import type { SurferStack } from "../define-stack";
@@ -73,7 +77,7 @@ import { checkRoutes, syncRoutes } from "./routes";
 
 const USAGE = [
   "Usage:",
-  "  surfer check [--env] [--gateway [--probe]]",
+  "  surfer check [--env] [--gateway [--probe]] [--built[=<dir>]]",
   "  surfer routes sync|check",
   "  surfer db status|migrate",
   "  surfer users add <email> [--admin]",
@@ -179,7 +183,10 @@ async function check(appDir: string, withEnvironment: boolean, production: boole
     for (const problem of report.problems) console.error("environment: " + problem);
     for (const warning of report.warnings) console.warn("warning: " + warning);
     failures += report.problems.length;
-    console.log("note: the sign-in page and root layout read their settings (OAuth ids, email proof, UNVERIFIED_SIGNUP_DOMAINS, BOT_PROTECTION) when the app builds; changing them needs a rebuild.");
+    console.log(
+      "note: the sign-in page and root layout read their settings (OAuth ids, email proof, UNVERIFIED_SIGNUP_DOMAINS, " +
+        "BOT_PROTECTION or VERCEL) when the app builds; changing them needs a rebuild. `surfer check --built` compares a build with this environment.",
+    );
   }
 
   if (failures > 0) return 1;
@@ -425,6 +432,19 @@ async function gatewayCheck(appDir: string, probe: boolean): Promise<number> {
   return 0;
 }
 
+/** The sign-in page a build rendered, against what this environment gives; 1 when they differ. */
+async function builtCheck(appDir: string, distDir: string): Promise<number> {
+  const stack = await appStack(appDir);
+  const differences = builtSignInDifferences(resolve(appDir, distDir), stackBotProtection(stack, processEnvironment()));
+  for (const difference of differences) console.error("built: " + difference);
+  if (differences.length > 0) {
+    console.error("The build disagrees with this environment: rebuild the app with it, or run the build with the environment it was built with.");
+    return 1;
+  }
+  console.log("The sign-in page built in " + distDir + " matches this environment.");
+  return 0;
+}
+
 // A flag by name ("--admin"), or with its value for one that takes a value
 // ("--from=" → the sender).
 type Flags = ReadonlyMap<string, string>;
@@ -433,7 +453,7 @@ type Flags = ReadonlyMap<string, string>;
 // anything else is a usage error rather than silently ignored (a mistyped
 // --admin must not invite a plain user).
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
-  check: ["--env", "--gateway", "--probe"],
+  check: ["--env", "--gateway", "--probe", "--built", "--built="],
   "users add": ["--admin"],
   "users password": ["--generate"],
   "users admin": ["--revoke"],
@@ -475,8 +495,11 @@ async function main(args: readonly string[]): Promise<number> {
       case "check": {
         if (command !== undefined) throw new UsageError();
         if (flags.has("--probe") && !flags.has("--gateway")) throw new UsageError();
-        const status = await check(appDir, flags.has("--env"), production);
-        return flags.has("--gateway") ? Math.max(status, await gatewayCheck(appDir, flags.has("--probe"))) : status;
+        const builtDir = flagValue(flags, "--built=") ?? (flags.has("--built") ? ".next" : undefined);
+        let status = await check(appDir, flags.has("--env"), production);
+        if (flags.has("--gateway")) status = Math.max(status, await gatewayCheck(appDir, flags.has("--probe")));
+        if (builtDir !== undefined) status = Math.max(status, await builtCheck(appDir, builtDir));
+        return status;
       }
       case "routes":
         return await routesCommand(appDir, command);

@@ -1,5 +1,6 @@
-import { getMode, renderCatalogueForPrompt } from "./catalogue-access";
+import { renderCatalogueForPrompt } from "./catalogue-access";
 import { forkLabel } from "./fork-label";
+import { catalogueAccessMode } from "./settings";
 
 export type SnapshotContext = {
   countryCodes: string[];   // single-country page has one; compare has many
@@ -31,7 +32,7 @@ export function buildSnapshotSystemPromptParts(args: {
 }): { stable: string; dynamic: string } {
   const stableParts: string[] = [];
   stableParts.push(args.baseSystemPrompt);
-  if (getMode() === "prompt") {
+  if (catalogueAccessMode() === "prompt") {
     stableParts.push("");
     stableParts.push(renderCatalogueForPrompt());
   }

@@ -10,7 +10,7 @@
 // Endpoints that need a subscription key read it from env (STATSNZ).
 
 import fs from "node:fs";
-import { readEnv } from "@sdmx-surfer/core/env";
+import { readEnv } from "@sdmx-surfer/core/internal/env";
 
 const ENDPOINTS = [
   ["SPC", "https://stats-sdmx-disseminate.pacificdata.org/rest", "SPC"],

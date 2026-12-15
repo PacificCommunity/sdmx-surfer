@@ -1,4 +1,3 @@
-import { readEnv } from "@sdmx-surfer/core/env";
 import { tool } from "ai";
 import { z } from "zod";
 import { getSnapshotCatalogue } from "./catalogue";
@@ -10,12 +9,6 @@ const { curator, areaShortName, featured, regions } = snapshotCopy;
 /** Country codes from the app's own catalogue, for the agent's examples. */
 function exampleCodes(cat: Catalogue, count: number): string[] {
   return cat.countries.slice(0, count).map((country) => country.code);
-}
-
-export type CatalogueAccessMode = "prompt" | "tool";
-
-export function getMode(): CatalogueAccessMode {
-  return readEnv("SNAPSHOT_CATALOGUE_MODE") === "tool" ? "tool" : "prompt";
 }
 
 /**

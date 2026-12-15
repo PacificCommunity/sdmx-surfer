@@ -21,7 +21,7 @@
  *   npx tsx scripts/smoke-gateway.ts
  */
 
-import { readEnv } from "@sdmx-surfer/core/env";
+import { readEnv } from "@sdmx-surfer/core/internal/env";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 

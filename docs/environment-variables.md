@@ -1,6 +1,6 @@
 # Environment variables
 
-These are the environment variables Data Surfer reads: core, the UI package and the Country Snapshots extension, in the app and in the `surfer` command. Their names are part of Surfer's public API, like its package entries: a deployment sets them by name, so renaming one would break every deployment that set it.
+These are the environment variables Data Surfer reads: core and the UI package, in the app and in the `surfer` command. Their names are part of Surfer's public API, like its package entries: a deployment sets them by name, so renaming one would break every deployment that set it. Extensions' own settings are not Surfer's; Country Snapshots' are listed at the end, under [Extensions' settings](#extensions-settings).
 
 ## The stability rule
 
@@ -10,11 +10,18 @@ These are the environment variables Data Surfer reads: core, the UI package and 
 - **An experimental variable may change or go in a minor release.** It is marked as such where it is listed, and setting one gives no warning.
 - **A name one typo away from one of these** (`SMTP_URI`, `CRON_SECERT`) gets a warning from `surfer check --env` as well, since Surfer would otherwise ignore it without a word. Warnings never change the exit code, and never quote a value.
 
-The list is data in `packages/core/src/environment-variables.ts`, and Surfer's code can read only the names on it: it reads them through `readEnv(name)` (`@sdmx-surfer/core/env`), which accepts a listed name and nothing else, and a lint rule forbids reading `process.env` any other way. `tests/environment-variables.test.ts` fails when this page, `.env.example` and the list disagree, when the reference app's `apps/reference/.env.example` (the adopter's starting point) leaves out a required variable or names one that is not stable, or when the list has a name nothing reads. A few variables are read by a library rather than by Surfer's code (Auth.js reads the OAuth client secrets); they are listed, marked as read by that library, because a deployment still sets them by name.
+The list is data in `packages/core/src/environment-variables.ts`, and Surfer's code can read only the names on it: it reads them through `readEnv(name)` (`packages/core/src/env.ts`, internal to Surfer's packages), which accepts a listed name and nothing else, and a lint rule forbids reading `process.env`, or importing `node:process`, any other way. `tests/environment-variables.test.ts` fails when this page, `.env.example` and the list disagree, when the reference app's `apps/reference/.env.example` (the adopter's starting point) leaves out a required variable or names one that is not stable, or when the list has a name nothing reads. A few variables are read by a library rather than by Surfer's code (Auth.js reads the OAuth client secrets); they are listed, marked as read by that library, because a deployment still sets them by name.
 
-An app's own variables are its own: an organisation that adds a script or a setting of its own reads it however it likes, and `readEnv` does not accept its name, since it is not part of Surfer's API and is not listed here.
+An app's own variables are its own: an organisation that adds a script or a setting of its own reads it however it likes, and `readEnv` does not accept its name, since it is not part of Surfer's API and is not listed here. So are an extension's: it reads its settings itself and documents them, as Country Snapshots does (below).
 
-**Some settings are fixed when the app builds.** The sign-in page and the root layout are rendered once, during the build, so the variables they read take effect only after a rebuild and redeploy: the OAuth client ids (`AUTH_GOOGLE_ID`, `AUTH_MICROSOFT_ENTRA_ID_ID`, `AUTH_GITHUB_ID`, which decide the sign-in buttons), email-proof sign-up (`INBOUND_EMAIL_DOMAIN`, `RESEND_WEBHOOK_SECRET`, `RESEND_RECEIVING_API_KEY`), `UNVERIFIED_SIGNUP_DOMAINS`, and `BOT_PROTECTION` (the bot-protection meta tag). The server checks behind them read the environment per request, so a deployment changed without a rebuild shows a sign-in page that disagrees with what the server accepts.
+**Some settings are fixed when the app builds.** The sign-in page and the root layout are rendered once, during the build, so the variables they read take effect only after a rebuild and redeploy:
+
+- the OAuth client ids (`AUTH_GOOGLE_ID`, `AUTH_MICROSOFT_ENTRA_ID_ID`, `AUTH_GITHUB_ID`), which decide the sign-in buttons;
+- email-proof sign-up: `INBOUND_EMAIL_DOMAIN`, `RESEND_WEBHOOK_SECRET`, and `RESEND_RECEIVING_API_KEY` or, when that is unset, `RESEND_API_KEY`;
+- `UNVERIFIED_SIGNUP_DOMAINS`;
+- the bot protection: `BOT_PROTECTION`, or, when it is unset, `VERCEL`, which Vercel sets to `1` and which then selects BotID.
+
+The server checks behind them read the environment per request, so a deployment changed without a rebuild shows a sign-in page that disagrees with what the server accepts. `surfer check --built` compares what a build rendered (the sign-in options and the bot protection, never a secret's value) with the environment it runs in. The sign-in page only checks that the email-proof secrets are set, so an image can be built without the real ones: see "Settings fixed at build" in `docs/manuals/deploying-your-own-surfer.md`.
 
 "Secret" marks a credential: keep it in the host's secret store, never in the repository. `surfer check --env` checks what a deployment needs; run it after changing anything here.
 
@@ -117,13 +124,6 @@ With neither transport configured, the development server prints emails in its l
 | `AI_BUDGET_EPOCH` | ISO date the budget window starts from; a fresh date starts a fresh budget. | `2026-05-12`, when cost records became accurate | no |
 | `AI_CHAT_DISABLED` | `1` turns AI chat off everywhere. Published dashboards, the gallery and sessions keep working. | chat on | no |
 
-## Country Snapshots
-
-| Variable | Meaning | When unset | Secret |
-|---|---|---|---|
-| `SNAPSHOT_CHAT_DAILY_TURNS` | Snapshot-chat turns per user per rolling 24 hours, builder turns included. | `10` | no |
-| `SNAPSHOT_CATALOGUE_MODE` | `prompt` puts the snapshot catalogue in the system prompt; `tool` gives the agent a tool to read it. | `prompt` | no |
-
 ## Retention
 
 | Variable | Meaning | When unset | Secret |
@@ -152,3 +152,12 @@ Still read until the next major version; `surfer check --env` warns when one is 
 Surfer also reads three variables a deployment does not set: `NODE_ENV`, which Next.js sets to `production` for a build and for `next start` (turning on HSTS and secure cookies, and making the `log` email transport refuse to send), `VERCEL`, which Vercel sets to `1` (making BotID the default bot protection), and `GITHUB_ACTIONS`, which GitHub Actions sets to `true` (the daily index refresh then reports a dataflow whose coverage failed as a workflow warning). They are listed in the registry with the status `platform`, and are not Surfer's to rename.
 
 The test suite reads `TEST_DATABASE_URL`, a throwaway Postgres database the integration tests empty; without it they are skipped. It is not part of a deployment.
+
+## Extensions' settings
+
+An extension's settings belong to it, not to Surfer: they are not on Surfer's list, `readEnv` does not accept them, and their names follow the extension's releases rather than core's. Each extension documents its own. Country Snapshots reads two, through its own reader (`packages/country-snapshots/src/settings.ts`, which lists their names and defaults); PDH sets them in its `.env.example`.
+
+| Variable | Meaning | When unset | Secret |
+|---|---|---|---|
+| `SNAPSHOT_CHAT_DAILY_TURNS` | Snapshot-chat turns per user per rolling 24 hours, builder turns included. | `10` | no |
+| `SNAPSHOT_CATALOGUE_MODE` | `prompt` puts the snapshot catalogue in the system prompt; `tool` gives the agent a tool to read it. | `prompt` | no |

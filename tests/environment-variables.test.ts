@@ -12,7 +12,9 @@ import { ENVIRONMENT_VARIABLES } from "@sdmx-surfer/core/internal/environment-va
 // registry agrees with the published document and the two .env.example files
 // (the root's and the reference app's), each entry is still mentioned by the
 // code (or a library reads it for Surfer), and the literal public reads the
-// lint rule allows name registered variables.
+// lint rule allows name registered variables. Country Snapshots' settings are
+// the extension's, listed in its settings.ts and published in the document's
+// last section; they are held to that section the same way.
 
 const ROOT = process.cwd();
 
@@ -68,6 +70,22 @@ const mentions = (text: string, name: string) => new RegExp("\\b" + name + "\\b"
 
 const REGISTERED = new Map(ENVIRONMENT_VARIABLES.map((variable) => [variable.name, variable]));
 
+// Country Snapshots, with the PDH app whose .env.example sets its settings,
+// is absent from the package checks (CI deletes both before running them);
+// the checks of its settings then have nothing to hold and are skipped. The
+// specifier is built so that nothing resolves it unless the plugin is there.
+const WITH_SNAPSHOTS = existsSync(join(ROOT, "packages/country-snapshots/src/settings.ts"));
+const SNAPSHOT_SETTINGS: ReadonlyArray<{ name: string; default: string }> = WITH_SNAPSHOTS
+  ? (await import(/* @vite-ignore */ "@sdmx-surfer/country-snapshots/internal/" + "settings")).SNAPSHOT_SETTINGS
+  : [];
+const SNAPSHOT_NAMES = new Set(SNAPSHOT_SETTINGS.map((setting) => setting.name));
+
+// The published document: Surfer's variables, then, under their own heading
+// at the end, the extensions' settings, which are not on Surfer's list.
+const DOC = readFileSync(join(ROOT, "docs/environment-variables.md"), "utf8");
+const [SURFER_DOC, EXTENSIONS_DOC = ""] = DOC.split(/^## Extensions' settings$/m);
+const tableNames = (text: string) => [...text.matchAll(/^\|\s*`([A-Z][A-Z0-9_]*)`/gm)].map((match) => match[1]);
+
 describe("the environment variable registry against the code", () => {
   // A weak liveness check by design: a read goes through readEnv("NAME"),
   // `env.NAME` or a name-typed argument, all of which spell the name, so a
@@ -122,17 +140,22 @@ describe("the environment variable registry", () => {
   });
 
   it("is published, every name a deployment sets exactly, in docs/environment-variables.md", () => {
-    const doc = readFileSync(join(ROOT, "docs/environment-variables.md"), "utf8");
-    const listed = [...doc.matchAll(/^\|\s*`([A-Z][A-Z0-9_]*)`/gm)].map((match) => match[1]);
     const published = ENVIRONMENT_VARIABLES.filter(
       (variable) => variable.status !== "platform" && variable.status !== "test",
     ).map((variable) => variable.name);
-    expect([...listed].sort()).toEqual([...published].sort());
+    expect([...tableNames(SURFER_DOC)].sort()).toEqual([...published].sort());
+  });
+
+  it.runIf(WITH_SNAPSHOTS)("publishes Country Snapshots' own settings, with their defaults, among the extensions' settings", () => {
+    expect([...tableNames(EXTENSIONS_DOC)].sort()).toEqual([...SNAPSHOT_NAMES].sort());
+    const undocumentedDefaults = SNAPSHOT_SETTINGS.filter(
+      (setting) => !new RegExp("^\\|\\s*`" + setting.name + "`\\s*\\|[^|]*\\|\\s*`" + setting.default + "`", "m").test(EXTENSIONS_DOC),
+    ).map((setting) => setting.name);
+    expect(undocumentedDefaults).toEqual([]);
   });
 
   it("publishes the deprecated variables in their own section, with their replacement", () => {
-    const doc = readFileSync(join(ROOT, "docs/environment-variables.md"), "utf8");
-    const section = doc.split(/^## Deprecated$/m)[1]?.split(/^## /m)[0] ?? "";
+    const section = SURFER_DOC.split(/^## Deprecated$/m)[1]?.split(/^## /m)[0] ?? "";
     const missing = ENVIRONMENT_VARIABLES.flatMap((variable) =>
       variable.status === "deprecated" &&
       !new RegExp("^\\|\\s*`" + variable.name + "`.*`" + variable.replacement + "`", "m").test(section)
@@ -142,16 +165,16 @@ describe("the environment variable registry", () => {
     expect(missing).toEqual([]);
   });
 
-  it("covers every variable .env.example sets", () => {
+  it.runIf(WITH_SNAPSHOTS)("covers every variable PDH's .env.example sets", () => {
     const example = readFileSync(join(ROOT, ".env.example"), "utf8");
     const set = [...example.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((match) => match[1]);
-    expect(set.filter((name) => !REGISTERED.has(name))).toEqual([]);
+    expect(set.filter((name) => !REGISTERED.has(name) && !SNAPSHOT_NAMES.has(name))).toEqual([]);
   });
 
   // An adopter's starting point, copied with the reference app: every
   // variable a deployment cannot run without is set, and every name it gives,
-  // set or commented out, is a stable one an adopter may rely on, none of
-  // them an extension's the reference app does not have.
+  // set or commented out, is a stable one of Surfer's an adopter may rely on
+  // (so none of an extension the reference app does not have).
   it("gives adopters, in the reference app's .env.example, every required variable and only stable names", () => {
     const example = readFileSync(join(ROOT, "apps/reference/.env.example"), "utf8");
     const set = new Set([...example.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((match) => match[1]));
@@ -163,7 +186,6 @@ describe("the environment variable registry", () => {
     ).map((variable) => variable.name);
     expect(required.filter((name) => !set.has(name))).toEqual([]);
     expect(named.filter((name) => REGISTERED.get(name)?.status !== "stable")).toEqual([]);
-    expect(named.filter((name) => REGISTERED.get(name)?.group === "country snapshots")).toEqual([]);
   });
 });
 
@@ -195,11 +217,26 @@ describe("the lint rule against raw environment reads", () => {
     '"AUTH_SECRET" in process.env;',
     '"env" in process;',
     "read(process);",
+    // The process module, imported under either name, is the same object.
+    'import { env } from "node:process";',
+    'import { env as environment } from "process";',
+    'import nodeProcess from "node:process";',
+    'import * as processModule from "process";',
+    'export { env as exported } from "node:process";',
+    'import("process");',
+    'const { env: required } = require("node:process");',
+    'process.getBuiltinModule("node:process").env;',
   ];
 
   it("reports every raw form in package, script and app code", async () => {
     const code = RAW.join("\n");
-    for (const file of ["packages/core/src/example.ts", "packages/ui/src/example.tsx", "scripts/example.mts", "surfer.stack.ts"]) {
+    for (const file of [
+      "packages/core/src/example.ts",
+      "packages/ui/src/example.tsx",
+      "packages/country-snapshots/src/example.ts",
+      "scripts/example.mts",
+      "surfer.stack.ts",
+    ]) {
       expect(await rawReads(code, file), file).toEqual(RAW.map((_, index) => index + 1));
     }
   });
@@ -214,9 +251,10 @@ describe("the lint rule against raw environment reads", () => {
     expect(await rawReads(code, "packages/ui/src/example.tsx")).toEqual([]);
   });
 
-  it("leaves the reader and the tests alone", async () => {
+  it("leaves the readers and the tests alone", async () => {
     const code = RAW.join("\n");
     expect(await rawReads(code, "packages/core/src/env.ts")).toEqual([]);
+    expect(await rawReads(code, "packages/country-snapshots/src/settings.ts")).toEqual([]);
     expect(await rawReads(code, "tests/example.test.ts")).toEqual([]);
   });
 });

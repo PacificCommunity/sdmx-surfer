@@ -3,7 +3,7 @@
 // browser half, which imports the list, never pulls the stack into the
 // client bundle.
 
-import { BOT_PROTECTION_META } from "./bot-protection";
+import { BOT_PROTECTION_META, botProtectionMetaContent } from "./bot-protection";
 import { deploymentBotProtection } from "./deployment-stack";
 
 /**
@@ -21,6 +21,6 @@ export async function isAutomatedRequest(request: Request): Promise<boolean> {
  * null where it has none.
  */
 export function botProtectionMeta(): { name: string; content: string } | null {
-  const botProtection = deploymentBotProtection();
-  return botProtection.browserModule === null ? null : { name: BOT_PROTECTION_META, content: botProtection.name };
+  const content = botProtectionMetaContent(deploymentBotProtection());
+  return content === null ? null : { name: BOT_PROTECTION_META, content };
 }

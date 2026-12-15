@@ -12,6 +12,9 @@
 // tests/environment-variables.test.ts holds this list, the document and the
 // two .env.example files (the root's, and the reference app's for adopters)
 // together.
+//
+// An extension's settings are its own, not Surfer's: it lists and reads them
+// itself, as Country Snapshots does in its settings.ts, and documents them.
 
 export const ENVIRONMENT_VARIABLE_GROUPS = [
   "sign-in",
@@ -22,7 +25,6 @@ export const ENVIRONMENT_VARIABLE_GROUPS = [
   "gateway",
   "data providers",
   "caps and switches",
-  "country snapshots",
   "retention",
   "training",
   "platform",
@@ -496,24 +498,6 @@ const REGISTRY = [
     status: "stable",
     meaning: "1 turns AI chat off everywhere; published dashboards and the gallery keep working.",
     default: "unset: chat on",
-    secret: false,
-  },
-
-  // Country Snapshots
-  {
-    name: "SNAPSHOT_CHAT_DAILY_TURNS",
-    group: "country snapshots",
-    status: "stable",
-    meaning: "Snapshot-chat turns per user per rolling 24 hours, builder turns included.",
-    default: "10",
-    secret: false,
-  },
-  {
-    name: "SNAPSHOT_CATALOGUE_MODE",
-    group: "country snapshots",
-    status: "stable",
-    meaning: "prompt bakes the snapshot catalogue into the system prompt; tool exposes it as a tool.",
-    default: "prompt",
     secret: false,
   },
 

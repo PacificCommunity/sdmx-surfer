@@ -30,7 +30,7 @@
  * with backoff, and a per-request timeout.
  */
 
-import { readEnv } from "@sdmx-surfer/core/env";
+import { readEnv } from "@sdmx-surfer/core/internal/env";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

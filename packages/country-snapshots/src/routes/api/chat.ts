@@ -8,7 +8,7 @@ import {
   conversationTitle,
   modeFor,
 } from "../../chat-assembly";
-import { snapshotDailyTurns } from "../../turn-cap";
+import { snapshotDailyTurns } from "../../settings";
 
 // Per-page snapshot chats are read-only and tightly capped. The index
 // (entry-page) mode is a full builder agent and needs more room.

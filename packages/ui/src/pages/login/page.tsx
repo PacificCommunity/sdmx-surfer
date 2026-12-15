@@ -1,8 +1,6 @@
 import { LoginView } from "./login-view";
-import { enabledOAuthProviders } from "@sdmx-surfer/core/internal/oauth-providers";
-import { emailProofConfig } from "@sdmx-surfer/core/internal/email-proof";
+import { signInFeatures, signInMeta } from "@sdmx-surfer/core/internal/built-sign-in";
 import { PASSWORD_POLICY } from "@sdmx-surfer/core/internal/password";
-import { unverifiedSignupDomains } from "@sdmx-surfer/core/internal/unverified-signup";
 
 /**
  * Server shell for the sign-in page.
@@ -13,14 +11,23 @@ import { unverifiedSignupDomains } from "@sdmx-surfer/core/internal/unverified-s
  * fail only once a user clicked it. Self-service accounts are offered on the
  * same terms: by email proof only when inbound email is configured, and
  * without proof only for the `UNVERIFIED_SIGNUP_DOMAINS` domains.
+ *
+ * The page is rendered once, when the app builds, so it also records what it
+ * offers in a <meta> (enabled features, never a secret), which
+ * `surfer check --built` compares with the environment the build runs in.
  */
 export default function LoginPage() {
+  const features = signInFeatures();
+  const record = signInMeta(features);
   return (
-    <LoginView
-      providers={enabledOAuthProviders()}
-      selfServiceEnabled={emailProofConfig() !== null}
-      unverifiedSignupRules={unverifiedSignupDomains()}
-      passwordPolicy={PASSWORD_POLICY}
-    />
+    <>
+      <meta name={record.name} content={record.content} />
+      <LoginView
+        providers={features.oauthProviders}
+        selfServiceEnabled={features.emailProof}
+        unverifiedSignupRules={features.unverifiedSignupDomains}
+        passwordPolicy={PASSWORD_POLICY}
+      />
+    </>
   );
 }

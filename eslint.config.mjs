@@ -1,6 +1,7 @@
 import globals from "globals";
 import nextPlugin from "@next/eslint-plugin-next";
 import tseslint from "typescript-eslint";
+import { existsSync } from "node:fs";
 import { tsImport } from "tsx/esm/api";
 
 const PROFILE_IMPORTS = {
@@ -43,12 +44,15 @@ const ENTRY_FILES = ["packages/*/src/entries/**/*.ts"];
 // `surfer check --env` know nothing about. The selectors cover member access
 // (`process.env`, `process["env"]`, `globalThis.process.env`, so also
 // `Object.keys(process.env)` and `"X" in process.env`), aliasing `process` or
-// destructuring `env` out of it, `in` checks on `process`, and handing
-// `process` to a function. The one exception is the literal
-// `process.env.NEXT_PUBLIC_<NAME>` or `process.env.NODE_ENV`: Next inlines
-// exactly that expression into browser bundles at build time, where a reader
-// call would find nothing; tests/environment-variables.test.ts checks each
-// such name is registered. Tests read and stub the environment freely.
+// destructuring `env` out of it, `in` checks on `process`, handing `process`
+// to a function, and the process module itself (`node:process` or `process`,
+// imported, re-exported, required or fetched with getBuiltinModule: it is
+// the same object, and its `env` is the same environment). The one exception
+// is the literal `process.env.NEXT_PUBLIC_<NAME>` or `process.env.NODE_ENV`:
+// Next inlines exactly that expression into browser bundles at build time,
+// where a reader call would find nothing; tests/environment-variables.test.ts
+// checks each such name is registered. Tests read and stub the environment
+// freely.
 const RAW_ENVIRONMENT_MESSAGE =
   "Read Surfer's variables with readEnv() or take an `Environment` argument (packages/core/src/env.ts); register a new name in environment-variables.ts.";
 const RAW_ENVIRONMENT = [
@@ -76,14 +80,29 @@ const RAW_ENVIRONMENT = [
     selector: "CallExpression > :matches(Identifier[name='process'], MemberExpression[property.name='process']).arguments",
     message: RAW_ENVIRONMENT_MESSAGE,
   },
+  {
+    selector:
+      ":matches(ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration)[source.value=/^(node:)?process$/]",
+    message: RAW_ENVIRONMENT_MESSAGE,
+  },
+  {
+    selector: "CallExpression > Literal.arguments[value=/^(node:)?process$/]",
+    message: RAW_ENVIRONMENT_MESSAGE,
+  },
 ];
-/** The reader itself, and the tests, which stub and inspect the environment. */
-const ENVIRONMENT_READERS = ["packages/core/src/env.ts", "tests/**"];
+// The reader itself; Country Snapshots' reader of its own two settings,
+// which are the extension's and not on Surfer's registry
+// (packages/country-snapshots/src/settings.ts); and the tests, which stub and
+// inspect the environment.
+const ENVIRONMENT_READERS = ["packages/core/src/env.ts", "packages/country-snapshots/src/settings.ts", "tests/**"];
 
 // Node cannot load the packages' TypeScript sources (their imports are
 // extensionless); tsx can, as for vitest.config.ts and the `surfer` CLI.
 const { planRouteFiles } = await tsImport("./packages/core/src/cli/routes.ts", import.meta.url);
+// An app's generated files, or none where the app is absent: the package
+// checks run with the PDH app deleted, the reference app alone remaining.
 async function generatedFiles(appDir) {
+  if (!existsSync(new URL("./" + appDir + "surfer.routes.ts", import.meta.url))) return [];
   const { ROUTES } = await tsImport("./" + appDir + "surfer.routes.ts", import.meta.url);
   const { stack } = await tsImport("./" + appDir + "surfer.stack.ts", import.meta.url);
   // Config `files` are globs: dynamic segments ("[id]") must match literally.
