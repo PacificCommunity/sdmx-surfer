@@ -18,7 +18,7 @@
  *                                                     over snapshot flows)
  */
 import { readFileSync } from "node:fs";
-import { withGateway } from "@sdmx-surfer/core/gateway";
+import { LIST_PAGE_SIZE, withGateway } from "@sdmx-surfer/core/gateway";
 import type { Gateway } from "@sdmx-surfer/core/gateway";
 import { normaliseReferenceMetadata } from "@sdmx-surfer/core/internal/reference-metadata";
 
@@ -33,8 +33,8 @@ const BATCH = 6;
 
 async function listDataflows(gateway: Gateway, endpoint: string): Promise<string[]> {
   const out: string[] = [];
-  for (let offset = 0; offset < 1000; offset += 50) {
-    const page = await gateway.listDataflows({ limit: 50, offset, endpoint: endpoint || undefined });
+  for (let offset = 0; offset < 1000; offset += LIST_PAGE_SIZE) {
+    const page = await gateway.listDataflows({ limit: LIST_PAGE_SIZE, offset, endpoint: endpoint || undefined });
     for (const d of page.dataflows) out.push(d.id);
     if (!page.pagination.has_more) break;
   }

@@ -25,15 +25,30 @@
 // A field path names nested fields with dots and array items with `[]`:
 // `dataflows[].id` is the `id` of each entry of `dataflows`.
 
+/** The page size Surfer lists dataflows with (Explore without an index, build-index, provenance-coverage), so the values recorded below cannot drift from what the callers send. */
+export const LIST_PAGE_SIZE: number = 50;
+
 export type GatewayNeed = "required" | "agent";
 
 /** JSON Schema types an argument can have; an integer is also a number. */
 export type GatewayArgumentType = "string" | "integer" | "boolean" | "object";
 
+/** A value Surfer's code sends for an argument, and the calls that send it. */
+export interface GatewaySentValue {
+  readonly value: string | number | boolean;
+  readonly by: string;
+}
+
 export interface GatewayArgument {
   readonly type: GatewayArgumentType;
   /** required: Surfer's code passes it on some call, so the server must accept it; agent: the prompt tells the agent to pass it. */
   readonly need: GatewayNeed;
+  /**
+   * Representative values Surfer's code sends, which the argument's schema must
+   * accept (its bounds, enum, length): the page sizes Surfer asks for, the kind
+   * of identifiers and URLs it passes. Every argument Surfer passes has some.
+   */
+  readonly sends?: readonly [GatewaySentValue, ...GatewaySentValue[]];
 }
 
 export interface GatewayResultField {
@@ -82,7 +97,23 @@ export type GatewayToolContract = RequiredGatewayTool | AgentGatewayTool;
 // with the deployment's provider (gateway-request.ts) only when the tool's
 // schema has it. Without it a call goes to the gateway's own default
 // provider, which need not be one the deployment uses.
-const ENDPOINT: GatewayArgument = { type: "string", need: "required" };
+const ENDPOINT: GatewayArgument = {
+  type: "string",
+  need: "required",
+  sends: [
+    { value: "SPC", by: "every call under a Pacific deployment" },
+    { value: "OECD", by: "every call under a deployment with OECD data" },
+  ],
+};
+
+// Identifiers as Surfer passes them: an SPC dataflow, and an OECD one owned by
+// a sub-agency, whose id carries an `@`.
+const DATAFLOW_IDS: readonly [GatewaySentValue, ...GatewaySentValue[]] = [
+  { value: "DF_POP_PROJ", by: "every call that names a dataflow" },
+  { value: "DSD_RDS_GERD@DF_GERD_SOF", by: "every call that names an OECD dataflow" },
+];
+const DATA_KEY: GatewaySentValue = { value: "A.FJ.MIDYEARPOPEST", by: "/api/reference-metadata for a panel with a data key" };
+const SPC_DATA_URL = "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ.MIDYEARPOPEST";
 
 export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
   list_dataflows: {
@@ -91,9 +122,23 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     usedBy: "/api/explore without a catalogue index, the index refresh (build-index), provenance-coverage, the agent",
     requests: [{ sends: ["limit", "offset"], by: "unfiltered /api/explore, build-index, provenance-coverage, the --probe check" }],
     arguments: {
-      limit: { type: "integer", need: "required" },
-      offset: { type: "integer", need: "required" },
-      keywords: { type: "string", need: "required" },
+      limit: {
+        type: "integer",
+        need: "required",
+        sends: [
+          { value: LIST_PAGE_SIZE, by: "unfiltered /api/explore, build-index, provenance-coverage: their page size" },
+          { value: 1, by: "the --probe check" },
+        ],
+      },
+      offset: {
+        type: "integer",
+        need: "required",
+        sends: [
+          { value: 0, by: "the first page of every listing" },
+          { value: LIST_PAGE_SIZE, by: "the next pages of /api/explore, build-index, provenance-coverage" },
+        ],
+      },
+      keywords: { type: "string", need: "required", sends: [{ value: "population", by: "/api/explore?q=" }] },
       endpoint: ENDPOINT,
     },
     results: {
@@ -109,7 +154,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     usedBy: "/api/explore/[id] for a flow the index lacks, build-index, generate-dataflow-dimensions, the agent",
     requests: [{ sends: ["dataflow_id"], by: "/api/explore/[id], build-index, generate-dataflow-dimensions" }],
     arguments: {
-      dataflow_id: { type: "string", need: "required" },
+      dataflow_id: { type: "string", need: "required", sends: DATAFLOW_IDS },
       endpoint: ENDPOINT,
       include_availability: { type: "boolean", need: "agent" },
       agency_id: { type: "string", need: "agent" },
@@ -132,8 +177,8 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     usedBy: "/api/explore/[id]?codes=, the agent",
     requests: [{ sends: ["dataflow_id", "dimension_id"], by: "/api/explore/[id]?codes=" }],
     arguments: {
-      dataflow_id: { type: "string", need: "required" },
-      dimension_id: { type: "string", need: "required" },
+      dataflow_id: { type: "string", need: "required", sends: DATAFLOW_IDS },
+      dimension_id: { type: "string", need: "required", sends: [{ value: "GEO_PICT", by: "/api/explore/[id]?codes=" }] },
       endpoint: ENDPOINT,
     },
     results: {
@@ -149,7 +194,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     usedBy: "/api/explore/[id]?availability, the agent",
     requests: [{ sends: ["dataflow_id"], by: "/api/explore/[id]?availability" }],
     arguments: {
-      dataflow_id: { type: "string", need: "required" },
+      dataflow_id: { type: "string", need: "required", sends: DATAFLOW_IDS },
       endpoint: ENDPOINT,
     },
     results: {},
@@ -160,8 +205,8 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     usedBy: "/api/explore?country=",
     requests: [{ sends: ["code", "dimension_id"], by: "/api/explore?country=" }],
     arguments: {
-      code: { type: "string", need: "required" },
-      dimension_id: { type: "string", need: "required" },
+      code: { type: "string", need: "required", sends: [{ value: "FJ", by: "/api/explore?country=" }] },
+      dimension_id: { type: "string", need: "required", sends: [{ value: "GEO_PICT", by: "/api/explore?country=" }] },
       endpoint: ENDPOINT,
     },
     results: {
@@ -174,8 +219,8 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     usedBy: "/api/explore/[id] (the structure diagram)",
     requests: [{ sends: ["structure_type", "structure_id"], by: "/api/explore/[id]" }],
     arguments: {
-      structure_type: { type: "string", need: "required" },
-      structure_id: { type: "string", need: "required" },
+      structure_type: { type: "string", need: "required", sends: [{ value: "dataflow", by: "/api/explore/[id]" }] },
+      structure_id: { type: "string", need: "required", sends: DATAFLOW_IDS },
       endpoint: ENDPOINT,
     },
     results: {
@@ -189,8 +234,8 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     usedBy: "/api/reference-metadata (the provenance panel), provenance-coverage",
     requests: [{ sends: ["dataflow_id"], by: "/api/reference-metadata without a data key, provenance-coverage" }],
     arguments: {
-      dataflow_id: { type: "string", need: "required" },
-      key: { type: "string", need: "required" },
+      dataflow_id: { type: "string", need: "required", sends: DATAFLOW_IDS },
+      key: { type: "string", need: "required", sends: [DATA_KEY] },
       endpoint: ENDPOINT,
     },
     results: {
@@ -212,9 +257,9 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     usedBy: "/api/reference-metadata (attributes set below the dataflow)",
     requests: [{ sends: ["dataflow_id", "attribute_id"], by: "/api/reference-metadata without a data key" }],
     arguments: {
-      dataflow_id: { type: "string", need: "required" },
-      attribute_id: { type: "string", need: "required" },
-      key: { type: "string", need: "required" },
+      dataflow_id: { type: "string", need: "required", sends: DATAFLOW_IDS },
+      attribute_id: { type: "string", need: "required", sends: [{ value: "DATA_SOURCE", by: "/api/reference-metadata" }] },
+      key: { type: "string", need: "required", sends: [DATA_KEY] },
       endpoint: ENDPOINT,
     },
     results: {
@@ -231,8 +276,8 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     usedBy: "augment-country-snapshot-types, the agent (every panel is probed)",
     requests: [{ sends: ["data_url"], by: "probeDataUrl without timeout_ms" }],
     arguments: {
-      data_url: { type: "string", need: "required" },
-      timeout_ms: { type: "integer", need: "required" },
+      data_url: { type: "string", need: "required", sends: [{ value: SPC_DATA_URL, by: "augment-country-snapshot-types" }] },
+      timeout_ms: { type: "integer", need: "required", sends: [{ value: 15000, by: "augment-country-snapshot-types" }] },
       endpoint: ENDPOINT,
       dataflow_id: { type: "string", need: "agent" },
       filters: { type: "object", need: "agent" },

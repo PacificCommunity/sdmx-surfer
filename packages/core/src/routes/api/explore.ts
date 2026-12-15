@@ -1,5 +1,6 @@
 import { sharedGateway } from "../../mcp-client";
 import type { DataflowSummary } from "../../gateway-operations";
+import { LIST_PAGE_SIZE } from "../../gateway-contract";
 import { loadIndex, semanticSearch } from "../../embeddings";
 import { loadCoverage } from "../../coverage/load";
 import { formatFlowSummary, summarizeFlow } from "../../coverage/query";
@@ -99,7 +100,7 @@ export async function GET(req: Request) {
     // No index: list (or keyword-search) the default endpoint through the gateway.
     const allDataflows: DataflowSummary[] = [];
     let offset = 0;
-    const limit = 50;
+    const limit = LIST_PAGE_SIZE;
     let hasMore = true;
     while (hasMore) {
       const result = await sharedGateway.listDataflows({ limit, offset, keywords: query || undefined });

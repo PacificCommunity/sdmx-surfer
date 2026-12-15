@@ -36,7 +36,7 @@ config({ path: ".env.local" });
 
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { withGateway } from "@sdmx-surfer/core/gateway";
+import { LIST_PAGE_SIZE, withGateway } from "@sdmx-surfer/core/gateway";
 import type { DataflowStructureAnswer } from "@sdmx-surfer/core/gateway";
 import { mcpTransportConfig } from "@sdmx-surfer/core/internal/mcp-connection";
 import { deploymentProviders } from "@sdmx-surfer/core/deployment/define";
@@ -417,12 +417,12 @@ async function main() {
     let hasMore = true;
 
     while (hasMore) {
-      const result = await gateway.listDataflows({ limit: 50, offset, endpoint: INDEX_ENDPOINT });
+      const result = await gateway.listDataflows({ limit: LIST_PAGE_SIZE, offset, endpoint: INDEX_ENDPOINT });
       for (const { id, name, description } of result.dataflows) {
         allDataflows.push({ id, name, description: typeof description === "string" ? description : undefined });
       }
       hasMore = result.pagination.has_more;
-      offset += 50;
+      offset += LIST_PAGE_SIZE;
       process.stdout.write("\r  Fetched " + String(allDataflows.length) + " dataflows...");
     }
     console.log("\n  Found " + String(allDataflows.length) + " dataflows\n");

@@ -16,6 +16,7 @@ import { DEFAULT_MODEL_FACING_MCP_TOOLS } from "@sdmx-surfer/core/internal/mcp-t
 import { ENDPOINT_ARGUMENTS, deploymentProviders } from "@sdmx-surfer/core/internal/deployment-providers";
 import { gatewayHeaders } from "@sdmx-surfer/core/internal/mcp-connection";
 import { resolveImport } from "./helpers/module-resolution";
+import { PDH_PRESENT, SNAPSHOTS_PRESENT } from "./helpers/workspace";
 
 const ROOT = process.cwd();
 
@@ -248,6 +249,18 @@ describe("the gateway operations against the contract", () => {
     }
   });
 
+  it("records values of its own type for every argument Surfer passes, which the server is held to", () => {
+    for (const [tool, contract] of Object.entries(GATEWAY_CONTRACT)) {
+      for (const [arg, { type, need, sends }] of Object.entries(contract.arguments)) {
+        if (need !== "required") continue;
+        expect(sends, tool + " " + arg).toBeDefined();
+        for (const { value } of sends ?? []) {
+          expect(type === "integer" ? Number.isInteger(value) : typeof value === type, tool + " " + arg + " " + String(value)).toBe(true);
+        }
+      }
+    }
+  });
+
   it("decodes exactly the fields the contract says Surfer reads", () => {
     for (const tool of TOOLS) {
       const read = Object.entries(requiredTool(tool).results)
@@ -353,7 +366,15 @@ const RAW_ACCESS: Readonly<Record<string, Readonly<Record<string, "anyone" | rea
 const MCP_SDK = "@ai-sdk/mcp";
 const MCP_SDK_FILES = [CORE + "mcp-connection.ts", CORE + "mcp-client.ts", CORE + "gateway-check.ts"];
 
-const SCANNED = ["packages/core/src", "packages/ui/src", "packages/country-snapshots/src", "scripts", "app", "apps"];
+// Country Snapshots and the PDH app's app/ only when they are checked out (helpers/workspace.ts).
+const SCANNED = [
+  "packages/core/src",
+  "packages/ui/src",
+  ...(SNAPSHOTS_PRESENT ? ["packages/country-snapshots/src"] : []),
+  "scripts",
+  ...(PDH_PRESENT ? ["app"] : []),
+  "apps",
+];
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -472,6 +493,20 @@ function renameProperty(schema: Readonly<Record<string, unknown>>, from: string,
   return { ...schema, properties: { ...rest, [to]: moved } };
 }
 
+/** list_dataflows with `has_more` declared as `schema` in the shared PaginationInfo definition. */
+function withHasMore(tool: ListedGatewayTool, schema: Schema): ListedGatewayTool {
+  const output = tool.outputSchema ?? {};
+  const definitions = isRecord(output.$defs) ? output.$defs : {};
+  const pagination = isRecord(definitions.PaginationInfo) ? definitions.PaginationInfo : {};
+  return {
+    ...tool,
+    outputSchema: {
+      ...output,
+      $defs: { ...definitions, PaginationInfo: { ...pagination, properties: { ...propertiesOf(pagination), has_more: schema } } },
+    },
+  };
+}
+
 describe("compareWithContract", () => {
   it("passes the live gateway's tool list", () => {
     expect(compareWithContract(LISTED.tools)).toEqual({ problems: [], warnings: [] });
@@ -567,6 +602,63 @@ describe("compareWithContract", () => {
     );
     expect(problems).toEqual([
       "list_dataflows's answer declares pagination as boolean, where Surfer reads an object with fields (pagination.has_more).",
+    ]);
+  });
+
+  // Two more changes the checker once passed: an answer field declared as a
+  // kind the decoder refuses, and a bound on an argument below what Surfer sends.
+  it("fails an answer that declares a field Surfer reads as another kind of value", () => {
+    const { problems, warnings } = compareWithContract(withTool("list_dataflows", (tool) => withHasMore(tool, { type: "string" })));
+    expect(problems).toEqual([
+      "list_dataflows's answer declares pagination.has_more as string, where Surfer reads a boolean.",
+    ]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("warns about an answer field that may also be another kind of value", () => {
+    const { problems, warnings } = compareWithContract(
+      withTool("list_dataflows", (tool) => withHasMore(tool, { anyOf: [{ type: "boolean" }, { type: "string" }] })),
+    );
+    expect(problems).toEqual([]);
+    expect(warnings).toEqual([
+      "list_dataflows's answer may also give pagination.has_more as string, where Surfer reads a boolean.",
+    ]);
+  });
+
+  it("fails an argument whose schema refuses a value Surfer sends, such as the page size", () => {
+    const bounded = (limit: Record<string, unknown>) =>
+      compareWithContract(
+        withTool("list_dataflows", (tool) => ({
+          ...tool,
+          inputSchema: { ...tool.inputSchema, properties: { ...propertiesOf(tool.inputSchema), limit } },
+        })),
+      );
+    expect(bounded({ type: "integer", default: 10, maximum: 10 }).problems).toEqual([
+      expect.stringMatching(/^list_dataflows's argument limit refuses 50, which Surfer sends \(.*\/api\/explore.*\): above the maximum 10\.$/),
+    ]);
+    expect(bounded({ type: "integer", minimum: 5 }).problems).toEqual([
+      expect.stringMatching(/^list_dataflows's argument limit refuses 1, which Surfer sends .*: below the minimum 5\.$/),
+    ]);
+    expect(bounded({ type: "integer", maximum: 100 })).toEqual({ problems: [], warnings: [] });
+  });
+
+  it("fails a string argument whose enum or length refuses a value Surfer sends", () => {
+    const { problems } = compareWithContract(
+      withTool("get_structure_diagram", (tool) => ({
+        ...tool,
+        inputSchema: {
+          ...tool.inputSchema,
+          properties: {
+            ...propertiesOf(tool.inputSchema),
+            structure_type: { type: "string", enum: ["datastructure", "codelist"] },
+            structure_id: { anyOf: [{ type: "string", maxLength: 4 }, { type: "null" }] },
+          },
+        },
+      })),
+    );
+    expect(problems).toEqual([
+      expect.stringMatching(/^get_structure_diagram's argument structure_type refuses "dataflow", which Surfer sends .*: not one of "datastructure", "codelist"\.$/),
+      expect.stringMatching(/^get_structure_diagram's argument structure_id refuses "DF_POP_PROJ", which Surfer sends .*: longer than 4 characters\.$/),
     ]);
   });
 

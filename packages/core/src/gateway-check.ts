@@ -7,23 +7,27 @@
 // `probe`, it also lists one dataflow from each of those providers, which
 // shows the gateway can reach them and answers in the shape Surfer reads.
 //
-// Inputs: a tool must accept every argument Surfer sends on some call, and
-// may require only what each of the contract's requests sends, plus the
-// endpoint Surfer adds to every call. Outputs: a container Surfer reads
-// (a list it walks, an object it takes fields from) declared as something
-// else breaks Surfer; one the schema leaves free-form cannot be checked.
+// Inputs: a tool must accept every argument Surfer sends on some call, with
+// the values the contract records for it (bounds, enum, length), and may
+// require only what each of the contract's requests sends, plus the endpoint
+// Surfer adds to every call. Outputs: a container Surfer reads (a list it
+// walks, an object it takes fields from) declared as something else breaks
+// Surfer, and so does a field declared as another kind of value than its
+// decoder takes; one the schema leaves free-form cannot be checked. A pass
+// checks the published schemas only: the operations still decode each answer.
 //
 // The comparisons are pure, so tests can feed them a tool list; only
 // checkGateway connects.
 
 import { createMCPClient } from "@ai-sdk/mcp";
 import type { ListToolsResult, MCPClient } from "@ai-sdk/mcp";
+import { z } from "zod";
 import type { DeploymentProviders } from "./deployment-providers";
 import { ENDPOINT_ARGUMENTS } from "./deployment-providers";
 import { endpointForHost } from "./endpoints-registry";
 import { GATEWAY_CONTRACT } from "./gateway-contract";
-import type { GatewayNeed, GatewayToolContract, RequiredGatewayTool } from "./gateway-contract";
-import { GatewayAnswerError, gatewayOperations } from "./gateway-operations";
+import type { GatewayNeed, GatewaySentValue, GatewayToolContract, RequiredGatewayTool } from "./gateway-contract";
+import { GATEWAY_ANSWERS, GatewayAnswerError, gatewayOperations } from "./gateway-operations";
 import type { DataflowsAnswer, EndpointsAnswer } from "./gateway-operations";
 import { executeTool, mcpTransportConfig } from "./mcp-connection";
 
@@ -197,10 +201,90 @@ function schemaValues(nodes: readonly Schema[], root: Schema): string[] | null {
   return values;
 }
 
+/** Why a schema refuses a value: `typed` when the value is of a type it allows, but outside its bounds. */
+interface Refusal {
+  readonly reason: string;
+  readonly typed: boolean;
+}
+
+function quote(value: unknown): string {
+  return JSON.stringify(value);
+}
+
+function allowsType(type: string, value: GatewaySentValue["value"]): boolean {
+  if (type === "integer") return Number.isInteger(value);
+  return type === typeof value;
+}
+
+/**
+ * Why `schema` refuses `value`, or null when it accepts it. Covers the subset
+ * of JSON Schema gateways describe their arguments with: local references,
+ * unions, type, enum and const, numeric bounds, string length and pattern.
+ * Anything else it does not know is taken to accept the value.
+ */
+function refusal(schema: Schema, root: Schema, value: GatewaySentValue["value"], depth = 0): Refusal | null {
+  if (depth > 32) return null;
+  if (typeof schema.$ref === "string") {
+    const target = resolveRef(root, schema.$ref);
+    return target ? refusal(target, root, value, depth + 1) : null;
+  }
+  if (Array.isArray(schema.allOf)) {
+    for (const member of schema.allOf.filter(isSchema)) {
+      const refused = refusal(member, root, value, depth + 1);
+      if (refused) return refused;
+    }
+  }
+  for (const union of ["anyOf", "oneOf"]) {
+    const members = schema[union];
+    if (!Array.isArray(members)) continue;
+    const refusals: Refusal[] = [];
+    for (const member of members.filter(isSchema)) {
+      const refused = refusal(member, root, value, depth + 1);
+      if (!refused) return null;
+      refusals.push(refused);
+    }
+    // The member of the value's type says why it is refused better than `not null`.
+    const best = refusals.find((refused) => refused.typed) ?? refusals[0];
+    if (best) return best;
+  }
+  const type = schema.type;
+  const types = typeof type === "string" ? [type] : Array.isArray(type) ? type.filter((each) => typeof each === "string") : null;
+  if (types && !types.some((each) => allowsType(each, value))) return { reason: "not " + types.join(" or "), typed: false };
+  const refuse = (reason: string): Refusal => ({ reason, typed: true });
+  if (Array.isArray(schema.enum) && !schema.enum.includes(value)) {
+    return refuse("not one of " + schema.enum.map(quote).join(", "));
+  }
+  if (schema.const !== undefined && schema.const !== value) return refuse("not " + quote(schema.const));
+  if (typeof value === "number") {
+    const { minimum, maximum, exclusiveMinimum, exclusiveMaximum } = schema;
+    if (typeof minimum === "number" && value < minimum) return refuse("below the minimum " + String(minimum));
+    if (typeof maximum === "number" && value > maximum) return refuse("above the maximum " + String(maximum));
+    if (typeof exclusiveMinimum === "number" && value <= exclusiveMinimum) return refuse("not above " + String(exclusiveMinimum));
+    if (typeof exclusiveMaximum === "number" && value >= exclusiveMaximum) return refuse("not below " + String(exclusiveMaximum));
+  }
+  if (typeof value === "string") {
+    // JSON Schema counts characters, not UTF-16 units.
+    const length = [...value].length;
+    const { minLength, maxLength, pattern } = schema;
+    if (typeof minLength === "number" && length < minLength) return refuse("shorter than " + String(minLength) + " characters");
+    if (typeof maxLength === "number" && length > maxLength) return refuse("longer than " + String(maxLength) + " characters");
+    if (typeof pattern === "string") {
+      let expression: RegExp | null = null;
+      try {
+        expression = new RegExp(pattern, "u");
+      } catch {
+        // A pattern JavaScript cannot read leaves the value unchecked.
+      }
+      if (expression && !expression.test(value)) return refuse("not matching the pattern " + pattern);
+    }
+  }
+  return null;
+}
+
 function checkArguments(findings: GatewayFindings, name: string, contract: GatewayToolContract, tool: ListedGatewayTool): void {
   const root = tool.inputSchema;
   const properties = isSchema(root.properties) ? root.properties : {};
-  for (const [argument, { type, need }] of Object.entries(contract.arguments)) {
+  for (const [argument, { type, need, sends }] of Object.entries(contract.arguments)) {
     const property = properties[argument];
     if (!isSchema(property)) {
       finding(
@@ -224,6 +308,19 @@ function checkArguments(findings: GatewayFindings, name: string, contract: Gatew
         name + "'s argument " + argument + " takes " + [...types].join(" or ") + ", not the " + type + " " +
           (need === "required" ? "Surfer passes." : "the agent is told to pass."),
       );
+      continue;
+    }
+    // The first value refused is enough to name the calls that fail.
+    for (const { value, by } of sends ?? []) {
+      const refused = refusal(property, root, value);
+      if (!refused) continue;
+      finding(
+        findings,
+        contract.need,
+        need,
+        name + "'s argument " + argument + " refuses " + quote(value) + ", which Surfer sends (" + by + "): " + refused.reason + ".",
+      );
+      break;
     }
   }
 }
@@ -260,6 +357,48 @@ interface ShapeFinding {
   readonly say: (paths: string) => string;
 }
 
+// The answers' decoders as JSON Schema, so a declared field can be held to the
+// kind of value its decoder takes. Required tools only: nothing decodes the
+// fields the agent alone relies on.
+const DECODED_ANSWERS = new Map<string, Schema>(
+  Object.entries(GATEWAY_ANSWERS).map(([tool, decoder]) => [tool, z.toJSONSchema(decoder)]),
+);
+
+/** Integer is a kind of number for these comparisons. */
+function primitiveKinds(nodes: readonly Schema[], root: Schema): Set<string> | null {
+  const kinds = new Set<string>();
+  for (const node of nodes) {
+    const types = schemaTypes(node, root);
+    if (types === null) return null;
+    for (const type of types) kinds.add(type === "integer" ? "number" : type);
+  }
+  return kinds;
+}
+
+/**
+ * The primitive kinds the schema declares for a field whose decoder takes
+ * only primitives, outside those the decoder takes: all of them (`only`), or
+ * some besides one it takes. Null when there is no conflict to report, or the
+ * decoder or the schema leaves the kind open.
+ */
+function primitiveConflict(
+  nodes: readonly Schema[],
+  root: Schema,
+  decoder: Schema | undefined,
+  path: string,
+): { readonly read: string[]; readonly other: string[]; readonly only: boolean } | null {
+  if (!decoder) return null;
+  const decoded = lookupField(decoder, path, []);
+  if (decoded.kind !== "found") return null;
+  const read = primitiveKinds(decoded.nodes, decoder);
+  if (read === null || read.size === 0 || [...read].some((kind) => !["string", "number", "boolean"].includes(kind))) return null;
+  const declared = primitiveKinds(nodes, root);
+  if (declared === null) return null;
+  const other = [...declared].filter((kind) => !read.has(kind));
+  if (other.length === 0) return null;
+  return { read: [...read], other, only: other.length === declared.size };
+}
+
 function checkResults(findings: GatewayFindings, name: string, contract: GatewayToolContract, tool: ListedGatewayTool): void {
   const fields = Object.entries(contract.results);
   if (fields.length === 0) return;
@@ -271,6 +410,7 @@ function checkResults(findings: GatewayFindings, name: string, contract: Gateway
     );
     return;
   }
+  const decoder = DECODED_ANSWERS.get(name);
   // Fields under one container share its finding: one line names them all.
   const shapes = new Map<string, ShapeFinding>();
   const shape = (key: string, problem: boolean, path: string, say: (paths: string) => string) => {
@@ -314,6 +454,12 @@ function checkResults(findings: GatewayFindings, name: string, contract: Gateway
           (need === "required" ? "Surfer reads." : "the agent relies on."),
       );
       continue;
+    }
+    const kinds = primitiveConflict(lookup.nodes, root, decoder, path);
+    if (kinds) {
+      const said = kinds.other.join(" or ") + ", where Surfer reads " + kinds.read.map((kind) => "a " + kind).join(" or ") + ".";
+      if (kinds.only) finding(findings, contract.need, need, name + "'s answer declares " + path + " as " + said);
+      else findings.warnings.push(name + "'s answer may also give " + path + " as " + said);
     }
     if (!values) continue;
     const allowed = schemaValues(lookup.nodes, root);

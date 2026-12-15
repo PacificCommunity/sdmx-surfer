@@ -1,5 +1,6 @@
 export { withGateway } from "../mcp-connection";
 export { GatewayAnswerError } from "../gateway-operations";
+export { LIST_PAGE_SIZE } from "../gateway-contract";
 export type {
   CodeUsageAnswer,
   CodeUsageRequest,
