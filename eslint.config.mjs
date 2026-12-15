@@ -96,6 +96,65 @@ const RAW_ENVIRONMENT = [
 // inspect the environment.
 const ENVIRONMENT_READERS = ["packages/core/src/env.ts", "packages/country-snapshots/src/settings.ts", "tests/**"];
 
+// Gateway access. Surfer's own code reaches the SDMx MCP gateway only through
+// the typed operations (gateway-operations.ts): `withGateway`
+// (mcp-connection.ts, public as @sdmx-surfer/core/gateway) and `sharedGateway`
+// (mcp-client.ts). The MCP SDK, the raw tool calls and the tool list stay in
+// the modules that build them; the agent's tool exposure hands the tools to
+// the model and calls none itself. RAW_GATEWAY_ACCESS says who may import each
+// name of those modules. A module matches however its path is spelled
+// (relative, through @sdmx-surfer/core/internal, with an extension); a
+// namespace import, a default import or `export *` takes names nobody may, so
+// it is reported too; a dynamic import of them is banned outright. Tests are
+// exempt. tests/gateway-contract.test.ts shows the rules firing.
+const GATEWAY_MESSAGE =
+  "Reach the gateway through its operations: withGateway (@sdmx-surfer/core/gateway) or sharedGateway (mcp-client.ts); see RAW_GATEWAY_ACCESS in eslint.config.mjs.";
+const CORE = "packages/core/src/";
+// The chat handlers and the turn pipeline they share hand the gateway's tools to the model.
+const AGENT_TOOL_FILES = [CORE + "routes/api/chat.ts", CORE + "assistant.ts", CORE + "chat-turn.ts"];
+const RAW_GATEWAY_ACCESS = {
+  "mcp-connection": {
+    withGateway: "anyone",
+    executeTool: [CORE + "mcp-client.ts", CORE + "gateway-check.ts"],
+    McpTools: [CORE + "mcp-client.ts"],
+    // Where the gateway is, for connecting and for reporting it; no tool call.
+    mcpTransportConfig: [CORE + "mcp-client.ts", CORE + "gateway-check.ts", "scripts/build-index.ts"],
+    gatewayHeaders: [CORE + "environment-check.ts"],
+  },
+  "mcp-client": {
+    sharedGateway: "anyone",
+    sharedMcpTools: [CORE + "chat-turn.ts"],
+  },
+};
+const MCP_SDK_FILES = [CORE + "mcp-connection.ts", CORE + "mcp-client.ts", CORE + "gateway-check.ts"];
+// Every file with an exception, each linted with its own allowance.
+const GATEWAY_FILES = [
+  ...new Set([
+    ...MCP_SDK_FILES,
+    ...Object.values(RAW_GATEWAY_ACCESS).flatMap((names) => Object.values(names).flatMap((who) => (who === "anyone" ? [] : who))),
+  ]),
+];
+// `\W` rather than `/`: a selector's regular expression cannot hold a slash.
+const GATEWAY_DYNAMIC_IMPORT = {
+  selector: "ImportExpression[source.value=/(^|\\W)mcp-(connection|client)(\\.[cm]?[jt]sx?)?$|^@ai-sdk\\Wmcp(\\W|$)/]",
+  message: GATEWAY_MESSAGE,
+};
+const AGENT_TOOL_CALL = {
+  selector: "CallExpression:matches([callee.property.name='execute'], [callee.property.value='execute'])",
+  message: "The agent's tool exposure hands the gateway's tools to the model and calls none: " + GATEWAY_MESSAGE,
+};
+function gatewayImports(file) {
+  const patterns = Object.entries(RAW_GATEWAY_ACCESS).map(([module, names]) => ({
+    regex: "(^|/)" + module + "(\\.[cm]?[jt]sx?)?$",
+    allowImportNames: Object.entries(names)
+      .filter(([, who]) => who === "anyone" || who.includes(file))
+      .map(([name]) => name),
+    message: GATEWAY_MESSAGE,
+  }));
+  if (!MCP_SDK_FILES.includes(file)) patterns.push({ regex: "^@ai-sdk/mcp(/|$)", message: GATEWAY_MESSAGE });
+  return ["error", { patterns }];
+}
+
 // Node cannot load the packages' TypeScript sources (their imports are
 // extensionless); tsx can, as for vitest.config.ts and the `surfer` CLI.
 const { planRouteFiles } = await tsImport("./packages/core/src/cli/routes.ts", import.meta.url);
@@ -206,7 +265,7 @@ export default [
     files: ["**/*.{ts,tsx,mts,mjs}"],
     ignores: [...ENTRY_FILES, ...GENERATED_FILES, ...ENVIRONMENT_READERS],
     rules: {
-      "no-restricted-syntax": ["error", EXPORT_ALL, RE_EXPORT, ...RAW_ENVIRONMENT],
+      "no-restricted-syntax": ["error", EXPORT_ALL, RE_EXPORT, ...RAW_ENVIRONMENT, GATEWAY_DYNAMIC_IMPORT],
     },
   },
   {
@@ -218,7 +277,21 @@ export default [
   {
     files: [...ENTRY_FILES, ...GENERATED_FILES],
     rules: {
-      "no-restricted-syntax": ["error", EXPORT_ALL, ...RAW_ENVIRONMENT],
+      "no-restricted-syntax": ["error", EXPORT_ALL, ...RAW_ENVIRONMENT, GATEWAY_DYNAMIC_IMPORT],
     },
   },
+  {
+    files: AGENT_TOOL_FILES,
+    rules: {
+      "no-restricted-syntax": ["error", EXPORT_ALL, RE_EXPORT, ...RAW_ENVIRONMENT, GATEWAY_DYNAMIC_IMPORT, AGENT_TOOL_CALL],
+    },
+  },
+  {
+    files: ["**/*.{ts,tsx,mts,mjs}"],
+    ignores: ["tests/**", ...GATEWAY_FILES],
+    rules: {
+      "no-restricted-imports": gatewayImports(null),
+    },
+  },
+  ...GATEWAY_FILES.map((file) => ({ files: [file], rules: { "no-restricted-imports": gatewayImports(file) } })),
 ];

@@ -74,134 +74,21 @@ export interface ProbeRequest extends ProviderScopedRequest {
 }
 
 // ---------------------------------------------------------------------------
-// Answers: the fields Surfer reads, typed; every other field passes through.
+// Answers: the fields Surfer reads, decoded; every other field passes through.
+// The decoders are the one definition of each answer: its type and the
+// contract's required fields (gateway-contract.ts) are read off its decoder.
 // ---------------------------------------------------------------------------
-
-export interface DataflowSummary {
-  readonly id: string;
-  readonly name: string;
-  readonly [field: string]: unknown;
-}
-
-export interface DataflowsAnswer {
-  readonly dataflows: readonly DataflowSummary[];
-  readonly pagination: { readonly has_more: boolean; readonly [field: string]: unknown };
-  readonly [field: string]: unknown;
-}
-
-export interface DataflowStructureAnswer {
-  readonly dataflow: { readonly id: string; readonly name: string; readonly [field: string]: unknown };
-  readonly structure: {
-    readonly id: string;
-    readonly key_template: string;
-    readonly dimensions: readonly { readonly id: string; readonly type: string; readonly [field: string]: unknown }[];
-    readonly attributes: readonly unknown[];
-    readonly measure?: string | null;
-    readonly [field: string]: unknown;
-  };
-  readonly [field: string]: unknown;
-}
-
-export interface DimensionCodesAnswer {
-  readonly codes: readonly { readonly id: string; readonly name: string; readonly [field: string]: unknown }[];
-  readonly [field: string]: unknown;
-}
-
-/** Surfer passes availability on without reading a field of it. */
-export interface DataAvailabilityAnswer {
-  readonly [field: string]: unknown;
-}
-
-export interface CodeUsageAnswer {
-  readonly dataflows_with_data: readonly { readonly dataflow_id: string; readonly [field: string]: unknown }[];
-  readonly [field: string]: unknown;
-}
-
-export interface StructureDiagramAnswer {
-  readonly mermaid_diagram: string;
-  readonly interpretation: readonly string[];
-  readonly [field: string]: unknown;
-}
-
-export interface ReferenceMetadataAttribute {
-  readonly id: string;
-  readonly label?: string | null;
-  /** `populated` when the provider set it; anything else reads as declared and left blank. */
-  readonly status?: string;
-  readonly value?: string | null;
-  readonly value_kind?: string;
-  readonly scope?: string | null;
-  readonly language?: string | null;
-  readonly [field: string]: unknown;
-}
-
-export interface ReferenceMetadataAnswer {
-  readonly metadata_attributes?: readonly ReferenceMetadataAttribute[];
-  readonly notes?: readonly string[];
-  /** Each channel the gateway asked, and what it found (`found`, `empty`, ...). */
-  readonly channels?: Readonly<Record<string, string>>;
-  /** Reported only after a complete read: null says the question is unresolved. */
-  readonly coverage?: { readonly [field: string]: unknown } | null;
-  readonly [field: string]: unknown;
-}
-
-export interface MetadataAttributeAnswer {
-  /** `values`, `declared_empty` or `unknown_attribute`; anything else reads as unestablished. */
-  readonly status?: string;
-  readonly values?: readonly {
-    readonly value?: string | null;
-    readonly language?: string | null;
-    readonly [field: string]: unknown;
-  }[];
-  readonly distinct_values?: number;
-  readonly value_kind?: string;
-  readonly [field: string]: unknown;
-}
-
-export type ProbeStatus = "nonempty" | "empty" | "error";
-
-export interface ProbeAnswer {
-  readonly status: ProbeStatus;
-  readonly observation_count?: number;
-  readonly series_count?: number;
-  readonly [field: string]: unknown;
-}
-
-export interface EndpointsAnswer {
-  readonly endpoints: readonly {
-    readonly key?: string | null;
-    readonly base_url?: string;
-    readonly [field: string]: unknown;
-  }[];
-  readonly [field: string]: unknown;
-}
 
 // Fields a consumer copes without are optional; a field of the wrong kind is
 // rejected wherever it is, since no consumer can read it.
 const text = z.string();
 const optionalText = z.string().nullish();
 
-/** Each tool's decoded answer. */
-interface GatewayAnswers {
-  readonly list_dataflows: DataflowsAnswer;
-  readonly get_dataflow_structure: DataflowStructureAnswer;
-  readonly get_dimension_codes: DimensionCodesAnswer;
-  readonly get_data_availability: DataAvailabilityAnswer;
-  readonly find_code_usage_across_dataflows: CodeUsageAnswer;
-  readonly get_structure_diagram: StructureDiagramAnswer;
-  readonly get_reference_metadata: ReferenceMetadataAnswer;
-  readonly get_metadata_attribute: MetadataAttributeAnswer;
-  readonly probe_data_url: ProbeAnswer;
-  readonly list_available_endpoints: EndpointsAnswer;
-}
-
-type GatewayTool = keyof GatewayAnswers;
-
 /**
- * What Surfer reads in each tool's answer, by tool. Exactly the contract's
- * required fields: the gateway-contract test compares the two.
+ * What Surfer reads in each tool's answer, by tool: the contract's required
+ * answer fields (gateway-contract.ts reads them off these).
  */
-export const GATEWAY_ANSWERS: { readonly [T in GatewayTool]: z.ZodType<GatewayAnswers[T]> } = {
+const DECODERS = {
   list_dataflows: z.looseObject({
     dataflows: z.array(z.looseObject({ id: text, name: text })),
     pagination: z.looseObject({ has_more: z.boolean() }),
@@ -219,6 +106,7 @@ export const GATEWAY_ANSWERS: { readonly [T in GatewayTool]: z.ZodType<GatewayAn
   get_dimension_codes: z.looseObject({
     codes: z.array(z.looseObject({ id: text, name: text })),
   }),
+  // Surfer passes availability on without reading a field of it.
   get_data_availability: z.looseObject({}),
   find_code_usage_across_dataflows: z.looseObject({
     dataflows_with_data: z.array(z.looseObject({ dataflow_id: text })),
@@ -233,6 +121,7 @@ export const GATEWAY_ANSWERS: { readonly [T in GatewayTool]: z.ZodType<GatewayAn
         z.looseObject({
           id: text,
           label: optionalText,
+          /** `populated` when the provider set it; anything else reads as declared and left blank. */
           status: text.optional(),
           value: optionalText,
           value_kind: text.optional(),
@@ -242,10 +131,13 @@ export const GATEWAY_ANSWERS: { readonly [T in GatewayTool]: z.ZodType<GatewayAn
       )
       .optional(),
     notes: z.array(text).optional(),
+    /** Each channel the gateway asked, and what it found (`found`, `empty`, ...). */
     channels: z.record(text, text).optional(),
+    /** Reported only after a complete read: null says the question is unresolved. */
     coverage: z.looseObject({}).nullish(),
   }),
   get_metadata_attribute: z.looseObject({
+    /** `values`, `declared_empty` or `unknown_attribute`; anything else reads as unestablished. */
     status: text.optional(),
     values: z.array(z.looseObject({ value: optionalText, language: optionalText })).optional(),
     distinct_values: z.number().optional(),
@@ -260,6 +152,34 @@ export const GATEWAY_ANSWERS: { readonly [T in GatewayTool]: z.ZodType<GatewayAn
     endpoints: z.array(z.looseObject({ key: optionalText, base_url: text.optional() })),
   }),
 };
+
+type GatewayTool = keyof typeof DECODERS;
+
+/** A decoded answer as its consumers get it: read-only all the way down, as nothing downstream may change what the gateway said. */
+type ReadOnlyDeep<T> = T extends readonly (infer Item)[]
+  ? readonly ReadOnlyDeep<Item>[]
+  : T extends object
+    ? { readonly [K in keyof T]: ReadOnlyDeep<T[K]> }
+    : T;
+
+/** Each tool's decoded answer. */
+type GatewayAnswers = { readonly [T in GatewayTool]: ReadOnlyDeep<z.output<(typeof DECODERS)[T]>> };
+
+export const GATEWAY_ANSWERS: { readonly [T in GatewayTool]: z.ZodType<GatewayAnswers[T]> } = DECODERS;
+
+export type DataflowsAnswer = GatewayAnswers["list_dataflows"];
+export type DataflowSummary = DataflowsAnswer["dataflows"][number];
+export type DataflowStructureAnswer = GatewayAnswers["get_dataflow_structure"];
+export type DimensionCodesAnswer = GatewayAnswers["get_dimension_codes"];
+export type DataAvailabilityAnswer = GatewayAnswers["get_data_availability"];
+export type CodeUsageAnswer = GatewayAnswers["find_code_usage_across_dataflows"];
+export type StructureDiagramAnswer = GatewayAnswers["get_structure_diagram"];
+export type ReferenceMetadataAnswer = GatewayAnswers["get_reference_metadata"];
+export type ReferenceMetadataAttribute = NonNullable<ReferenceMetadataAnswer["metadata_attributes"]>[number];
+export type MetadataAttributeAnswer = GatewayAnswers["get_metadata_attribute"];
+export type ProbeAnswer = GatewayAnswers["probe_data_url"];
+export type ProbeStatus = ProbeAnswer["status"];
+export type EndpointsAnswer = GatewayAnswers["list_available_endpoints"];
 
 /** A gateway answer that contradicts the fields Surfer reads. */
 export class GatewayAnswerError extends Error {

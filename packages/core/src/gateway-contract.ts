@@ -5,7 +5,8 @@
 // gateway. `surfer check --gateway` compares a live server with it
 // (gateway-check.ts), and tests/gateway-contract.test.ts compares it with the
 // code: the gateway operations (gateway-operations.ts), through which all of
-// Surfer's own calls go, the agent's tool allowlist and the prompt.
+// Surfer's own calls go, and the prompt. The agent's default tool set
+// (mcp-tool-policy.ts) is the tools marked `offeredToAgent`.
 // docs/gateway-contract.md is the same contract in words.
 //
 // Two degrees of need:
@@ -24,6 +25,14 @@
 //
 // A field path names nested fields with dots and array items with `[]`:
 // `dataflows[].id` is the `id` of each entry of `dataflows`.
+//
+// The answer fields Surfer's code reads are not written here: they are the
+// fields the operations' decoders check (GATEWAY_ANSWERS), read off them by
+// `decodedFields`, so the contract and the decoding cannot disagree. A tool's
+// `results` add the fields only the agent relies on.
+
+import { z } from "zod";
+import { GATEWAY_ANSWERS } from "./gateway-operations";
 
 /** The page size Surfer lists dataflows with (Explore without an index, build-index, provenance-coverage), so the values recorded below cannot drift from what the callers send. */
 export const LIST_PAGE_SIZE: number = 50;
@@ -70,7 +79,7 @@ export interface GatewayRequest {
 }
 
 interface GatewayToolBase {
-  /** In the agent's default tool set (mcp-tool-policy.ts). */
+  /** In the agent's default tool set: mcp-tool-policy.ts offers exactly the tools with this set. */
   readonly offeredToAgent: boolean;
   /** Who calls it, for the report and the doc. */
   readonly usedBy: string;
@@ -115,6 +124,36 @@ const DATAFLOW_IDS: readonly [GatewaySentValue, ...GatewaySentValue[]] = [
 const DATA_KEY: GatewaySentValue = { value: "A.FJ.MIDYEARPOPEST", by: "/api/reference-metadata for a panel with a data key" };
 const SPC_DATA_URL = "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ.MIDYEARPOPEST";
 
+/**
+ * The fields `decoder` checks, by path, with each one's own schema: the
+ * deepest objects' fields, and lists and objects it takes as a whole. A list
+ * of objects is walked into; optional and nullable fields count as read.
+ */
+export function decodedFields(decoder: z.core.$ZodType, at = ""): Map<string, z.core.$ZodType> {
+  if (decoder instanceof z.ZodOptional || decoder instanceof z.ZodNullable) return decodedFields(decoder.unwrap(), at);
+  const fields = new Map<string, z.core.$ZodType>();
+  if (decoder instanceof z.ZodObject && Object.keys(decoder.shape).length > 0) {
+    for (const [name, field] of Object.entries(decoder.shape)) {
+      for (const [path, schema] of decodedFields(field, at ? at + "." + name : name)) fields.set(path, schema);
+    }
+  } else if (decoder instanceof z.ZodArray && decoder.element instanceof z.ZodObject && Object.keys(decoder.element.shape).length > 0) {
+    return decodedFields(decoder.element, at + "[]");
+  } else if (at) {
+    fields.set(at, decoder);
+  }
+  return fields;
+}
+
+/** The fields Surfer's code reads in `tool`'s answer, with the values it tells apart where its decoder limits them. */
+function read(tool: keyof typeof GATEWAY_ANSWERS): Record<string, GatewayResultField> {
+  return Object.fromEntries(
+    [...decodedFields(GATEWAY_ANSWERS[tool])].map(([path, schema]): [string, GatewayResultField] => [
+      path,
+      schema instanceof z.ZodEnum ? { need: "required", values: schema.options.map(String) } : { need: "required" },
+    ]),
+  );
+}
+
 export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
   list_dataflows: {
     need: "required",
@@ -142,9 +181,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
       endpoint: ENDPOINT,
     },
     results: {
-      "dataflows[].id": { need: "required" },
-      "dataflows[].name": { need: "required" },
-      "pagination.has_more": { need: "required" },
+      ...read("list_dataflows"),
       "dataflows[].agency": { need: "agent" },
     },
   },
@@ -160,14 +197,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
       agency_id: { type: "string", need: "agent" },
     },
     results: {
-      "dataflow.id": { need: "required" },
-      "dataflow.name": { need: "required" },
-      "structure.id": { need: "required" },
-      "structure.key_template": { need: "required" },
-      "structure.dimensions[].id": { need: "required" },
-      "structure.dimensions[].type": { need: "required" },
-      "structure.attributes": { need: "required" },
-      "structure.measure": { need: "required" },
+      ...read("get_dataflow_structure"),
       "availability.cube_regions[].keys": { need: "agent" },
     },
   },
@@ -182,8 +212,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
       endpoint: ENDPOINT,
     },
     results: {
-      "codes[].id": { need: "required" },
-      "codes[].name": { need: "required" },
+      ...read("get_dimension_codes"),
       dataflow_id: { need: "agent" },
       dimension_id: { need: "agent" },
     },
@@ -197,7 +226,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
       dataflow_id: { type: "string", need: "required", sends: DATAFLOW_IDS },
       endpoint: ENDPOINT,
     },
-    results: {},
+    results: read("get_data_availability"),
   },
   find_code_usage_across_dataflows: {
     need: "required",
@@ -209,9 +238,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
       dimension_id: { type: "string", need: "required", sends: [{ value: "GEO_PICT", by: "/api/explore?country=" }] },
       endpoint: ENDPOINT,
     },
-    results: {
-      "dataflows_with_data[].dataflow_id": { need: "required" },
-    },
+    results: read("find_code_usage_across_dataflows"),
   },
   get_structure_diagram: {
     need: "required",
@@ -223,10 +250,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
       structure_id: { type: "string", need: "required", sends: DATAFLOW_IDS },
       endpoint: ENDPOINT,
     },
-    results: {
-      mermaid_diagram: { need: "required" },
-      interpretation: { need: "required" },
-    },
+    results: read("get_structure_diagram"),
   },
   get_reference_metadata: {
     need: "required",
@@ -238,18 +262,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
       key: { type: "string", need: "required", sends: [DATA_KEY] },
       endpoint: ENDPOINT,
     },
-    results: {
-      "metadata_attributes[].id": { need: "required" },
-      "metadata_attributes[].label": { need: "required" },
-      "metadata_attributes[].status": { need: "required" },
-      "metadata_attributes[].value": { need: "required" },
-      "metadata_attributes[].value_kind": { need: "required" },
-      "metadata_attributes[].scope": { need: "required" },
-      "metadata_attributes[].language": { need: "required" },
-      notes: { need: "required" },
-      channels: { need: "required" },
-      coverage: { need: "required" },
-    },
+    results: read("get_reference_metadata"),
   },
   get_metadata_attribute: {
     need: "required",
@@ -263,11 +276,9 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
       endpoint: ENDPOINT,
     },
     results: {
+      ...read("get_metadata_attribute"),
+      // The decoder takes any text, so an unknown status reads as unestablished; these are the ones Surfer tells apart.
       status: { need: "required", values: ["values", "declared_empty", "unknown_attribute"] },
-      "values[].value": { need: "required" },
-      "values[].language": { need: "required" },
-      distinct_values: { need: "required" },
-      value_kind: { need: "required" },
     },
   },
   probe_data_url: {
@@ -286,9 +297,7 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
       agency_id: { type: "string", need: "agent" },
     },
     results: {
-      status: { need: "required", values: ["nonempty", "empty", "error"] },
-      observation_count: { need: "required" },
-      series_count: { need: "required" },
+      ...read("probe_data_url"),
       data_url: { need: "agent" },
       attributes: { need: "agent" },
       has_time_dimension: { need: "agent" },
@@ -343,9 +352,6 @@ export const GATEWAY_CONTRACT: Readonly<Record<string, GatewayToolContract>> = {
     usedBy: "surfer check --gateway: the gateway must serve the deployment's providers",
     requests: [{ sends: [], by: "surfer check --gateway" }],
     arguments: {},
-    results: {
-      "endpoints[].key": { need: "required" },
-      "endpoints[].base_url": { need: "required" },
-    },
+    results: read("list_available_endpoints"),
   },
 };

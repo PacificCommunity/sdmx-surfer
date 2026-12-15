@@ -27,19 +27,13 @@
 
 import { readEnv } from "./env";
 import type { DeploymentProviders } from "./deployment-providers";
+import { GATEWAY_CONTRACT } from "./gateway-contract";
 import { prepareGatewayRequest } from "./gateway-request";
 
-/** The progressive-discovery workflow documented in the system prompt. */
-export const DEFAULT_MODEL_FACING_MCP_TOOLS = [
-  "list_dataflows",
-  "get_dataflow_structure",
-  "get_dimension_codes",
-  "check_time_availability",
-  "get_data_availability",
-  "build_data_url",
-  "probe_data_url",
-  "suggest_nonempty_queries",
-] as const;
+/** The progressive-discovery workflow documented in the system prompt: the contract's tools offered to the agent. */
+export const DEFAULT_MODEL_FACING_MCP_TOOLS: readonly string[] = Object.entries(GATEWAY_CONTRACT)
+  .filter(([, contract]) => contract.offeredToAgent)
+  .map(([tool]) => tool);
 
 /** Resolve the configured allowlist, or null when filtering is disabled. */
 export function modelFacingMcpTools(): ReadonlySet<string> | null {

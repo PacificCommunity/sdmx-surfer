@@ -1,9 +1,9 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
-import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ESLint } from "eslint";
+import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { GATEWAY_CONTRACT } from "@sdmx-surfer/core/internal/gateway-contract";
+import { GATEWAY_CONTRACT, decodedFields } from "@sdmx-surfer/core/internal/gateway-contract";
 import {
   compareWithContract,
   probeFindings,
@@ -12,11 +12,8 @@ import {
 } from "@sdmx-surfer/core/internal/gateway-check";
 import { GATEWAY_ANSWERS, GatewayAnswerError, gatewayOperations } from "@sdmx-surfer/core/internal/gateway-operations";
 import type { Gateway } from "@sdmx-surfer/core/internal/gateway-operations";
-import { DEFAULT_MODEL_FACING_MCP_TOOLS } from "@sdmx-surfer/core/internal/mcp-tool-policy";
 import { ENDPOINT_ARGUMENTS, deploymentProviders } from "@sdmx-surfer/core/internal/deployment-providers";
 import { gatewayHeaders } from "@sdmx-surfer/core/internal/mcp-connection";
-import { resolveImport } from "./helpers/module-resolution";
-import { PDH_PRESENT, SNAPSHOTS_PRESENT } from "./helpers/workspace";
 
 const ROOT = process.cwd();
 
@@ -28,9 +25,10 @@ const LISTED: { tools: ListedGatewayTool[] } = JSON.parse(
 
 // ---------------------------------------------------------------------------
 // The contract against the code. Every gateway call of Surfer's own goes
-// through gateway-operations.ts (the canonical-access tests below hold the
+// through gateway-operations.ts (the lint rules shown firing below hold the
 // code to that), so the operations are what the contract is compared with:
-// what each sends, run on requests its type allows, and what each decodes.
+// what each sends, run on requests its type allows; the fields each decodes
+// are the contract's required answer fields.
 // ---------------------------------------------------------------------------
 
 type Tool = keyof typeof GATEWAY_ANSWERS;
@@ -159,43 +157,6 @@ function requiredTool(tool: string) {
   return contract;
 }
 
-/** The alternatives a JSON Schema node stands for, null left out. */
-function alternatives(node: Schema): Schema[] {
-  if (Array.isArray(node.anyOf)) return node.anyOf.filter(isRecord).flatMap(alternatives);
-  return node.type === "null" ? [] : [node];
-}
-
-function hasProperties(node: Schema): node is Schema & { properties: Record<string, unknown> } {
-  return isRecord(node.properties) && Object.keys(node.properties).length > 0;
-}
-
-/**
- * The fields a decoder checks, as the contract writes them (`dataflows[].id`),
- * with the schema of each: the deepest objects' fields, and lists and objects
- * it takes as a whole.
- */
-function decodedFields(node: Schema, at = ""): Map<string, Schema> {
-  const fields = new Map<string, Schema>();
-  for (const alternative of alternatives(node)) {
-    const items = alternative.items;
-    if (hasProperties(alternative)) {
-      for (const [name, child] of Object.entries(alternative.properties)) {
-        if (!isRecord(child)) continue;
-        for (const [path, schema] of decodedFields(child, at ? at + "." + name : name)) fields.set(path, schema);
-      }
-    } else if (alternative.type === "array" && isRecord(items) && hasProperties(items)) {
-      for (const [path, schema] of decodedFields(items, at + "[]")) fields.set(path, schema);
-    } else if (at) {
-      fields.set(at, alternative);
-    }
-  }
-  return fields;
-}
-
-const DECODED = Object.fromEntries(
-  Object.entries(GATEWAY_ANSWERS).map(([tool, schema]) => [tool, decodedFields(z.toJSONSchema(schema))]),
-);
-
 /** `answer` with the field at `path` (the first entry of each list on the way) set to `value`. */
 function withField(answer: unknown, path: string, value: unknown): unknown {
   const copy: unknown = structuredClone(answer);
@@ -261,23 +222,15 @@ describe("the gateway operations against the contract", () => {
     }
   });
 
-  it("decodes exactly the fields the contract says Surfer reads", () => {
-    for (const tool of TOOLS) {
-      const read = Object.entries(requiredTool(tool).results)
-        .filter(([, { need }]) => need === "required")
-        .map(([path]) => path)
-        .sort();
-      expect([...(DECODED[tool]?.keys() ?? [])].sort(), tool).toEqual(read);
-    }
-  });
-
-  it("tells apart the values the contract lists for a field, where it limits them", () => {
-    for (const tool of TOOLS) {
-      for (const [path, { values }] of Object.entries(requiredTool(tool).results)) {
-        const decoded = DECODED[tool]?.get(path)?.enum;
-        if (values && Array.isArray(decoded)) expect([...decoded].sort(), tool + " " + path).toEqual([...values].sort());
-      }
-    }
+  it("reads the contract's required answer fields off the decoders: the fields of the deepest objects, and what it takes whole", () => {
+    const decoder = z.looseObject({
+      list: z.array(z.looseObject({ id: z.string(), nested: z.looseObject({ kind: z.enum(["a", "b"]) }).nullish() })).optional(),
+      whole: z.looseObject({}).nullish(),
+      items: z.array(z.unknown()),
+      names: z.record(z.string(), z.string()),
+    });
+    expect([...decodedFields(decoder).keys()]).toEqual(["list[].id", "list[].nested.kind", "whole", "items", "names"]);
+    expect(requiredTool("probe_data_url").results.status).toEqual({ need: "required", values: ["nonempty", "empty", "error"] });
   });
 
   it("reads each test answer, and passes on the fields it does not read", async () => {
@@ -288,9 +241,8 @@ describe("the gateway operations against the contract", () => {
 
   it("rejects an answer giving a field Surfer reads the wrong kind of value, naming the tool and the field", async () => {
     for (const tool of TOOLS) {
-      for (const [path, schema] of DECODED[tool] ?? []) {
-        const types = Array.isArray(schema.type) ? schema.type : [schema.type];
-        const wrong = types.includes("string") ? 42 : "not this";
+      for (const [path, schema] of decodedFields(GATEWAY_ANSWERS[tool])) {
+        const wrong = z.safeParse(schema, "not this").success ? 42 : "not this";
         const { gateway } = recording({ [tool]: withField(ANSWERS[tool], path, wrong) });
         const answer = OPERATIONS[tool](gateway, "smallest");
         await expect(answer, tool + " " + path).rejects.toThrow(GatewayAnswerError);
@@ -314,14 +266,6 @@ describe("the gateway operations against the contract", () => {
     );
   });
 
-  it("offers the agent exactly the default allowlist", () => {
-    const offered = Object.entries(GATEWAY_CONTRACT)
-      .filter(([, contract]) => contract.offeredToAgent)
-      .map(([tool]) => tool)
-      .sort();
-    expect(offered).toEqual([...DEFAULT_MODEL_FACING_MCP_TOOLS].sort());
-  });
-
   it("names only agent arguments the system prompt tells the agent about", () => {
     const prompt = readFileSync(join(ROOT, "packages/core/src/system-prompt.ts"), "utf8");
     const unmentioned = Object.entries(GATEWAY_CONTRACT).flatMap(([tool, contract]) =>
@@ -335,138 +279,49 @@ describe("the gateway operations against the contract", () => {
 
 // ---------------------------------------------------------------------------
 // Canonical access: Surfer's own code reaches the gateway only through the
-// operations. The modules that hold raw MCP access say who may import what
-// from them, checked by where an import lands (TypeScript's resolver) and by
-// the name imported, so neither another spelling of the module nor a renamed
-// import gets past.
+// operations. The lint rules in eslint.config.mjs ("Gateway access") enforce
+// it; these show them firing on each way around them.
 // ---------------------------------------------------------------------------
 
-const CORE = "packages/core/src/";
-
-/** The agent's tool exposure: these hand the gateway's tools to the model, and call none themselves. */
-const AGENT_TOOL_FILES = [CORE + "routes/api/chat.ts", CORE + "assistant.ts"];
-
-/** Who may import each name from the modules with raw MCP access; "anyone" for the operations. */
-const RAW_ACCESS: Readonly<Record<string, Readonly<Record<string, "anyone" | readonly string[]>>>> = {
-  [CORE + "mcp-connection.ts"]: {
-    withGateway: "anyone",
-    executeTool: [CORE + "mcp-client.ts", CORE + "gateway-check.ts"],
-    McpTools: [CORE + "mcp-client.ts"],
-    // Where the gateway is, for connecting and for reporting it; no tool call.
-    mcpTransportConfig: [CORE + "mcp-client.ts", CORE + "gateway-check.ts", "scripts/build-index.ts"],
-    gatewayHeaders: [CORE + "environment-check.ts"],
-  },
-  [CORE + "mcp-client.ts"]: {
-    sharedGateway: "anyone",
-    sharedMcpTools: AGENT_TOOL_FILES,
-  },
-};
-
-/** The MCP SDK: clients, tool lists and tool calls. */
-const MCP_SDK = "@ai-sdk/mcp";
-const MCP_SDK_FILES = [CORE + "mcp-connection.ts", CORE + "mcp-client.ts", CORE + "gateway-check.ts"];
-
-// Country Snapshots and the PDH app's app/ only when they are checked out (helpers/workspace.ts).
-const SCANNED = [
-  "packages/core/src",
-  "packages/ui/src",
-  ...(SNAPSHOTS_PRESENT ? ["packages/country-snapshots/src"] : []),
-  "scripts",
-  ...(PDH_PRESENT ? ["app"] : []),
-  "apps",
-];
-
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    if (name.startsWith(".") || name === "node_modules") return [];
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) return sourceFiles(full);
-    return /\.(ts|tsx|mts)$/.test(name) && !name.endsWith(".d.ts") ? [full] : [];
+describe("the lint rules against raw gateway access", () => {
+  let eslint: ESLint;
+  beforeAll(() => {
+    eslint = new ESLint({ cwd: ROOT });
   });
-}
 
-/** The names an import or export-from takes, or null when it takes the whole module. */
-function namesTaken(node: ts.ImportDeclaration | ts.ExportDeclaration): string[] | null {
-  if (ts.isImportDeclaration(node)) {
-    const clause = node.importClause;
-    if (!clause) return [];
-    const names = clause.name ? ["default"] : [];
-    const bindings = clause.namedBindings;
-    if (bindings && ts.isNamespaceImport(bindings)) return null;
-    for (const element of bindings?.elements ?? []) names.push((element.propertyName ?? element.name).text);
-    return names;
+  /** The gateway-access rules `code` breaks, linted as if it were `file`. */
+  async function offences(file: string, code: string): Promise<string[]> {
+    const [result] = await eslint.lintText(code, { filePath: join(ROOT, file) });
+    return result.messages
+      .filter(({ ruleId, message }) => ruleId === "no-restricted-imports" || message.includes("gateway"))
+      .map(({ ruleId }) => String(ruleId));
   }
-  const clause = node.exportClause;
-  if (!clause || !ts.isNamedExports(clause)) return null;
-  return clause.elements.map((element) => (element.propertyName ?? element.name).text);
-}
 
-/** Raw MCP access in `file` (repository-relative) outside what RAW_ACCESS allows; `text` stands in for its contents. */
-function rawAccess(file: string, text: string = readFileSync(join(ROOT, file), "utf8")): string[] {
-  const absolute = join(ROOT, file);
-  const source = ts.createSourceFile(absolute, text, ts.ScriptTarget.Latest, true);
-  const offences: string[] = [];
-  const target = (specifier: string): string | null => {
-    if (specifier === MCP_SDK || specifier.startsWith(MCP_SDK + "/")) return MCP_SDK;
-    const resolved = resolveImport(absolute, specifier);
-    return resolved === null ? null : relative(ROOT, resolved);
-  };
-  const visit = (node: ts.Node): void => {
-    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-      const landing = target(node.moduleSpecifier.text);
-      if (landing === MCP_SDK && !MCP_SDK_FILES.includes(file)) offences.push(file + " imports " + MCP_SDK);
-      const allowed = landing === null ? undefined : RAW_ACCESS[landing];
-      if (allowed) {
-        const names = namesTaken(node);
-        if (names === null) offences.push(file + " takes all of " + landing);
-        for (const name of names ?? []) {
-          const who = allowed[name];
-          if (who !== "anyone" && !who?.includes(file)) offences.push(file + " takes " + name + " from " + landing);
-        }
-      }
-    } else if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments[0] !== undefined &&
-      ts.isStringLiteralLike(node.arguments[0])
-    ) {
-      const landing = target(node.arguments[0].text);
-      if (landing === MCP_SDK || (landing !== null && landing in RAW_ACCESS)) offences.push(file + " imports " + landing + " dynamically");
-    } else if (
-      AGENT_TOOL_FILES.includes(file) &&
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      node.expression.name.text === "execute"
-    ) {
-      offences.push(file + " calls a tool's execute");
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return offences;
-}
+  const SCRIPT = "scripts/rogue.ts";
+  const ROUTE = "packages/core/src/routes/api/rogue.ts";
+  const CHAT = "packages/core/src/routes/api/chat.ts";
 
-describe("canonical gateway access", () => {
-  it("reaches the gateway's raw tools only from the operations and the agent's tool exposure", () => {
-    const files = SCANNED.flatMap((dir) => sourceFiles(join(ROOT, dir))).map((file) => relative(ROOT, file));
-    expect(files).toContain(CORE + "gateway-operations.ts");
-    expect(files.flatMap((file) => rawAccess(file))).toEqual([]);
+  it("reports a raw call outside the operations and the agent's tool exposure, however it is spelled", async () => {
+    const cases: [file: string, code: string, rule: string][] = [
+      [SCRIPT, 'import { executeTool as call } from "@sdmx-surfer/core/internal/mcp-connection";', "no-restricted-imports"],
+      [ROUTE, 'import * as mcp from "../../mcp-client";', "no-restricted-imports"],
+      [ROUTE, 'import { sharedMcpTools } from "../../mcp-client.ts";', "no-restricted-imports"],
+      [SCRIPT, 'import { createMCPClient } from "@ai-sdk/mcp";', "no-restricted-imports"],
+      [SCRIPT, 'import type { MCPClient } from "@ai-sdk/mcp/dist";', "no-restricted-imports"],
+      ["packages/core/src/rogue.ts", 'export { executeTool } from "./mcp-connection";', "no-restricted-imports"],
+      ["packages/core/src/rogue.ts", 'export * from "./mcp-connection";', "no-restricted-imports"],
+      [SCRIPT, 'const mcp = await import("@sdmx-surfer/core/internal/mcp-client");', "no-restricted-syntax"],
+      [CHAT, "await tools.list_dataflows.execute({}, {});", "no-restricted-syntax"],
+      [CHAT, 'await tools["list_dataflows"]?.["execute"]?.({}, {});', "no-restricted-syntax"],
+    ];
+    for (const [file, code, rule] of cases) expect(await offences(file, code), file + ": " + code).toEqual([rule]);
   });
 
-  it("catches a raw call outside them, however it is spelled", () => {
-    const script = "scripts/rogue.ts";
-    const route = CORE + "routes/api/rogue.ts";
-    const cases: [string, string][] = [
-      [script, 'import { executeTool as call } from "@sdmx-surfer/core/internal/mcp-connection";'],
-      [route, 'import * as mcp from "../../mcp-client";\nawait mcp.sharedGateway.listAvailableEndpoints();'],
-      [route, 'import { sharedMcpTools } from "../../mcp-client";\nawait (await sharedMcpTools()).list_dataflows.execute({}, {});'],
-      [CORE + "routes/api/chat.ts", 'import { sharedMcpTools } from "../../mcp-client";\nawait (await sharedMcpTools()).list_dataflows.execute({}, {});'],
-      [script, 'import { createMCPClient } from "@ai-sdk/mcp";'],
-      [script, 'const mcp = await import("@sdmx-surfer/core/internal/mcp-client");'],
-      [CORE + "rogue.ts", 'export * from "./mcp-connection";'],
-    ];
-    for (const [file, text] of cases) expect(rawAccess(file, text), text).toHaveLength(1);
-    expect(rawAccess(script, 'import { withGateway } from "@sdmx-surfer/core/gateway";')).toEqual([]);
+  it("allows the operations anywhere, and each raw name where it is needed", async () => {
+    expect(await offences(SCRIPT, 'import { withGateway } from "@sdmx-surfer/core/gateway";')).toEqual([]);
+    expect(await offences(ROUTE, 'import { sharedGateway } from "../../mcp-client";')).toEqual([]);
+    expect(await offences("packages/core/src/chat-turn.ts", 'import { sharedMcpTools } from "./mcp-client";')).toEqual([]);
+    expect(await offences("packages/core/src/mcp-client.ts", 'import { executeTool } from "./mcp-connection";\nimport { createMCPClient } from "@ai-sdk/mcp";')).toEqual([]);
   });
 });
 
