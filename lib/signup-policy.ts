@@ -330,3 +330,20 @@ export function mayRestoreBootstrapAdmin(
   return signInProvesEmail(provider) || emailVerified !== null;
 }
 
+/**
+ * Should this sign-in clear the account's password? On the first verified
+ * sign-in to an account whose address was never proved, the password was set
+ * by whoever registered the address, not necessarily its owner. Email proof
+ * installs the owner's own password, so it is left to do that.
+ */
+export function signInClearsUnverifiedPassword(
+  provider: string | null | undefined,
+  account: { emailVerified: Date | null; password_hash: string | null },
+): boolean {
+  return (
+    signInProvesEmail(provider) &&
+    provider !== "email-proof" &&
+    account.emailVerified === null &&
+    account.password_hash !== null
+  );
+}

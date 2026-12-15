@@ -20,6 +20,7 @@ import {
   isBootstrapAdmin,
   entraEmailIsVerified,
   signupIsOpenFor,
+  signInClearsUnverifiedPassword,
   mayRestoreBootstrapAdmin,
 } from "@/lib/signup-policy";
 import { buildMagicLinkBody, MAGIC_LINK_SUBJECT } from "@/lib/magic-link-email";
@@ -241,6 +242,46 @@ async function githubAddressVerified(
   }
 }
 
+/**
+ * First verified sign-in to an account made by unverified sign-up: the
+ * password there was set by whoever typed the address, and providers link by
+ * email, so it would stay a way into the owner's account. Clear it and mark
+ * the address proved.
+ */
+async function claimUnverifiedAccount(
+  email: string,
+  provider: string | undefined,
+): Promise<void> {
+  const [existing] = await db
+    .select({
+      id: authUsers.id,
+      emailVerified: authUsers.emailVerified,
+      password_hash: authUsers.password_hash,
+    })
+    .from(authUsers)
+    .where(eq(authUsers.email, email))
+    .limit(1);
+  if (!existing || !signInClearsUnverifiedPassword(provider, existing)) return;
+
+  const [claimed] = await db
+    .update(authUsers)
+    .set({ password_hash: null, emailVerified: new Date() })
+    .where(and(eq(authUsers.id, existing.id), isNull(authUsers.emailVerified)))
+    .returning({ id: authUsers.id });
+  if (!claimed) return;
+
+  try {
+    await db.insert(authEvents).values({
+      user_id: claimed.id,
+      email,
+      event_type: "unverified_password_cleared",
+      metadata: { provider },
+    });
+  } catch {
+    // audit logging must never block the auth path
+  }
+}
+
 // NextAuth v5 — handlers + auth() + signIn/signOut, all from one call
 // ---------------------------------------------------------------------------
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -457,7 +498,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     // A provider can return no email (a GitHub account with every address
     // private). We reject that rather than admitting an identity we cannot
     // link, deduplicate, or contact.
-    async signIn({ user, account, profile }) {
+    async signIn({ user, account, profile, email }) {
       if (!user.email) return false;
 
       const normalizedEmail = user.email.trim().toLowerCase();
@@ -499,9 +540,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       //
       // This runs before the lists rather than after because it is cheaper: it
       // reads an environment variable, where the rules each cost a query.
-      if (signupIsOpenFor(account?.provider)) return true;
-
-      return isEmailAdmitted(normalizedEmail);
+      const admitted =
+        signupIsOpenFor(account?.provider) || (await isEmailAdmitted(normalizedEmail));
+      // The email provider also calls this when the link is requested; only
+      // the click on the link proves the address.
+      if (admitted && !email?.verificationRequest) {
+        await claimUnverifiedAccount(normalizedEmail, account?.provider);
+      }
+      return admitted;
     },
 
     // On first sign-in (user object is present), fetch role from DB and store

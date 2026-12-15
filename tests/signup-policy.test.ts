@@ -9,6 +9,7 @@ import {
   entraEmailIsVerified,
   isBootstrapAdmin,
   mayRestoreBootstrapAdmin,
+  signInClearsUnverifiedPassword,
   signInProvesEmail,
   isInstitutionalEmail,
   isPersonalEmailDomain,
@@ -304,4 +305,15 @@ describe("verified sign-ins", () => {
     expect(mayRestoreBootstrapAdmin(undefined, null)).toBe(false);
   });
 
+  it("clears a squatter's password on the owner's first verified sign-in", () => {
+    const squatted = { emailVerified: null, password_hash: "argon2id$x" };
+    expect(signInClearsUnverifiedPassword("google", squatted)).toBe(true);
+    expect(signInClearsUnverifiedPassword("email", squatted)).toBe(true);
+    // The password itself proves nothing; email proof sets the owner's own.
+    expect(signInClearsUnverifiedPassword("credentials", squatted)).toBe(false);
+    expect(signInClearsUnverifiedPassword("email-proof", squatted)).toBe(false);
+    // Already verified, or no password to clear.
+    expect(signInClearsUnverifiedPassword("google", { ...squatted, emailVerified: new Date() })).toBe(false);
+    expect(signInClearsUnverifiedPassword("google", { emailVerified: null, password_hash: null })).toBe(false);
+  });
 });
