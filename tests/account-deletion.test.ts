@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getTableName, type SQL } from "drizzle-orm";
-import { PgDialect, type PgTable } from "drizzle-orm/pg-core";
+import { renderSql as render, type RecordedQuery } from "./helpers/recording-db";
 
 // Records every statement deleteAccount issues, in order, with its WHERE
 // rendered to SQL. The auth_users row is stateful just enough to model the
@@ -11,58 +10,28 @@ interface Row {
   deletedEmail: string | null;
   deletedAt: Date | null;
 }
-interface Statement {
-  label: string;
-  where?: SQL;
-  set?: Record<string, unknown>;
-  values?: Record<string, unknown>;
-}
 const mock = vi.hoisted(() => ({
-  statements: [] as Statement[],
+  statements: [] as RecordedQuery[],
   user: null as Row | null,
   failOn: null as string | null,
 }));
 
 vi.mock("@sdmx-surfer/core/internal/db", async () => {
-  // vi.mock is hoisted above the static imports, so the schema loads here.
+  // vi.mock is hoisted above the static imports, so these load here.
   const schema = await import("@sdmx-surfer/core/internal/db/schema");
-  const run = async (op: string, table: PgTable, s: Omit<Statement, "label">) => {
-    const name = getTableName(table);
-    const label = op + " " + name + (s.set ? " set " + Object.keys(s.set).join(",") : "");
-    mock.statements.push({ label, ...s });
+  const { recordingDb } = await import("./helpers/recording-db");
+  const db = recordingDb(mock.statements, ({ op, table, label, set }) => {
     if (mock.failOn === label) throw new Error("boom");
-    if (name === "auth_users" && op === "update" && mock.user && !mock.user.deletedAt) {
+    if (op === "select") return mock.user ? [{ ...mock.user }] : [];
+    if (table === "auth_users" && op === "update" && set && mock.user && !mock.user.deletedAt) {
       mock.user = {
-        email: s.set!.email as string,
-        deletedEmail: s.set!.deleted_email as string,
-        deletedAt: s.set!.deleted_at as Date,
+        email: String(set.email),
+        deletedEmail: String(set.deleted_email),
+        deletedAt: set.deleted_at instanceof Date ? set.deleted_at : null,
       };
     }
-    return { rowCount: 1 };
-  };
-  const db = {
-    select: () => ({
-      from: (table: PgTable) => ({
-        where: (where: SQL) => ({
-          limit: async () => {
-            mock.statements.push({ label: "select " + getTableName(table), where });
-            return mock.user ? [{ ...mock.user }] : [];
-          },
-        }),
-      }),
-    }),
-    insert: (table: PgTable) => ({
-      values: (values: Record<string, unknown>) => run("insert", table, { values }),
-    }),
-    update: (table: PgTable) => ({
-      set: (set: Record<string, unknown>) => ({
-        where: (where: SQL) => run("update", table, { set, where }),
-      }),
-    }),
-    delete: (table: PgTable) => ({
-      where: (where: SQL) => run("delete", table, { where }),
-    }),
-  };
+    return [{}];
+  });
   return { ...schema, db };
 });
 
@@ -84,11 +53,6 @@ import {
 } from "@sdmx-surfer/core/internal/account-deletion";
 import { DELETE } from "@sdmx-surfer/core/routes/api/account";
 
-const dialect = new PgDialect();
-const render = (where: SQL | undefined) => {
-  const { sql, params } = dialect.sqlToQuery(where!);
-  return { sql, params };
-};
 const find = (label: string) => mock.statements.find((s) => s.label === label)!;
 
 const NOW = new Date("2026-11-17T03:30:00.000Z");

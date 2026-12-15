@@ -5,10 +5,7 @@ import { traineeEmail, traineeEmailDomain } from "@sdmx-surfer/core/internal/tra
 import type * as TraineeAccounts from "@sdmx-surfer/core/internal/trainee-accounts";
 import type * as Database from "@sdmx-surfer/core/internal/db";
 import { allowedEmails, authEvents, authUsers, dashboardSessions } from "@sdmx-surfer/core/internal/db/schema";
-
-// Against a real database: TEST_DATABASE_URL, migrated here. Never point it at
-// a database whose data matters; the rows are removed afterwards, by id.
-const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
+import { TEST_DATABASE_URL, migratedTestDatabase } from "./helpers/test-database";
 
 describe.skipIf(!TEST_DATABASE_URL)("trainee accounts on a database", () => {
   const suffix = randomUUID().slice(0, 8);
@@ -26,16 +23,8 @@ describe.skipIf(!TEST_DATABASE_URL)("trainee accounts on a database", () => {
   let database: typeof Database;
 
   beforeAll(async () => {
-    // db binds its connection when it loads: point it at the test database
-    // and load it afresh.
-    vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);
-    vi.stubEnv("POSTGRES_URL", "");
-    vi.stubEnv("POSTGRES_URL_NON_POOLING", "");
-    vi.resetModules();
-    const { migrateDatabase } = await import("@sdmx-surfer/core/internal/db/migrate");
-    await migrateDatabase();
+    database = await migratedTestDatabase();
     trainees = await import("@sdmx-surfer/core/internal/trainee-accounts");
-    database = await import("@sdmx-surfer/core/internal/db");
 
     const { db } = database;
     await db.insert(allowedEmails).values(everyone.map((email) => ({ email })));

@@ -1,5 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
 
@@ -10,6 +9,7 @@ import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { getSystemPrompt } from "@sdmx-surfer/core/internal/system-prompt";
 import { compileDashboardToolConfig, dashboardToolConfigSchema } from "@sdmx-surfer/core/internal/dashboard-authoring";
 import { prepareGatewayRequest } from "@sdmx-surfer/core/internal/gateway-request";
+import { sourceFiles } from "./helpers/source-files";
 
 const deployment = createDeployment(profile);
 const { mapPresets } = profile.data;
@@ -115,13 +115,7 @@ describe("gateway calls without endpoint=", () => {
 describe("the packages", () => {
   /** Source lines of the packages, comments aside, that match `pattern`. */
   function sourceLines(pattern: RegExp): string[] {
-    const walk = (dir: string): string[] =>
-      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-        if (entry.name === "node_modules") return [];
-        const full = join(dir, entry.name);
-        return entry.isDirectory() ? walk(full) : /\.(ts|tsx|css)$/.test(entry.name) ? [full] : [];
-      });
-    return walk("packages").flatMap((file) =>
+    return sourceFiles("packages", { extensions: /\.(ts|tsx|css)$/ }).flatMap((file) =>
       readFileSync(file, "utf8")
         .split("\n")
         .flatMap((line, index) => (pattern.test(line) ? [file + ":" + (index + 1) + ": " + line.trim()] : []))

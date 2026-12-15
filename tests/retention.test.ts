@@ -1,13 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { getTableName, type SQL } from "drizzle-orm";
-import { PgDialect, QueryBuilder, type PgTable } from "drizzle-orm/pg-core";
+import { renderSql as render, type RecordedQuery } from "./helpers/recording-db";
 
 // Records every statement runRetention issues, in order, with its WHERE
 // rendered to SQL so the cutoffs and the session subquery can be checked.
 // Each statement is labelled "<op> <table>", plus " set <columns>" for an
 // update, since usage_logs takes two different updates.
 const mock = vi.hoisted(() => ({
-  statements: [] as Array<{ label: string; table: string; where: SQL; set?: object }>,
+  statements: [] as RecordedQuery[],
   rowCounts: {} as Record<string, number>,
   failOn: null as string | null,
 }));
@@ -18,36 +17,21 @@ const UNLINK = "update auth_users set deleted_email";
 const CLEAR_REFS = "update agent_events set session_ref,turn_ref";
 
 vi.mock("@sdmx-surfer/core/internal/db", async () => {
-  // vi.mock is hoisted above the static imports, so the schema loads here.
+  // vi.mock is hoisted above the static imports, so these load here.
   const schema = await import("@sdmx-surfer/core/internal/db/schema");
-  const qb = new QueryBuilder();
-  const run = async (op: string, table: PgTable, where: SQL, set?: object) => {
-    const name = getTableName(table);
-    const label = op + " " + name + (set ? " set " + Object.keys(set).join(",") : "");
-    mock.statements.push({ label, table: name, where, set });
+  const { QueryBuilder } = await import("drizzle-orm/pg-core");
+  const { recordingDb } = await import("./helpers/recording-db");
+  const db = recordingDb(mock.statements, ({ label }) => {
     if (mock.failOn === label) throw new Error("boom");
-    return { rowCount: mock.rowCounts[label] ?? 0 };
-  };
-  const db = {
-    delete: vi.fn((table: PgTable) => ({
-      where: (where: SQL) => run("delete", table, where),
-    })),
-    update: vi.fn((table: PgTable) => ({
-      set: (set: object) => ({ where: (where: SQL) => run("update", table, where, set) }),
-    })),
-    select: (fields: Parameters<QueryBuilder["select"]>[0]) => qb.select(fields),
-  };
-  return { ...schema, db };
+    return Array.from({ length: mock.rowCounts[label] ?? 0 });
+  });
+  // The only select is the session subquery inside a WHERE: built, never run.
+  const qb = new QueryBuilder();
+  return { ...schema, db: { ...db, select: qb.select.bind(qb) } };
 });
 
 import { cronAuthorized, retentionCutoffs, runRetention } from "@sdmx-surfer/core/internal/retention";
 import { GET } from "@sdmx-surfer/core/routes/api/cron/retention";
-
-const dialect = new PgDialect();
-const render = (where: SQL) => {
-  const { sql, params } = dialect.sqlToQuery(where);
-  return { sql, params };
-};
 
 const NOW = new Date("2026-11-17T03:30:00.000Z");
 

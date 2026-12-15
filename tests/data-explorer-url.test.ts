@@ -32,136 +32,95 @@ const GATEWAY_URLS = {
 } as const;
 
 describe("detectEndpoint", () => {
-  it.each(Object.entries(GATEWAY_URLS))(
-    "detects %s from the gateway URL",
-    (key, url) => {
-      expect(detectEndpoint(url).key).toBe(key);
-    },
-  );
+  it.each(Object.entries(GATEWAY_URLS))("detects %s from the gateway URL", (key, url) => {
+    expect(detectEndpoint(url).key).toBe(key);
+  });
 
   it("returns UNKNOWN for an unrecognised host", () => {
-    expect(detectEndpoint("https://example.com/rest/data/X/all").key).toBe(
-      "UNKNOWN",
-    );
+    expect(detectEndpoint("https://example.com/rest/data/X/all").key).toBe("UNKNOWN");
   });
 });
 
+/** The named parts of a Data Explorer link: `page` (origin and path) and query parameters, null when absent. */
+function linkParts(url: string, names: string[]): Record<string, string | null> {
+  const explorer = apiUrlToExplorerUrl(url);
+  if (explorer === null) return { link: null };
+  const parsed = new URL(explorer);
+  return Object.fromEntries(
+    names.map((name) => [name, name === "page" ? parsed.origin + parsed.pathname : parsed.searchParams.get(name)]),
+  );
+}
+
+const ECB_DATASETS = "https://data.ecb.europa.eu/data/datasets/";
+const ECB_SEARCH = "https://data.ecb.europa.eu/search-results?searchTerm=";
+const ecbUrl = (key: string) =>
+  "https://data-api.ecb.europa.eu/service/data/FM/" + key + "?dimensionAtObservation=AllDimensions";
+
 describe("apiUrlToExplorerUrl", () => {
-  it("builds an SPC DE link with agency SPC from a bare-flow URL", () => {
-    const url = apiUrlToExplorerUrl(GATEWAY_URLS.SPC);
-    expect(url).not.toBeNull();
-    const p = new URL(url!);
-    expect(p.origin + p.pathname).toBe("https://stats.pacificdata.org/vis");
-    expect(p.searchParams.get("df[ag]")).toBe("SPC");
-    expect(p.searchParams.get("df[id]")).toBe("DF_BOP");
-    expect(p.searchParams.get("df[ds]")).toBe("ds:SPC2");
-    expect(p.searchParams.get("to[TIME_PERIOD]")).toBe("false");
+  // .Stat Data Explorer links: the agency comes from the URL or the provider,
+  // never SPC's by default.
+  it.each<[string, string, Record<string, string | null>]>([
+    ["SPC, agency SPC from a bare-flow URL", GATEWAY_URLS.SPC, {
+      page: "https://stats.pacificdata.org/vis",
+      "df[ag]": "SPC",
+      "df[id]": "DF_BOP",
+      "df[ds]": "ds:SPC2",
+      "to[TIME_PERIOD]": "false",
+    }],
+    ["ABS, agency ABS (not SPC) from a bare-flow URL", GATEWAY_URLS.ABS, {
+      "df[ag]": "ABS",
+      "df[id]": "ABORIGINAL_POP_PROJ",
+      "df[ds]": "ABS_ABS_TOPICS",
+    }],
+    ["ILO, agency ILO", GATEWAY_URLS.ILO, { "df[ag]": "ILO", "df[id]": "DF_CPI", "df[ds]": "ds-ilostat-prod" }],
+    ["StatsNZ, agency STATSNZ on a TIME axis", GATEWAY_URLS.STATSNZ, {
+      page: "https://explore.data.stats.govt.nz/vis",
+      "df[ag]": "STATSNZ",
+      "df[id]": "CEN13_HAD_004",
+      "to[TIME]": "false",
+      "to[TIME_PERIOD]": null,
+    }],
+    ["LUSTAT, agency LU1 from a bare-flow URL", GATEWAY_URLS.STATEC, {
+      page: "https://lustat.statec.lu/vis",
+      "df[ds]": "ds-release",
+      "df[ag]": "LU1",
+      "df[id]": "DF_A1101",
+    }],
+    ["FSO, a flow that names its sub-agency", "https://disseminate.stats.swiss/rest/data/CH1.AHBB,DF_AHBB_BEITRAG,1.0.0/all", {
+      page: "https://stats.swiss/vis",
+      "df[ds]": "disseminate",
+      "df[ag]": "CH1.AHBB",
+      "df[vs]": "1.0.0",
+    }],
+    ["NBB, its own flows under BE2", GATEWAY_URLS.NBB, {
+      page: "https://dataexplorer.nbb.be/vis",
+      "df[ds]": "disseminate",
+      "df[ag]": "BE2",
+    }],
+    ["NBB, an IMF flow it hosts named in comma form", "https://nsidisseminate-stat.nbb.be/rest/data/IMF,CPI,1.0/all", {
+      "df[ag]": "IMF",
+    }],
+    ["FBOS, agency FBOS", GATEWAY_URLS.FBOS, { "df[ag]": "FBOS" }],
+    ["SBS, agency SBS", GATEWAY_URLS.SBS, { "df[ag]": "SBS" }],
+    ["OECD, a comma-form URL keeping the sub-agency", GATEWAY_URLS.OECD, {
+      "df[ag]": "OECD.SDD.NAD",
+      "df[id]": "DSD_NAQLI@DF_QNA",
+      "df[ds]": "dsDisseminateFinalDMZ",
+    }],
+    ["SPC, with the map compound-data suffix stripped before parsing",
+      GATEWAY_URLS.SPC + ", {GEO_PICT} | https://example.org/pacific.json, EPSG:3832, iso_ter1",
+      { "df[id]": "DF_BOP" }],
+  ])("links %s", (_, url, expected) => {
+    expect(linkParts(url, Object.keys(expected))).toEqual(expected);
   });
 
-  it("builds an ABS DE link with agency ABS (not SPC) from a bare-flow URL", () => {
-    const url = apiUrlToExplorerUrl(GATEWAY_URLS.ABS);
-    expect(url).not.toBeNull();
-    const p = new URL(url!);
-    expect(p.searchParams.get("df[ag]")).toBe("ABS");
-    expect(p.searchParams.get("df[id]")).toBe("ABORIGINAL_POP_PROJ");
-    expect(p.searchParams.get("df[ds]")).toBe("ABS_ABS_TOPICS");
-  });
-
-  it("builds an ILO DE link with agency ILO", () => {
-    const url = apiUrlToExplorerUrl(GATEWAY_URLS.ILO);
-    expect(url).not.toBeNull();
-    const p = new URL(url!);
-    expect(p.searchParams.get("df[ag]")).toBe("ILO");
-    expect(p.searchParams.get("df[id]")).toBe("DF_CPI");
-    expect(p.searchParams.get("df[ds]")).toBe("ds-ilostat-prod");
-  });
-
-  it("builds a StatsNZ DE link with agency STATSNZ and TIME axis", () => {
-    const url = apiUrlToExplorerUrl(GATEWAY_URLS.STATSNZ);
-    expect(url).not.toBeNull();
-    const p = new URL(url!);
-    expect(p.origin + p.pathname).toBe(
-      "https://explore.data.stats.govt.nz/vis",
-    );
-    expect(p.searchParams.get("df[ag]")).toBe("STATSNZ");
-    expect(p.searchParams.get("df[id]")).toBe("CEN13_HAD_004");
-    expect(p.searchParams.get("to[TIME]")).toBe("false");
-    expect(p.searchParams.get("to[TIME_PERIOD]")).toBeNull();
-  });
-
-  it("builds a LUSTAT link with agency LU1 from a bare-flow URL", () => {
-    const p = new URL(apiUrlToExplorerUrl(GATEWAY_URLS.STATEC)!);
-    expect(p.origin + p.pathname).toBe("https://lustat.statec.lu/vis");
-    expect(p.searchParams.get("df[ds]")).toBe("ds-release");
-    expect(p.searchParams.get("df[ag]")).toBe("LU1");
-    expect(p.searchParams.get("df[id]")).toBe("DF_A1101");
-  });
-
-  it("links FSO flows only when the URL names their sub-agency, since CH1 owns none", () => {
-    expect(apiUrlToExplorerUrl(GATEWAY_URLS.FSO)).toBeNull();
-    const p = new URL(
-      apiUrlToExplorerUrl(
-        "https://disseminate.stats.swiss/rest/data/CH1.AHBB,DF_AHBB_BEITRAG,1.0.0/all",
-      )!,
-    );
-    expect(p.origin + p.pathname).toBe("https://stats.swiss/vis");
-    expect(p.searchParams.get("df[ds]")).toBe("disseminate");
-    expect(p.searchParams.get("df[ag]")).toBe("CH1.AHBB");
-    expect(p.searchParams.get("df[vs]")).toBe("1.0.0");
-  });
-
-  it("links NBB's own flows under BE2 but not the IMF flows it hosts", () => {
-    const p = new URL(apiUrlToExplorerUrl(GATEWAY_URLS.NBB)!);
-    expect(p.origin + p.pathname).toBe("https://dataexplorer.nbb.be/vis");
-    expect(p.searchParams.get("df[ds]")).toBe("disseminate");
-    expect(p.searchParams.get("df[ag]")).toBe("BE2");
-    expect(apiUrlToExplorerUrl("https://nsidisseminate-stat.nbb.be/rest/data/CPI/all")).toBeNull();
-    expect(
-      new URL(apiUrlToExplorerUrl("https://nsidisseminate-stat.nbb.be/rest/data/IMF,CPI,1.0/all")!).searchParams.get(
-        "df[ag]",
-      ),
-    ).toBe("IMF");
-  });
-
-  it("builds an FBOS DE link with agency FBOS", () => {
-    const url = apiUrlToExplorerUrl(GATEWAY_URLS.FBOS);
-    expect(url).not.toBeNull();
-    expect(new URL(url!).searchParams.get("df[ag]")).toBe("FBOS");
-  });
-
-  it("builds an SBS DE link with agency SBS", () => {
-    const url = apiUrlToExplorerUrl(GATEWAY_URLS.SBS);
-    expect(url).not.toBeNull();
-    expect(new URL(url!).searchParams.get("df[ag]")).toBe("SBS");
-  });
-
-  it("builds a Eurostat DE link from the dataflow id only", () => {
-    const url = apiUrlToExplorerUrl(GATEWAY_URLS.ESTAT);
-    expect(url).toBe(
-      "https://ec.europa.eu/eurostat/databrowser/view/LFST_HHACEDAY/default/table",
-    );
-  });
-
-  it("builds an OECD DE link from a comma-form URL preserving the subagency", () => {
-    const url = apiUrlToExplorerUrl(GATEWAY_URLS.OECD);
-    expect(url).not.toBeNull();
-    const p = new URL(url!);
-    expect(p.searchParams.get("df[ag]")).toBe("OECD.SDD.NAD");
-    expect(p.searchParams.get("df[id]")).toBe("DSD_NAQLI@DF_QNA");
-    expect(p.searchParams.get("df[ds]")).toBe("dsDisseminateFinalDMZ");
-  });
-
-  it("builds a BIS topic deep-link with agency BIS for a known flow", () => {
-    const url = apiUrlToExplorerUrl(GATEWAY_URLS.BIS);
-    expect(url).not.toBeNull();
-    // CBPOL is in the registry's BIS topic map (CBPOL) so it should produce
-    // a topic URL. The builder hardcodes the BIS agency into the flowRef.
-    expect(url).toContain("/topics/CBPOL/BIS,WS_CBPOL,1.0");
-  });
-
-  it("returns null for endpoints without a DE builder", () => {
-    expect(apiUrlToExplorerUrl(GATEWAY_URLS.UNICEF)).toBeNull();
-    expect(apiUrlToExplorerUrl(GATEWAY_URLS.IMF)).toBeNull();
+  it.each<[string, string]>([
+    ["UNICEF, which has no explorer", GATEWAY_URLS.UNICEF],
+    ["IMF, which has no explorer", GATEWAY_URLS.IMF],
+    ["FSO flows that do not name their sub-agency, since CH1 owns none", GATEWAY_URLS.FSO],
+    ["IMF flows NBB hosts under a bare flow id", "https://nsidisseminate-stat.nbb.be/rest/data/CPI/all"],
+  ])("does not link %s", (_, url) => {
+    expect(apiUrlToExplorerUrl(url)).toBeNull();
   });
 
   // The ECB data portal has no .Stat Data Explorer. Its own conversion rule
@@ -169,187 +128,72 @@ describe("apiUrlToExplorerUrl", () => {
   //   one exact series   -> /data/datasets/{FLOW}/{FLOW}.{KEY}
   //   several series     -> /search-results?searchTerm={FLOW}.{KEY1} {FLOW}.{KEY2}
   //   anything vaguer    -> the dataset landing page /data/datasets/{FLOW}
-  describe("ECB", () => {
-    const ecb = (key: string) =>
-      apiUrlToExplorerUrl(
-        "https://data-api.ecb.europa.eu/service/data/FM/" +
-          key +
-          "?dimensionAtObservation=AllDimensions",
-      );
-
-    it("links an exact series key to its dataset series page", () => {
-      expect(ecb("D.U2.EUR.4F.KR.DFR.LEV")).toBe(
-        "https://data.ecb.europa.eu/data/datasets/FM/FM.D.U2.EUR.4F.KR.DFR.LEV",
-      );
-    });
-
-    it("expands a multi-code key into a search over every series", () => {
-      expect(ecb("D.U2.EUR.4F.KR.DFR+MRR_FR+MLFR.LEV")).toBe(
-        "https://data.ecb.europa.eu/search-results?searchTerm=" +
-          "FM.D.U2.EUR.4F.KR.DFR.LEV%20" +
-          "FM.D.U2.EUR.4F.KR.MRR_FR.LEV%20" +
-          "FM.D.U2.EUR.4F.KR.MLFR.LEV",
-      );
-    });
-
-    it("expands alternatives in more than one position, outer position first", () => {
-      expect(ecb("D+M.U2.EUR.4F.KR.DFR+MLFR.LEV")).toBe(
-        "https://data.ecb.europa.eu/search-results?searchTerm=" +
-          "FM.D.U2.EUR.4F.KR.DFR.LEV%20" +
-          "FM.D.U2.EUR.4F.KR.MLFR.LEV%20" +
-          "FM.M.U2.EUR.4F.KR.DFR.LEV%20" +
-          "FM.M.U2.EUR.4F.KR.MLFR.LEV",
-      );
-    });
-
-    it("falls back to the dataset page for the gateway's default `all` key", () => {
-      expect(apiUrlToExplorerUrl(GATEWAY_URLS.ECB)).toBe(
-        "https://data.ecb.europa.eu/data/datasets/AME",
-      );
-    });
-
-    it("falls back to the dataset page for a wildcard position", () => {
-      expect(ecb("D..EUR...LEV")).toBe(
-        "https://data.ecb.europa.eu/data/datasets/FM",
-      );
-    });
-
-    it("falls back to the dataset page when the expansion exceeds the cap", () => {
-      // 3 x 7 = 21 series, one over the 20-series cap.
-      const key =
-        "D+M+A.U2.EUR.4F.KR." +
-        ["C1", "C2", "C3", "C4", "C5", "C6", "C7"].join("+") +
-        ".LEV";
-      expect(ecb(key)).toBe("https://data.ecb.europa.eu/data/datasets/FM");
-    });
-
-    it("keeps an expansion that sits exactly on the cap", () => {
-      // 2 x 10 = 20 series.
-      const codes = ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10"];
-      const url = ecb("D+M.U2.EUR.4F.KR." + codes.join("+") + ".LEV");
-      expect(url).toContain("/search-results?searchTerm=");
-      expect(url!.split("%20")).toHaveLength(20);
-    });
+  // Eurostat links by dataflow id alone.
+  it.each<[string, string, string]>([
+    ["Eurostat, from the dataflow id only", GATEWAY_URLS.ESTAT,
+      "https://ec.europa.eu/eurostat/databrowser/view/LFST_HHACEDAY/default/table"],
+    ["an exact ECB series key to its dataset series page", ecbUrl("D.U2.EUR.4F.KR.DFR.LEV"),
+      ECB_DATASETS + "FM/FM.D.U2.EUR.4F.KR.DFR.LEV"],
+    ["a multi-code ECB key to a search over every series", ecbUrl("D.U2.EUR.4F.KR.DFR+MRR_FR+MLFR.LEV"),
+      ECB_SEARCH + "FM.D.U2.EUR.4F.KR.DFR.LEV%20FM.D.U2.EUR.4F.KR.MRR_FR.LEV%20FM.D.U2.EUR.4F.KR.MLFR.LEV"],
+    ["ECB alternatives in more than one position, outer position first", ecbUrl("D+M.U2.EUR.4F.KR.DFR+MLFR.LEV"),
+      ECB_SEARCH +
+        "FM.D.U2.EUR.4F.KR.DFR.LEV%20FM.D.U2.EUR.4F.KR.MLFR.LEV%20" +
+        "FM.M.U2.EUR.4F.KR.DFR.LEV%20FM.M.U2.EUR.4F.KR.MLFR.LEV"],
+    ["the gateway's default ECB `all` key to the dataset page", GATEWAY_URLS.ECB, ECB_DATASETS + "AME"],
+    ["an ECB wildcard position to the dataset page", ecbUrl("D..EUR...LEV"), ECB_DATASETS + "FM"],
+    // 3 x 7 = 21 series, one over the 20-series cap.
+    ["an ECB expansion over the cap to the dataset page",
+      ecbUrl("D+M+A.U2.EUR.4F.KR.C1+C2+C3+C4+C5+C6+C7.LEV"), ECB_DATASETS + "FM"],
+  ])("links %s", (_, url, expected) => {
+    expect(apiUrlToExplorerUrl(url)).toBe(expected);
   });
 
-  it("strips the map compound-data suffix before parsing", () => {
-    const mapData =
-      GATEWAY_URLS.SPC +
-      ", {GEO_PICT} | https://example.org/pacific.json, EPSG:3832, iso_ter1";
-    const url = apiUrlToExplorerUrl(mapData);
-    expect(url).not.toBeNull();
-    expect(new URL(url!).searchParams.get("df[id]")).toBe("DF_BOP");
+  it("keeps an ECB expansion that sits exactly on the cap", () => {
+    // 2 x 10 = 20 series.
+    const url = apiUrlToExplorerUrl(ecbUrl("D+M.U2.EUR.4F.KR.C1+C2+C3+C4+C5+C6+C7+C8+C9+C10.LEV"));
+    expect(url).toContain("/search-results?searchTerm=");
+    expect(url!.split("%20")).toHaveLength(20);
+  });
+
+  it("builds a BIS topic deep-link with agency BIS for a known flow", () => {
+    // CBPOL is in the registry's BIS topic map, and the builder hardcodes the
+    // BIS agency into the flowRef.
+    expect(apiUrlToExplorerUrl(GATEWAY_URLS.BIS)).toContain("/topics/CBPOL/BIS,WS_CBPOL,1.0");
   });
 });
 
 describe("extractDataSources", () => {
-  it("preserves the raw API URL and detects the endpoint for every provider", () => {
-    const config = {
-      rows: [
-        {
-          columns: Object.entries(GATEWAY_URLS).map(([key, data], i) => ({
-            id: "c" + i,
-            type: "line",
-            title: { text: key + " panel" },
-            data,
-          })),
-        },
-      ],
-    };
+  const panel = (id: string, data: string) => ({ id, type: "line", title: { text: id + " panel" }, data });
 
-    const sources = extractDataSources(config);
-    expect(sources).toHaveLength(Object.keys(GATEWAY_URLS).length);
-
-    for (const source of sources) {
-      const expected =
-        GATEWAY_URLS[source.componentTitle.replace(" panel", "") as keyof typeof GATEWAY_URLS];
-      expect(source.apiUrl).toBe(expected);
-      expect(source.endpointKey).toBe(
-        source.componentTitle.replace(" panel", ""),
-      );
-    }
-  });
-
-  it("produces a non-null explorerUrl for endpoints with a DE builder", () => {
-    const config = {
-      rows: [
-        {
-          columns: [
-            { id: "abs", type: "line", data: GATEWAY_URLS.ABS },
-            { id: "ilo", type: "line", data: GATEWAY_URLS.ILO },
-            { id: "fbos", type: "line", data: GATEWAY_URLS.FBOS },
-            { id: "sbs", type: "line", data: GATEWAY_URLS.SBS },
-            { id: "statsnz", type: "line", data: GATEWAY_URLS.STATSNZ },
-            { id: "estat", type: "line", data: GATEWAY_URLS.ESTAT },
-            { id: "spc", type: "line", data: GATEWAY_URLS.SPC },
-            { id: "ecb", type: "line", data: GATEWAY_URLS.ECB },
-          ],
-        },
-      ],
-    };
-    const sources = extractDataSources(config);
-    for (const source of sources) {
-      expect(source.explorerUrl).not.toBeNull();
-    }
-  });
-
-  it("produces a null explorerUrl for endpoints without a DE builder (UNICEF/IMF)", () => {
-    const config = {
-      rows: [
-        {
-          columns: [
-            { id: "unicef", type: "line", data: GATEWAY_URLS.UNICEF },
-            { id: "imf", type: "line", data: GATEWAY_URLS.IMF },
-          ],
-        },
-      ],
-    };
-    const sources = extractDataSources(config);
-    for (const source of sources) {
-      expect(source.explorerUrl).toBeNull();
-    }
-  });
-
-  it("falls back to the raw dataflow id when the name map misses it", () => {
-    const config = {
-      // deliberately no `dataflows` map
-      rows: [
-        {
-          columns: [{ id: "abs", type: "line", data: GATEWAY_URLS.ABS }],
-        },
-      ],
-    };
-    const sources = extractDataSources(config);
-    expect(sources[0].dataflowId).toBe("ABORIGINAL_POP_PROJ");
-    expect(sources[0].dataflowName).toBe("ABORIGINAL_POP_PROJ");
-  });
-
-  it("uses the configured dataflow name when supplied", () => {
-    const config = {
-      dataflows: { ABORIGINAL_POP_PROJ: "Aboriginal population projections" },
-      rows: [
-        {
-          columns: [{ id: "abs", type: "line", data: GATEWAY_URLS.ABS }],
-        },
-      ],
-    };
-    const sources = extractDataSources(config);
-    expect(sources[0].dataflowName).toBe(
-      "Aboriginal population projections",
+  it("keeps each provider's raw API URL, its endpoint, and an explorer link where it has one", () => {
+    const sources = extractDataSources({
+      rows: [{ columns: Object.entries(GATEWAY_URLS).map(([key, url]) => panel(key, url)) }],
+    });
+    expect(sources.map((source) => [source.componentId, source.apiUrl, source.endpointKey])).toEqual(
+      Object.entries(GATEWAY_URLS).map(([key, url]) => [key, url, key]),
     );
+    expect(sources.filter((source) => source.explorerUrl === null).map((source) => source.componentId)).toEqual([
+      "UNICEF",
+      "IMF",
+      "FSO",
+    ]);
+  });
+
+  it("names the dataflow from the configured map, else by its id", () => {
+    const [named] = extractDataSources({
+      dataflows: { ABORIGINAL_POP_PROJ: "Aboriginal population projections" },
+      rows: [{ columns: [panel("abs", GATEWAY_URLS.ABS)] }],
+    });
+    expect(named.dataflowName).toBe("Aboriginal population projections");
+
+    const [unnamed] = extractDataSources({ rows: [{ columns: [panel("abs", GATEWAY_URLS.ABS)] }] });
+    expect(unnamed.dataflowId).toBe("ABORIGINAL_POP_PROJ");
+    expect(unnamed.dataflowName).toBe("ABORIGINAL_POP_PROJ");
   });
 
   it("deduplicates repeated URLs across components", () => {
-    const config = {
-      rows: [
-        {
-          columns: [
-            { id: "a", type: "line", data: GATEWAY_URLS.SPC },
-            { id: "b", type: "line", data: GATEWAY_URLS.SPC },
-          ],
-        },
-      ],
-    };
+    const config = { rows: [{ columns: [panel("a", GATEWAY_URLS.SPC), panel("b", GATEWAY_URLS.SPC)] }] };
     expect(extractDataSources(config)).toHaveLength(1);
   });
 });

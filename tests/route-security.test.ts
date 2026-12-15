@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getTableName, type SQL } from "drizzle-orm";
-import { PgDialect, type PgTable } from "drizzle-orm/pg-core";
+import { renderSql as renderWhere, type RecordedQuery } from "./helpers/recording-db";
 
 // Route-level security contract suite covering the real HTTP handlers and edge
 // proxy:
@@ -15,15 +14,6 @@ import { PgDialect, type PgTable } from "drizzle-orm/pg-core";
 //      sanitizeDashboard on writes, quota and reference checks on publish.
 //   4. Edge proxy (proxy.ts): signed-out page requests redirect to /login with
 //      a relative callbackUrl; signed-out API requests do not redirect.
-
-interface RecordedQuery {
-  op: "select" | "insert" | "update" | "delete";
-  table: string;
-  columns?: string[];
-  where?: SQL;
-  set?: Record<string, unknown>;
-  values?: Record<string, unknown>;
-}
 
 const mock = vi.hoisted(() => ({
   session: null as { user?: { userId?: string; role?: string; email?: string } } | null,
@@ -51,59 +41,15 @@ vi.mock("@sdmx-surfer/core/internal/agent-events", () => ({
 
 vi.mock("@sdmx-surfer/core/internal/db", async () => {
   const schema = await import("@sdmx-surfer/core/internal/db/schema");
-  const selectChain = (columns?: Record<string, unknown>) => ({
-    from: (table: PgTable) => {
-      const entry: RecordedQuery = {
-        op: "select",
-        table: getTableName(table),
-        columns: columns ? Object.keys(columns) : undefined,
-      };
-      mock.queries.push(entry);
-      const result = {
-        where: (where: SQL) => {
-          entry.where = where;
-          return result;
-        },
-        orderBy: () => result,
-        limit: async () => mock.selectRows,
-        then: (resolve: (v: unknown) => void, reject?: (e: unknown) => void) =>
-          Promise.resolve(mock.selectRows).then(resolve, reject),
-      };
-      return result;
-    },
-  });
-
-  const db = {
-    select: (columns?: Record<string, unknown>) => selectChain(columns),
-    insert: (table: PgTable) => ({
-      values: (values: Record<string, unknown>) => {
-        mock.queries.push({ op: "insert", table: getTableName(table), values });
-        return {
-          returning: async () => mock.insertReturning,
-          onConflictDoNothing: async () => ({ rowCount: 1 }),
-        };
-      },
-    }),
-    update: (table: PgTable) => ({
-      set: (set: Record<string, unknown>) => ({
-        where: (where: SQL) => {
-          mock.queries.push({ op: "update", table: getTableName(table), set, where });
-          const res = Promise.resolve({ rowCount: mock.updateReturning.length });
-          return Object.assign(res, {
-            returning: async () => mock.updateReturning,
-          });
-        },
-      }),
-    }),
-    delete: (table: PgTable) => ({
-      where: (where: SQL) => {
-        mock.queries.push({ op: "delete", table: getTableName(table), where });
-        return Promise.resolve({ rowCount: 1 });
-      },
-    }),
+  const { recordingDb } = await import("./helpers/recording-db");
+  // An awaited update counts updateReturning; a delete, one row.
+  const rows = {
+    select: () => mock.selectRows,
+    insert: () => mock.insertReturning,
+    update: () => mock.updateReturning,
+    delete: () => [{}],
   };
-
-  return { ...schema, db };
+  return { ...schema, db: recordingDb(mock.queries, ({ op }) => rows[op]()) };
 });
 
 // Capture the authorized callback that proxy.ts registers with NextAuth().
@@ -156,8 +102,6 @@ const ORIGIN = "https://surfer.example.com";
 const SPC_URL =
   "https://stats-sdmx-disseminate.pacificdata.org/rest/data/SPC,DF_POP_PROJ,3.0/A.FJ.MIDYEARPOPEST._T._T";
 
-const dialect = new PgDialect();
-const renderWhere = (where: SQL | undefined) => dialect.sqlToQuery(where!);
 
 function jsonRequest(
   path: string,

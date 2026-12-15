@@ -1,9 +1,10 @@
 // The app on plain Postgres through the node-postgres driver: migrations from
 // an empty database, then real queries through the app's own modules.
 //
-// Runs only with TEST_DATABASE_URL, which must name a THROWAWAY database: the
-// test empties it (drops the public and drizzle schemas) before it starts, so
-// it can be run again. CI points it at a postgres:16 service; locally:
+// Runs only with TEST_DATABASE_URL (helpers/test-database.ts), which must name
+// a THROWAWAY database: the test empties it (drops the public and drizzle
+// schemas) before it starts, so it can be run again. CI points it at a
+// postgres:16 service; locally:
 //
 //   podman run -d --rm --name surfer-pg -e POSTGRES_PASSWORD=surfer -p 127.0.0.1:55432:5432 postgres:16
 //   TEST_DATABASE_URL=postgresql://postgres:surfer@127.0.0.1:55432/postgres \
@@ -14,8 +15,7 @@ import { DrizzleAdapter } from "@auth/drizzle-adapter";
 import { openDatabase } from "@sdmx-surfer/core/internal/db/connection";
 import { migrateDatabase, migrationJournal, migrationStatus } from "@sdmx-surfer/core/internal/db/migrate";
 import * as schema from "@sdmx-surfer/core/internal/db/schema";
-
-const url = process.env.TEST_DATABASE_URL;
+import { TEST_DATABASE_URL, pointAtTestDatabase } from "./helpers/test-database";
 
 // The modules that bind `db` read the environment when they load, so they are
 // imported only after it points at the test database.
@@ -28,17 +28,12 @@ async function appModules() {
   return { ...dbModule, ...schema, insertSessionRow, deleteAccount, consumeRateLimit, runRetention };
 }
 
-describe.skipIf(!url)("on Postgres (node-postgres driver)", () => {
+describe.skipIf(!TEST_DATABASE_URL)("on Postgres (node-postgres driver)", () => {
   const tags = migrationJournal().map((entry) => entry.tag);
 
   beforeAll(async () => {
-    if (!url) return;
-    vi.stubEnv("DATABASE_URL", url);
+    const url = pointAtTestDatabase();
     vi.stubEnv("DATABASE_DRIVER", "postgres");
-    // These take precedence over DATABASE_URL; one left over from a local
-    // .env would point the test elsewhere.
-    vi.stubEnv("POSTGRES_URL_NON_POOLING", undefined);
-    vi.stubEnv("POSTGRES_URL", undefined);
 
     const reset = openDatabase("postgres", url);
     try {

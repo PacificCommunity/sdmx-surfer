@@ -1,18 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getTableName, type SQL } from "drizzle-orm";
-import { PgDialect, type PgTable } from "drizzle-orm/pg-core";
-
-interface RecordedUpdate {
-  table: string;
-  set: Record<string, unknown>;
-  where: SQL;
-}
+import { renderSql, type RecordedQuery } from "./helpers/recording-db";
 
 const mock = vi.hoisted(() => ({
   session: null as { user?: { userId?: string; email?: string; role?: string } } | null,
   selectRows: [] as unknown[],
-  updates: [] as RecordedUpdate[],
-  inserts: [] as Array<{ table: string; values: Record<string, unknown> }>,
+  queries: [] as RecordedQuery[],
   webhookVerify: vi.fn(),
   verifyPassword: vi.fn(),
   hashPassword: vi.fn(async () => "new-argon2-hash"),
@@ -39,44 +31,21 @@ vi.mock("resend", () => ({
 
 vi.mock("@sdmx-surfer/core/internal/db", async () => {
   const schema = await import("@sdmx-surfer/core/internal/db/schema");
-  const db = {
-    select: () => ({
-      from: () => ({
-        where: () => ({
-          limit: async () => mock.selectRows,
-        }),
-      }),
-    }),
-    update: (table: PgTable) => ({
-      set: (set: Record<string, unknown>) => ({
-        where: async (where: SQL) => {
-          mock.updates.push({ table: getTableName(table), set, where });
-          return { rowCount: 1 };
-        },
-      }),
-    }),
-    insert: (table: PgTable) => ({
-      values: async (values: Record<string, unknown>) => {
-        mock.inserts.push({ table: getTableName(table), values });
-        return { rowCount: 1 };
-      },
-    }),
-  };
-  return { ...schema, db };
+  const { recordingDb } = await import("./helpers/recording-db");
+  return { ...schema, db: recordingDb(mock.queries, ({ op }) => (op === "select" ? mock.selectRows : [{}])) };
 });
 
 import { POST as inboundEmail } from "@sdmx-surfer/core/routes/api/auth/inbound-email";
 import { PUT as changePassword } from "@sdmx-surfer/core/routes/api/account/password";
 
 const ORIGIN = "https://surfer.example.com";
-const dialect = new PgDialect();
+const updates = () => mock.queries.filter((query) => query.op === "update");
 const fetchMock = vi.fn();
 
 beforeEach(() => {
   mock.session = null;
   mock.selectRows = [];
-  mock.updates.length = 0;
-  mock.inserts.length = 0;
+  mock.queries.length = 0;
   mock.webhookVerify.mockReset();
   mock.verifyPassword.mockReset();
   mock.hashPassword.mockClear();
@@ -147,11 +116,11 @@ describe("POST /api/auth/inbound-email", () => {
 
     const res = await inboundEmail(signedRequest());
     expect(res.status).toBe(200);
-    expect(mock.updates).toHaveLength(1);
-    expect(mock.updates[0].table).toBe("email_proofs");
-    expect(mock.updates[0].set.verified_at).toBeInstanceOf(Date);
-    expect(mock.updates[0].set.rejection).toBeUndefined();
-    const { sql } = dialect.sqlToQuery(mock.updates[0].where);
+    expect(updates()).toHaveLength(1);
+    expect(updates()[0].table).toBe("email_proofs");
+    expect(updates()[0].set?.verified_at).toBeInstanceOf(Date);
+    expect(updates()[0].set?.rejection).toBeUndefined();
+    const { sql } = renderSql(updates()[0].where);
     expect(sql).toContain('"verified_at" is null');
     expect(sql).toContain('"consumed_at" is null');
     expect(sql).toContain('"rejection" is null');
@@ -184,9 +153,9 @@ describe("POST /api/auth/inbound-email", () => {
 
     const res = await inboundEmail(signedRequest());
     expect(res.status).toBe(200);
-    expect(mock.updates).toHaveLength(1);
-    expect(mock.updates[0].set.verified_at).toBeUndefined();
-    expect(mock.updates[0].set.rejection).toBe("dmarc_not_pass");
+    expect(updates()).toHaveLength(1);
+    expect(updates()[0].set?.verified_at).toBeUndefined();
+    expect(updates()[0].set?.rejection).toBe("dmarc_not_pass");
   });
 });
 
@@ -231,7 +200,7 @@ describe("PUT /api/account/password", () => {
     mock.selectRows = [{ id: "u1", password_hash: "stored", locked_until: null }];
     mock.verifyPassword.mockResolvedValue(false);
     expect((await changePassword(req(validBody))).status).toBe(400);
-    expect(mock.updates).toHaveLength(0);
+    expect(updates()).toHaveLength(0);
   });
 
   it("rotates the hash and clears lockout counters when the current password matches", async () => {
@@ -241,14 +210,14 @@ describe("PUT /api/account/password", () => {
 
     const res = await changePassword(req(validBody));
     expect(res.status).toBe(200);
-    expect(mock.updates).toHaveLength(1);
-    expect(mock.updates[0].table).toBe("auth_users");
-    expect(mock.updates[0].set).toEqual({
+    expect(updates()).toHaveLength(1);
+    expect(updates()[0].table).toBe("auth_users");
+    expect(updates()[0].set).toEqual({
       password_hash: "new-argon2-hash",
       failed_attempts: 0,
       locked_until: null,
     });
-    expect(mock.inserts.some((i) => i.table === "auth_events" && i.values.event_type === "password_self_change")).toBe(
+    expect(mock.queries.some((query) => query.label === "insert auth_events" && query.values?.event_type === "password_self_change")).toBe(
       true,
     );
   });

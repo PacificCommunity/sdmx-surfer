@@ -5,10 +5,7 @@ import { decryptApiKeyWithGeneration, encryptApiKey } from "@sdmx-surfer/core/in
 import type * as ApiKeyRotation from "@sdmx-surfer/core/internal/api-key-rotation";
 import type * as Database from "@sdmx-surfer/core/internal/db";
 import { authUsers, userApiKeys } from "@sdmx-surfer/core/internal/db/schema";
-
-// Against a real database: TEST_DATABASE_URL, migrated here. Never point it at
-// a database whose data matters; the rows are removed afterwards, by owner.
-const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
+import { TEST_DATABASE_URL, migratedTestDatabase } from "./helpers/test-database";
 
 const OLD = "old-secret-" + "0".repeat(32);
 const NEW = "new-secret-" + "1".repeat(32);
@@ -28,14 +25,8 @@ describe.skipIf(!TEST_DATABASE_URL)("re-encrypting API keys on a database", () =
   const stored: Record<string, string> = {};
 
   beforeAll(async () => {
-    vi.stubEnv("DATABASE_URL", TEST_DATABASE_URL);
-    vi.stubEnv("POSTGRES_URL", "");
-    vi.stubEnv("POSTGRES_URL_NON_POOLING", "");
-    vi.resetModules();
-    const { migrateDatabase } = await import("@sdmx-surfer/core/internal/db/migrate");
-    await migrateDatabase();
+    database = await migratedTestDatabase();
     rotation = await import("@sdmx-surfer/core/internal/api-key-rotation");
-    database = await import("@sdmx-surfer/core/internal/db");
 
     const { db } = database;
     [{ id: userId }] = await db.insert(authUsers).values({ email }).returning({ id: authUsers.id });

@@ -1,7 +1,8 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { sourceFiles } from "../helpers/source-files";
 import { readSource } from "../helpers/source-imports";
 
 // Country Snapshots' own boundary, beside the package boundaries every
@@ -11,19 +12,10 @@ import { readSource } from "../helpers/source-imports";
 
 const ROOT = process.cwd();
 
-function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    if (name === "node_modules" || name.startsWith(".")) return [];
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) return walk(full);
-    return /\.(ts|tsx|mts)$/.test(name) && !name.endsWith(".d.ts") ? [full] : [];
-  });
-}
-
 describe("Country Snapshots' package boundary", () => {
   it("keeps Country Snapshots' content (catalogue, chart-type cache) out of client components", () => {
     const pluginRoot = resolve(ROOT, "packages/country-snapshots/src");
-    const files = walk(pluginRoot);
+    const files = sourceFiles(pluginRoot);
     const moduleOf = (file: string) => file.replace(/\.tsx?$/, "");
     const CONTENT = "@sdmx-surfer/country-snapshots-content";
     // Value imports between the plugin's own modules, by module path, and of
@@ -71,7 +63,7 @@ describe("Country Snapshots' package boundary", () => {
     const EMOJI = /\p{Extended_Pictographic}/u;
     const ROMAN_THEME_ID = /^[IVXLC]+$/;
     const offenders: string[] = [];
-    for (const file of walk(resolve(ROOT, "packages/country-snapshots/src"))) {
+    for (const file of sourceFiles(resolve(ROOT, "packages/country-snapshots/src"))) {
       const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
       const visit = (node: ts.Node): void => {
         const where = relative(ROOT, file) + ":" + (source.getLineAndCharacterOfPosition(node.getStart()).line + 1);

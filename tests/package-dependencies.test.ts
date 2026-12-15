@@ -1,7 +1,8 @@
 import { builtinModules } from "node:module";
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { sourceFiles } from "./helpers/source-files";
 import { packageName, readSource } from "./helpers/source-imports";
 import { SNAPSHOTS_PRESENT } from "./helpers/workspace";
 
@@ -43,16 +44,8 @@ const SKIPPED = new Set([
   "stitch_assets", "internal", "brand", "web_assets",
 ]);
 
+const SOURCES = /\.(ts|tsx|mts|mjs|css)$/;
 const BUILTINS = new Set(builtinModules);
-
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    if (name.startsWith(".") || SKIPPED.has(name)) return [];
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) return sourceFiles(full);
-    return /\.(ts|tsx|mts|mjs|css)$/.test(name) && !name.endsWith(".d.ts") ? [full] : [];
-  });
-}
 
 function specifiersOf(file: string): string[] {
   if (file.endsWith(".css")) {
@@ -71,7 +64,7 @@ describe("package dependencies", () => {
       ...(kind === "app" ? Object.keys(manifest.devDependencies ?? {}) : []),
     ]);
     const undeclared = new Set<string>();
-    for (const file of sourceFiles(resolve(ROOT, dir))) {
+    for (const file of sourceFiles(resolve(ROOT, dir), { extensions: SOURCES, skip: SKIPPED })) {
       for (const specifier of specifiersOf(file)) {
         if (/^(\.|\/|node:|@\/)/.test(specifier) || SUPPLIED_BY_THE_APP.has(specifier)) continue;
         const name = packageName(specifier);
