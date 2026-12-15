@@ -3,7 +3,7 @@
    `npm run surfer -- routes sync` from surfer.routes.ts.
 
    Where an adopter's colours go:
-   - The palette goes in the profile, profile.brand.theme (profile/index.ts):
+   - The palette goes in the profile, profile.brand.theme (surfer.config.ts):
      primary, secondary, tertiary and their containers, on-secondary-container,
      the surfaces, the text colours and the chart palette. The root layout
      writes them onto every page, and charts, export and email read the same

@@ -7,7 +7,7 @@ import { withSurfer } from "@sdmx-surfer/core/next/with-surfer";
 import { PLUGIN_API_VERSION, type SurferPlugin } from "@sdmx-surfer/core/plugin";
 import type { AppRoutes, SurferExtension } from "@sdmx-surfer/core/routes";
 import { ROUTES as REFERENCE_ROUTES } from "../apps/reference/surfer.routes";
-import { referenceProfile } from "../apps/reference/profile";
+import { profile as referenceProfile } from "../apps/reference/surfer.config";
 
 // An app's plugins against its extensions, and the public paths it approves
 // (checkPluginRoutes, which withSurfer() and `surfer check` run), on a

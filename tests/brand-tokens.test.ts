@@ -7,7 +7,7 @@ import {
   isThemeToken,
 } from "@sdmx-surfer/core/internal/brand-tokens";
 import { NEUTRAL_THEME } from "@sdmx-surfer/core/internal/profile/defaults";
-import { referenceProfile } from "../apps/reference/profile";
+import { profile as referenceProfile } from "../apps/reference/surfer.config";
 
 // profile.brand.theme owns the palette's tokens: the root layout writes it
 // onto the page, and charts and export read the same values. UI's stylesheet

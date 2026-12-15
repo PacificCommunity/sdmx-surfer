@@ -12,6 +12,10 @@
  * The app runs the same translator when a session loads, so this is a
  * clean-up, not a precondition. Re-running it after --apply changes nothing.
  *
+ * One-off: delete this script once production has run it with --apply (the
+ * backup table it leaves is the record of that run); the load-time
+ * translator keeps covering any row it has not rewritten.
+ *
  * Usage:  npx tsx scripts/migrate-extra-options.mts --inventory [--json]
  *           Read-only. Every distinct extraOptions key path across all
  *           config_history entries, with counts and what the translator does

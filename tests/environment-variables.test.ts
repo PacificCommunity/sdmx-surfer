@@ -29,7 +29,6 @@ const SCANNED = [
   "profiles",
   "content",
   "apps/reference/app",
-  "apps/reference/profile",
   "drizzle.config.ts",
   ...["", "apps/reference/"].flatMap((app) =>
     [

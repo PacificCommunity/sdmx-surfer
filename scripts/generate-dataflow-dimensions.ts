@@ -9,7 +9,7 @@
  * flows; generating it from the same source of truth as the chart-type
  * augmentation removes that drift.
  *
- * Usage: tsx scripts/generate-dataflow-dimensions.ts
+ * Usage: npm run generate:dataflow-dimensions
  * Requires MCP_GATEWAY_URL (and optionally MCP_AUTH_TOKEN), from .env.local.
  */
 import { config } from "dotenv";
