@@ -24,6 +24,7 @@
     "consolidate:country-snapshots": "npx tsx scripts/consolidate-country-snapshot-indicators.ts --report data/country-snapshots/consolidation-report.md",
     "augment:country-snapshot-types": "npx tsx scripts/augment-country-snapshot-types.ts --report data/country-snapshots/chart-types-report.md",
     "test": "vitest run",
+    "test:packages": "vitest run -c vitest.packages.config.ts",
     "test:watch": "vitest"
   },
   "dependencies": {

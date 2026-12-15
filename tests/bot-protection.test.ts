@@ -6,8 +6,15 @@ import { BOT_PROTECTED_REQUESTS, startBotProtection } from "@sdmx-surfer/core/in
 import { protectRequests } from "@sdmx-surfer/core/bot-protection/vercel-botid";
 import { botProtectionMeta } from "@sdmx-surfer/core/internal/bot-protection-server";
 import { routeManifests } from "@sdmx-surfer/core/internal/routes/app-routes";
+import type { AppRoutes } from "@sdmx-surfer/core/routes";
 import type { BotProtection } from "@sdmx-surfer/core/stack";
-import { ROUTES } from "../surfer.routes";
+import { ROUTES as REFERENCE_ROUTES } from "../apps/reference/surfer.routes";
+import { PDH_PRESENT } from "./helpers/workspace";
+
+// The PDH app's routes, which add Country Snapshots' handlers, when it is
+// checked out (helpers/workspace.ts): imported only then, since a static
+// import fails where it is absent. The reference app's otherwise.
+const ROUTES: AppRoutes = PDH_PRESENT ? (await import("../surfer.routes")).ROUTES : REFERENCE_ROUTES;
 
 const botid = vi.hoisted(() => ({
   checkBotId: vi.fn(async () => ({ isBot: true })),

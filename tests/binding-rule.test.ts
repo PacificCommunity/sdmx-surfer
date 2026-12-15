@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveImport } from "./helpers/module-resolution";
 import { readSource } from "./helpers/source-imports";
+import { SNAPSHOTS_PRESENT } from "./helpers/workspace";
 
 // Only a few modules may read the deployment's configuration: the bindings
 // themselves, the adapters that serve requests (route handlers, pages,
@@ -47,7 +48,7 @@ const ALLOWED: ReadonlyArray<{ dir: string; readers: RegExp }> = [
       /^(profile\/(index|agent)\.ts|deployment(-stack)?\.ts|routes\/.*|auth\.ts|mcp-client\.ts|embeddings\.ts|dataflow-names\.ts|coverage\/load\.ts|model-router\.ts|send-email\.ts|bot-protection-server\.ts)$/,
   },
   { dir: "packages/ui/src", readers: /^(pages\/.*|components\/root-layout\.tsx)$/ },
-  { dir: "packages/country-snapshots/src", readers: /^(routes\/.*|pages\/.*)$/ },
+  ...(SNAPSHOTS_PRESENT ? [{ dir: "packages/country-snapshots/src", readers: /^(routes\/.*|pages\/.*)$/ }] : []),
 ];
 
 function sourceFiles(dir: string): string[] {

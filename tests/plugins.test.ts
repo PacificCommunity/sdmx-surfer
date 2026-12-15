@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { isPluginEnabled, NAVIGATION } from "@sdmx-surfer/core/internal/deployment";
 import { createDeployment } from "@sdmx-surfer/core/deployment/define";
 import { checkedPlugins } from "@sdmx-surfer/core/internal/plugins";
 import { PLUGIN_API_VERSION, type NavContribution, type SurferPlugin } from "@sdmx-surfer/core/plugin";
@@ -59,13 +58,6 @@ describe("navigation", () => {
     const clash = plugin("explorer", [{ id: "explore", placement: "header", label: "Explore", href: "/x" }]);
     expect(() => composeNavigation(CORE_NAV, [clash])).toThrow("Two header navigation items share the id explore");
   });
-
-  it("gives the PDH deployment Country Snapshots in the footer and on Explore, not in the header", () => {
-    expect(isPluginEnabled("countrysnapshots")).toBe(true);
-    expect(ids(NAVIGATION.header)).toEqual(["home", "explore", "gallery", "about"]);
-    expect(ids(NAVIGATION.footer)).toEqual(["surfer", "countrysnapshots"]);
-    expect(NAVIGATION.explore.map((item) => item.href)).toEqual(["/countrysnapshots"]);
-  });
 });
 
 describe("createDeployment", () => {
@@ -74,12 +66,5 @@ describe("createDeployment", () => {
     expect(() =>
       createDeployment({ ...profile, navigation: { footer: { order: ["countrysnapshot"] } } }),
     ).toThrow("profile.navigation.footer names countrysnapshot");
-  });
-
-  it("rejects a map preset whose layer host the CSP would block", () => {
-    const [preset] = profile.data.mapPresets;
-    expect(() =>
-      createDeployment({ ...profile, data: { ...profile.data, mapLayerHosts: [] } }),
-    ).toThrow("Map preset " + preset.id + " loads its layer from");
   });
 });

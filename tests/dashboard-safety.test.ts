@@ -18,9 +18,9 @@ const EEZ = "https://geonode.pacificdata.org/geoserver/gwc/service/tms/1.0.0/geo
 const hosts = (expression: string) => disallowedDataHosts(expression, DEPLOYMENT);
 
 describe("disallowedDataHosts", () => {
-  it("passes registered providers, map layers and non-network tokens", () => {
+  // The PDH deployment's map layers are checked downstream (tests/pdh/deployment.test.ts).
+  it("passes registered providers and non-network tokens", () => {
     expect(hosts(SPC)).toEqual([]);
-    expect(hosts(SPC + ", {GEO_PICT} | " + EEZ + ", EPSG:3857, {iso_ter1}")).toEqual([]);
     expect(hosts("hist(" + SPC + ")[0]")).toEqual([]);
     expect(hosts(SPC + " / https://sdmx.oecd.org/public/rest/data/X")).toEqual([]);
   });

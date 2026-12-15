@@ -7,7 +7,6 @@ import {
   isThemeToken,
 } from "@sdmx-surfer/core/internal/brand-tokens";
 import { NEUTRAL_THEME } from "@sdmx-surfer/core/internal/profile/defaults";
-import { profile as pdhProfile } from "@sdmx-surfer/core/profile";
 import { referenceProfile } from "../apps/reference/profile";
 
 // profile.brand.theme owns the palette's tokens: the root layout writes it
@@ -40,19 +39,9 @@ describe("the stylesheets and the profile's theme", () => {
     expect(tokens.filter((name) => !(name in declared))).toEqual([]);
   });
 
-  it.each(["app/globals.css", "apps/reference/app/globals.css"])("%s sets no token the theme owns", (file) => {
-    expect(appThemeTokenConflicts(readFileSync(file, "utf8"))).toEqual([]);
-  });
-
-  it("the PDH page gets the PDH palette", () => {
-    const rendered = declaredTokens(brandThemeCss(pdhProfile.brand.theme));
-    expect(rendered).toEqual(Object.fromEntries(brandThemeTokens(pdhProfile.brand.theme)));
-    // The guidelines' brand colours (docs/pdh-visual-alignment.md), against a
-    // profile that silently fell back to the neutral theme.
-    expect(rendered["--color-primary"]).toBe("#223b83");
-    expect(rendered["--color-secondary"]).toBe("#00a6c8");
-    expect(rendered["--color-tertiary"]).toBe("#e37b0a");
-    expect(rendered["--color-chart-1"]).toBe("#031f79");
+  // The PDH app's stylesheet and palette are checked downstream (tests/pdh/deployment.test.ts).
+  it("apps/reference/app/globals.css sets no token the theme owns", () => {
+    expect(appThemeTokenConflicts(readFileSync("apps/reference/app/globals.css", "utf8"))).toEqual([]);
   });
 
   it("the reference page gets the neutral palette", () => {

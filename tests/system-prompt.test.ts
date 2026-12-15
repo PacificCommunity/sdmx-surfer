@@ -14,10 +14,6 @@ describe("system prompt invariants", () => {
     expect(prompt).toMatch(/`treemap`[^\n]*pin `seriesBy`/);
   });
 
-  it("mentions get_indicator_coverage for profiles that ship a coverage index", () => {
-    expect(prompt).toContain("get_indicator_coverage");
-  });
-
   it("names every in-scope provider whose flows other agencies own, and never calls the default agency always correct", () => {
     const section = prompt.slice(prompt.indexOf("### Passing agency_id"));
     for (const key of ["OECD", "IMF", "FSO", "NBB"]) expect(section).toContain("- `" + key + "`: ");

@@ -1,27 +1,41 @@
-# Gate every pull request and every push to main on lint, tests and a
-# production build. `npm run dev` (Turbopack) and `npm run build` (webpack) use
-# different bundlers, so a change that works in dev can still fail the build;
-# this is where that gets caught before Vercel deploys it. publish.yml calls
-# this workflow too, so a release passes exactly these checks first.
+# Gates every pull request and every push to main. Two layers, as the
+# repositories will split at phase C3:
+#
+#   - the package checks (package-checks.yml), which core and UI must pass
+#     with the PDH app and Country Snapshots absent;
+#   - the PDH deployment and Country Snapshots, downstream: the whole test
+#     suite with PDH's app modules, `surfer check`, contrast and the
+#     production build of the root app, and the packed install of PDH
+#     against the candidate core and UI tarballs.
+#
+# `npm run dev` (Turbopack) and `npm run build` (webpack) use different
+# bundlers, so a change that works in dev can still fail the build; this is
+# where that gets caught before Vercel deploys it. publish.yml calls only
+# the package checks: the PDH deployment is a downstream consumer of a
+# release, not a condition of it.
 name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
-  workflow_call:
 
-# github.workflow is the caller's name when publish.yml calls this, so a
-# release check never cancels, or is cancelled by, CI on the same ref.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  check:
+  packages:
+    uses: ./.github/workflows/package-checks.yml
+    permissions:
+      contents: read
+
+  pdh:
+    name: PDH deployment (downstream)
+    needs: packages
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -34,20 +48,15 @@ jobs:
 
       - run: npm ci
 
-      - run: npm run lint
-
-      # The configuration, route files and brand stylesheet of both apps, as
-      # their builds check them. Without --env: CI has no secrets.
+      # The PDH app's configuration, route files and brand stylesheet, as its
+      # build checks them. Without --env: CI has no secrets.
       - run: npm run surfer -- check
 
-      - run: npm run surfer -- check
-        working-directory: apps/reference
-
-      # Text contrast against WCAG AA in both apps, with their palettes.
       - run: python3 scripts/audit-contrast.py
 
-      - run: python3 scripts/audit-contrast.py apps/reference
-
+      # Every test, the PDH and Country Snapshots tests (tests/pdh,
+      # tests/country-snapshots) and the PDH scripts' included, with the
+      # PDH app's modules (vitest.config.ts).
       - run: npm test
 
       # The build needs no real credentials: nothing connects to the database,
@@ -58,63 +67,13 @@ jobs:
           AUTH_SECRET: ci-build-only-not-a-secret
           NEXT_TELEMETRY_DISABLED: "1"
 
-  # The app on plain Postgres rather than Neon: migrations from an empty
-  # database, then sign-in, dashboards, rate limits, account deletion and
-  # retention through the node-postgres driver. The test skips itself without
-  # TEST_DATABASE_URL, so `npm test` above does not need a database.
-  postgres:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: surfer
-          POSTGRES_PASSWORD: surfer
-          POSTGRES_DB: surfer_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U surfer -d surfer_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - run: npm ci
-
-      - run: npx vitest run tests/postgres.integration.test.ts
-        env:
-          TEST_DATABASE_URL: postgresql://surfer:surfer@localhost:5432/surfer_test
-
-      # A step of its own: postgres.integration drops the schemas it starts
-      # from, so the two must not run side by side on one database. The
-      # account tests each migrate the database first, so they run one file
-      # at a time.
-      - run: npx vitest run --no-file-parallelism tests/user-accounts.test.ts tests/trainee-accounts.test.ts tests/api-key-rotation.test.ts
-        env:
-          TEST_DATABASE_URL: postgresql://surfer:surfer@localhost:5432/surfer_test
-
-  # The packages as an adopter installs them: packed, installed into copies of
-  # the apps outside the workspace, then typechecked, checked (`surfer check`),
-  # built and served. Catches a dependency a package only gets from the
-  # workspace, an import of an app alias in a command, or server-only text in
-  # browser bundles, none of which the workspace's own checks can see. The
-  # consumer target adds a neutral app with a plugin outside the @sdmx-surfer
-  # scope, whose second `surfer routes sync` must change nothing.
-  packed-install:
+  # The PDH deployment installed from the candidate core and UI tarballs,
+  # with Country Snapshots packed beside them, as it will install a release.
+  pdh-packed-install:
+    name: PDH packed install (downstream)
+    needs: packages
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [reference, pdh, consumer]
     steps:
       - uses: actions/checkout@v4
 
@@ -123,4 +82,4 @@ jobs:
           node-version: 22
           cache: npm
 
-      - run: scripts/packed-install.sh ${{ matrix.app }}
+      - run: scripts/packed-install.sh pdh

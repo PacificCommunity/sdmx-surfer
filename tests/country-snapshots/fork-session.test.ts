@@ -1,0 +1,115 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { convertToModelMessages } from "ai";
+
+// Country Snapshots' side of the boundary a plugin uses to hand a dashboard
+// to the builder (core's side is tests/owned-session.test.ts): the fork
+// route stores the snapshot through createOwnedSession, and the builder
+// opens it with its ordinary reader (loadSession → GET /api/sessions/[id]).
+// The database is an in-memory table, so the test follows the row from
+// write to read.
+
+const store = vi.hoisted(() => ({
+  rows: [] as Array<Record<string, unknown>>,
+  failWrites: false,
+}));
+
+vi.mock("@sdmx-surfer/core/internal/auth", () => ({
+  auth: async () => ({ user: { userId: "owner-1" } }),
+}));
+
+vi.mock("@sdmx-surfer/core/internal/db", async () => {
+  const schema = await import("@sdmx-surfer/core/internal/db/schema");
+  const db = {
+    insert: () => ({
+      values: (row: Record<string, unknown>) => ({
+        returning: async () => {
+          if (store.failWrites) throw new Error("connection reset");
+          const stored = { id: "session-" + (store.rows.length + 1), created_at: new Date(), updated_at: new Date(), deleted_at: null, ...row };
+          store.rows.push(stored);
+          return [{ id: stored.id }];
+        },
+      }),
+    }),
+    // GET /api/sessions/[id] filters by id, owner and deletion; the table
+    // holds one owner's rows, so the last inserted row stands for the match.
+    select: () => ({
+      from: () => ({
+        where: () => ({ limit: async () => store.rows.slice(-1) }),
+      }),
+    }),
+  };
+  return { ...schema, db };
+});
+
+import { loadSession } from "@sdmx-surfer/core/internal/session";
+import { GET as readSession } from "@sdmx-surfer/core/routes/api/sessions/[id]";
+import { POST as fork } from "@sdmx-surfer/country-snapshots/routes/api/fork";
+import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/internal/catalogue";
+
+const APP = "http://localhost:3000";
+
+function forkRequest(country: string, theme: string): Request {
+  return new Request(APP + "/api/countrysnapshots/fork", {
+    method: "POST",
+    headers: { origin: APP },
+    body: new URLSearchParams({ country, theme }),
+  });
+}
+
+/** The builder's reader, with its fetch answered by the real route handler. */
+async function openInBuilder(id: string) {
+  vi.stubGlobal("fetch", async (url: string) =>
+    readSession(new Request(APP + url), { params: Promise.resolve({ id: url.split("/").pop() ?? "" }) }),
+  );
+  return loadSession(id);
+}
+
+beforeEach(() => {
+  store.rows = [];
+  store.failWrites = false;
+  vi.stubEnv("NEXTAUTH_URL", APP);
+  vi.unstubAllGlobals();
+});
+
+describe("a forked snapshot, opened in the builder", () => {
+  it("has the snapshot's title, its dashboard as the current version, and a conversation the agent can continue", async () => {
+    const { themes, countries } = getSnapshotCatalogue();
+    const res = await fork(forkRequest(countries[0].code, themes[0].slug));
+    expect(res.status).toBe(303);
+    const id = new URL(res.headers.get("location") ?? "").searchParams.get("session") ?? "";
+
+    const opened = await openInBuilder(id);
+    expect(opened).not.toBeNull();
+    expect(opened?.sessionId).toBe(id);
+    expect(opened?.title).toBe(countries[0].name + " — " + themes[0].title + " (forked from snapshot)");
+    expect(opened?.configPointer).toBe(0);
+    expect(opened?.configHistory).toEqual(store.rows[0].config_history);
+    expect(opened?.configHistory[0].rows.length).toBeGreaterThan(0);
+    expect(opened?.messages).toHaveLength(1);
+    expect(opened?.messages[0].role).toBe("assistant");
+    // The next chat turn sends this conversation to the model.
+    await expect(convertToModelMessages(opened?.messages ?? [])).resolves.toHaveLength(1);
+  });
+
+  it("forks every theme, for one country and for the featured scope, under the checks for new dashboards", async () => {
+    const { themes, countries } = getSnapshotCatalogue();
+    const featured = countries.filter((country) => country.featured).map((country) => country.code).join(",");
+    const failures: string[] = [];
+    for (const theme of themes) {
+      for (const scope of [countries[0].code, featured]) {
+        const res = await fork(forkRequest(scope, theme.slug));
+        if (res.status !== 303) failures.push(theme.slug + " × " + scope + ": " + res.status);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("answers a failed write with an error instead of a redirect", async () => {
+    store.failWrites = true;
+    const { themes, countries } = getSnapshotCatalogue();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await fork(forkRequest(countries[0].code, themes[0].slug));
+    expect(res.status).toBe(500);
+    expect(res.headers.get("location")).toBeNull();
+  });
+});

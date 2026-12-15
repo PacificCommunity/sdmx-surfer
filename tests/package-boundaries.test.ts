@@ -3,6 +3,7 @@ import { readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { appAliasesReached } from "./helpers/app-aliases";
 import { readSource } from "./helpers/source-imports";
+import { PDH_PRESENT, SNAPSHOTS_PRESENT } from "./helpers/workspace";
 
 // The packages as they will be once they are their own repositories: a
 // package imports nothing outside its own directory except other packages by
@@ -12,10 +13,12 @@ import { readSource } from "./helpers/source-imports";
 
 const ROOT = process.cwd();
 
+// Country Snapshots only when it is checked out (helpers/workspace.ts); its
+// own boundary checks are in tests/country-snapshots/content-boundary.test.ts.
 const PACKAGES: ReadonlyArray<{ dir: string; forbidden: readonly string[] }> = [
   { dir: "packages/core", forbidden: ["@sdmx-surfer/ui", "@sdmx-surfer/country-snapshots"] },
   { dir: "packages/ui", forbidden: ["@sdmx-surfer/country-snapshots"] },
-  { dir: "packages/country-snapshots", forbidden: [] },
+  ...(SNAPSHOTS_PRESENT ? [{ dir: "packages/country-snapshots", forbidden: [] }] : []),
 ];
 
 function walk(dir: string): string[] {
@@ -45,47 +48,6 @@ describe("package boundaries", () => {
 
     expect(violations).toEqual([]);
   });
-
-  it("keeps Country Snapshots' content (catalogue, chart-type cache) out of client components", () => {
-    const pluginRoot = resolve(ROOT, "packages/country-snapshots/src");
-    const files = walk(pluginRoot);
-    const moduleOf = (file: string) => file.replace(/\.tsx?$/, "");
-    const CONTENT = "@sdmx-surfer/country-snapshots-content";
-    // Value imports between the plugin's own modules, by module path, and of
-    // the content module itself.
-    const imports = new Map(
-      files.map((file) => [
-        moduleOf(file),
-        readSource(file)
-          .imports.filter((entry) => !entry.typeOnly)
-          .flatMap(({ specifier }) => {
-            if (specifier === CONTENT) return [CONTENT];
-            if (specifier.startsWith("@sdmx-surfer/country-snapshots/")) {
-              return [join(pluginRoot, specifier.slice("@sdmx-surfer/country-snapshots/".length).replace(/^internal\//, ""))];
-            }
-            return specifier.startsWith(".") ? [resolve(dirname(file), specifier)] : [];
-          }),
-      ]),
-    );
-    // Every module that loads the content, directly or through another.
-    const loadsContent = new Set([CONTENT]);
-    for (let grew = true; grew; ) {
-      grew = false;
-      for (const [module, targets] of imports) {
-        if (!loadsContent.has(module) && targets.some((target) => loadsContent.has(target))) {
-          loadsContent.add(module);
-          grew = true;
-        }
-      }
-    }
-    const offenders = files
-      .filter((file) => readSource(file).useClient)
-      .filter((file) => loadsContent.has(moduleOf(file)))
-      .map((file) => relative(ROOT, file));
-
-    expect(loadsContent.has(join(pluginRoot, "catalogue"))).toBe(true);
-    expect(offenders).toEqual([]);
-  });
 });
 
 describe("the app's server-only modules", () => {
@@ -96,7 +58,7 @@ describe("the app's server-only modules", () => {
   const SERVER_ONLY = ["@sdmx-surfer/stack", "@sdmx-surfer/agent-profile"];
   const browserEntries = [
     ...PACKAGES.flatMap(({ dir }) => walk(resolve(ROOT, dir))).filter((file) => readSource(file).useClient),
-    resolve(ROOT, "instrumentation-client.ts"),
+    ...(PDH_PRESENT ? [resolve(ROOT, "instrumentation-client.ts")] : []),
     resolve(ROOT, "apps/reference/instrumentation-client.ts"),
   ];
 

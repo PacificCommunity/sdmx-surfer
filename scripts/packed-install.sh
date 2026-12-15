@@ -7,19 +7,33 @@
 # bundles, and a Turbopack dev server answering the sign-in proxy.
 #
 #   scripts/packed-install.sh [reference] [pdh] [consumer]   (default: all three)
+#   scripts/packed-install.sh --upgrade-from <directory> --from-version <x.y.z> consumer
+#
+# Each target packs only what it installs from this checkout: core and UI,
+# plus the example plugin for consumer and Country Snapshots for pdh. So
+# reference and consumer, the package checks, run with Country Snapshots and
+# the PDH app absent (.github/workflows/package-checks.yml); pdh is the
+# downstream check of the PDH deployment against the same candidate pair.
 #
 # consumer is examples/consumer: a neutral app that holds none of its
 # generated files, with a community plugin published outside the
-# @sdmx-surfer scope (examples/consumer/plugin, packed here too). It starts
-# from an empty sync, runs `surfer routes sync` twice and fails unless the
-# second run changes nothing, and checks the plugin's page and public API
-# route on the dev server.
+# @sdmx-surfer scope (examples/consumer/plugin). It starts from an empty
+# sync, runs `surfer routes sync` twice and fails unless the second run
+# changes nothing, and checks the plugin's page and public API route on the
+# dev server.
 #
-# PACKED_INSTALL_FROM=<directory of tarballs> makes consumer an upgrade: it
-# installs the dependencies that have a tarball there first (a previous
-# release's core and UI, and its plugin if the directory holds one), syncs on
-# that release, then upgrades to this checkout's tarballs and syncs twice.
-# There is no published release yet, so nothing passes it so far.
+# --upgrade-from makes consumer an upgrade from the previous release. The
+# directory must hold that release's core and UI tarballs (`npm pack
+# @sdmx-surfer/core@<x.y.z> @sdmx-surfer/ui@<x.y.z>`), both at the version
+# --from-version names, and may hold its @example/hello. The script installs
+# exactly those, checks the installed versions, syncs, then upgrades to this
+# checkout's tarballs, checks the installed versions again, and syncs twice.
+# Without an @example/hello tarball there, this checkout's plugin is
+# installed on the previous pair, which npm refuses unless its peer range
+# admits that version. The example plugin's peer range is the current minor
+# with a tilde (~0.1.0 now; a 0.x minor may break, so it admits patch
+# releases only), widened to a caret from 1.0.0; a release whose minor moves
+# updates it.
 #
 # PACKED_INSTALL_DIR keeps the copies for inspection (default: a temporary
 # directory, removed afterwards; each app takes about 2 GB, so point it at a
@@ -33,16 +47,25 @@
 # repositories split (docs/superpowers/specs/2026-12-06-phase-c-architecture.md).
 
 set -euo pipefail
+shopt -s nullglob
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-APPS=("$@")
+
+step() { printf '\n== %s\n' "$*"; }
+fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+
+FROM=""
+FROM_VERSION=""
+APPS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --upgrade-from) [ $# -ge 2 ] || fail "--upgrade-from needs a directory"; FROM="$2"; shift 2 ;;
+    --from-version) [ $# -ge 2 ] || fail "--from-version needs a version"; FROM_VERSION="$2"; shift 2 ;;
+    reference | pdh | consumer) APPS+=("$1"); shift ;;
+    *) fail "unknown argument $1 (targets: reference, pdh, consumer)" ;;
+  esac
+done
 [ ${#APPS[@]} -eq 0 ] && APPS=(reference pdh consumer)
-WORK="${PACKED_INSTALL_DIR:-}"
-if [ -z "$WORK" ]; then
-  WORK="$(mktemp -d)"
-  trap 'rm -rf "$WORK"' EXIT
-fi
-FROM="${PACKED_INSTALL_FROM:-}"
 
 # Placeholders: the apps read these at import time, and nothing here reaches
 # a database, a model or a mail provider.
@@ -51,23 +74,26 @@ export POSTGRES_URL="$DATABASE_URL"
 export AUTH_SECRET="packed-install-placeholder-secret-0123456789"
 export NEXT_TELEMETRY_DISABLED=1
 
-step() { printf '\n== %s\n' "$*"; }
-fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+# What each target installs from this checkout, and so all it packs.
+packages_for() {
+  case "$1" in
+    reference) echo packages/core packages/ui ;;
+    consumer) echo packages/core packages/ui examples/consumer/plugin ;;
+    pdh) echo packages/core packages/ui packages/country-snapshots ;;
+  esac
+}
 
-if [ -n "$FROM" ]; then
-  [ -d "$FROM" ] || fail "PACKED_INSTALL_FROM=$FROM is not a directory"
-  FROM="$(cd "$FROM" && pwd)"
-  compgen -G "$FROM/*.tgz" >/dev/null || fail "PACKED_INSTALL_FROM=$FROM holds no .tgz tarballs"
-fi
-
-# A fresh directory, so a kept PACKED_INSTALL_DIR never mixes in an older pack.
-rm -rf "$WORK/pack"
-mkdir -p "$WORK/pack"
-step "Packing core, UI, Country Snapshots and the example plugin"
-for package in packages/core packages/ui packages/country-snapshots examples/consumer/plugin; do
-  (cd "$REPO/$package" && npm pack --silent --pack-destination "$WORK/pack" >/dev/null)
-done
-ls "$WORK/pack"
+# Packs a target's packages into a fresh directory, so a kept
+# PACKED_INSTALL_DIR never mixes in an older pack or another target's.
+pack_for() {
+  local pack="$WORK/pack-$1" package
+  rm -rf "$pack"
+  mkdir -p "$pack"
+  for package in $(packages_for "$1"); do
+    (cd "$REPO/$package" && npm pack --silent --pack-destination "$pack" >/dev/null)
+  done
+  ls "$pack"
+}
 
 # Copies an app's own files: what an adopter's repository would hold.
 copy_app() {
@@ -92,6 +118,11 @@ copy_app() {
   esac
 }
 
+# A field of the package.json inside a tarball.
+tarball_field() {
+  tar -xzOf "$1" package/package.json | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8"))[process.argv[1]]))' "$2"
+}
+
 # Prints "name<TAB>absolute path" for each tarball in the directories given,
 # the name read from the tarball's own package.json, so any package's
 # tarball maps to its dependency name, whatever its scope.
@@ -99,20 +130,16 @@ tarball_names() {
   local dir file
   for dir in "$@"; do
     for file in "$dir"/*.tgz; do
-      printf '%s\t%s\n' \
-        "$(tar -xzOf "$file" package/package.json | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).name)')" \
-        "$file"
+      printf '%s\t%s\n' "$(tarball_field "$file" name)" "$file"
     done
   done
 }
 
-# Points the app's dependencies that have a tarball in the given directories
-# at it (the first directory that has one wins) and drops the workspace
+# Points the app's dependencies at the tarballs listed on stdin as
+# "name<TAB>path" (the first line for a name wins) and drops the workspace
 # declaration, so npm installs the app as a standalone project.
 use_tarballs() {
-  local manifest="$1"
-  shift
-  tarball_names "$@" | node --input-type=module -e '
+  node --input-type=module -e '
     import { readFileSync, writeFileSync } from "node:fs";
     const manifestPath = process.argv[1];
     const tarballs = {};
@@ -128,8 +155,54 @@ use_tarballs() {
       }
     }
     writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
-  ' "$manifest"
+  ' "$1"
 }
+
+# Fails unless the app installed <name> from <tarball>: the version in its
+# node_modules is the tarball's, and its lockfile records that tarball as
+# the source. A fallback to another tarball or the registry fails here.
+assert_installed() {
+  local dir="$1" name="$2" tarball="$3" version
+  version="$(tarball_field "$tarball" version)"
+  node -e '
+    const fs = require("fs");
+    const path = require("path");
+    const [dir, name, tarball, version] = process.argv.slice(1);
+    const installed = JSON.parse(fs.readFileSync(path.join(dir, "node_modules", name, "package.json"), "utf8")).version;
+    const resolved = JSON.parse(fs.readFileSync(path.join(dir, "package-lock.json"), "utf8")).packages["node_modules/" + name]?.resolved ?? "";
+    const source = resolved.startsWith("file:") ? path.resolve(dir, resolved.slice("file:".length)) : resolved;
+    if (installed !== version) throw new Error(name + " " + installed + " is installed, not " + version);
+    if (source !== fs.realpathSync(tarball)) throw new Error(name + " was installed from " + (source || "nowhere recorded") + ", not " + tarball);
+  ' "$dir" "$name" "$tarball" "$version" || fail "$(basename "$dir"): $name is not the one in $tarball"
+  echo "$name $version, from $(basename "$tarball")"
+}
+
+# The previous release for --upgrade-from, by package name: checked before
+# anything is packed or installed, so a missing or mismatched package stops
+# the run instead of shortening the upgrade.
+declare -A PREVIOUS=()
+if [ -n "$FROM" ] || [ -n "$FROM_VERSION" ]; then
+  [ -n "$FROM" ] || fail "--from-version needs --upgrade-from, the directory of that release's tarballs"
+  [ -n "$FROM_VERSION" ] || fail "--upgrade-from needs --from-version, the version of the release it holds"
+  [[ " ${APPS[*]} " == *" consumer "* ]] || fail "--upgrade-from upgrades the consumer target, which this run does not include"
+  [ -d "$FROM" ] || fail "--upgrade-from $FROM is not a directory"
+  FROM="$(cd "$FROM" && pwd)"
+  while IFS=$'\t' read -r name file; do
+    [ -z "${PREVIOUS[$name]:-}" ] || fail "$FROM holds two tarballs of $name"
+    PREVIOUS[$name]="$file"
+  done < <(tarball_names "$FROM")
+  for name in @sdmx-surfer/core @sdmx-surfer/ui; do
+    [ -n "${PREVIOUS[$name]:-}" ] || fail "$FROM holds no $name tarball: the upgrade starts from both packages of the previous release"
+    version="$(tarball_field "${PREVIOUS[$name]}" version)"
+    [ "$version" = "$FROM_VERSION" ] || fail "$name in $FROM is $version, not $FROM_VERSION (--from-version)"
+  done
+fi
+
+WORK="${PACKED_INSTALL_DIR:-}"
+if [ -z "$WORK" ]; then
+  WORK="$(mktemp -d)"
+  trap 'rm -rf "$WORK"' EXIT
+fi
 
 install_app() {
   (cd "$1" && npm install --no-audit --no-fund --loglevel=error)
@@ -168,7 +241,10 @@ sync_twice() {
 }
 
 check_app() {
-  local app="$1" dir="$WORK/$1" port="$2" secret="$3"
+  local app="$1" dir="$WORK/$1" port="$2" secret="$3" pack="$WORK/pack-$1" name file
+
+  step "$app: packing $(packages_for "$app")"
+  pack_for "$app"
 
   step "$app: copying"
   rm -rf "$dir"
@@ -179,21 +255,27 @@ check_app() {
     git_app "$dir" init -q
     snapshot "$dir" "the app's own files"
     if [ -n "$FROM" ]; then
-      step "consumer: installing the previous release from $FROM"
-      use_tarballs "$dir/package.json" "$FROM" "$WORK/pack"
+      step "consumer: installing release $FROM_VERSION from $FROM"
+      # The previous release's packages, and this checkout's plugin only
+      # when the directory holds none.
+      { tarball_names "$FROM"; tarball_names "$pack" | grep -P '^@example/hello\t' || true; } | use_tarballs "$dir/package.json"
       install_app "$dir"
+      assert_installed "$dir" @sdmx-surfer/core "${PREVIOUS["@sdmx-surfer/core"]}"
+      assert_installed "$dir" @sdmx-surfer/ui "${PREVIOUS["@sdmx-surfer/ui"]}"
       (cd "$dir" && npx surfer routes sync)
-      snapshot "$dir" "previous release, synced"
+      snapshot "$dir" "release $FROM_VERSION, synced"
       verb="upgrading"
     fi
   fi
 
   step "$app: $verb from this checkout's tarballs"
-  use_tarballs "$dir/package.json" "$WORK/pack"
+  tarball_names "$pack" | use_tarballs "$dir/package.json"
   install_app "$dir"
-  [ -L "$dir/node_modules/@sdmx-surfer/core" ] && fail "$app: core is a link, not an installed package"
+  while IFS=$'\t' read -r name file; do
+    [ -L "$dir/node_modules/$name" ] && fail "$app: $name is a link, not an installed package"
+    assert_installed "$dir" "$name" "$file"
+  done < <(tarball_names "$pack")
   if [ "$app" = consumer ]; then
-    [ -L "$dir/node_modules/@example/hello" ] && fail "consumer: the plugin is a link, not an installed package"
     snapshot "$dir" "$verb"
     sync_twice "$dir"
   fi

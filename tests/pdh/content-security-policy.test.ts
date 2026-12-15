@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
-import nextConfig from "../next.config";
+import nextConfig from "../../next.config";
 import {
   contentSecurityPolicy,
   embedFrameAncestors,
   SAME_ORIGIN_FRAME_ANCESTORS,
 } from "@sdmx-surfer/core/internal/content-security-policy";
-import { profile } from "../surfer.config";
+import { profile } from "../../surfer.config";
 
 const EMBED_FRAME_ANCESTORS = embedFrameAncestors(profile);
 

@@ -60,6 +60,7 @@ import { POST } from "@sdmx-surfer/core/routes/api/chat";
 import { ModelUnavailableError, modelUnavailableMessage } from "@sdmx-surfer/core/internal/model-options";
 import { platformModel } from "@sdmx-surfer/core/internal/model-gateways";
 import { DASHBOARD_PACING_STEPS } from "@sdmx-surfer/core/internal/system-prompt";
+import { profile } from "@sdmx-surfer/core/profile";
 import type { ModelGateway } from "@sdmx-surfer/core/stack";
 
 // A platform gateway that reports each step's cost as the Vercel gateway does.
@@ -150,8 +151,9 @@ describe("POST /api/chat orchestration and safety", () => {
       string,
       { execute: (input: unknown, opts: { toolCallId: string }) => Promise<unknown> }
     >;
-    // PDH profile enables coverageIndex → get_indicator_coverage is offered.
-    expect(tools).toHaveProperty("get_indicator_coverage");
+    // get_indicator_coverage is offered exactly when the app's profile ships
+    // a coverage index: PDH's does, the reference app's does not.
+    expect(Object.hasOwn(tools, "get_indicator_coverage")).toBe(profile.data.coverageIndex);
     expect(tools).toHaveProperty("update_dashboard");
 
     // 1. Disallowed host is refused without emitting.

@@ -10,52 +10,28 @@ import {
   renderStylesheet,
   syncRoutes,
 } from "@sdmx-surfer/core/internal/cli/routes";
-import { createDeployment } from "@sdmx-surfer/core/deployment/define";
-import { withSurfer } from "@sdmx-surfer/core/next/with-surfer";
 import { sourcePackagePaths } from "@sdmx-surfer/core/internal/next/with-surfer";
 import { PLUGIN_API_VERSION, type SurferPlugin } from "@sdmx-surfer/core/plugin";
-import { checkPluginRoutes } from "@sdmx-surfer/core/internal/routes/plugin-routes";
-import { profile } from "@sdmx-surfer/core/profile";
 import type { AppRoutes, RouteManifest, SurferExtension } from "@sdmx-surfer/core/routes";
 import { defineStack, noBotProtection, vercelBotId } from "@sdmx-surfer/core/stack";
-import { ROUTES as PDH_ROUTES } from "../surfer.routes";
 import { ROUTES as REFERENCE_ROUTES } from "../apps/reference/surfer.routes";
-import { stack as PDH_STACK } from "../surfer.stack";
 import { stack as REFERENCE_STACK } from "../apps/reference/surfer.stack";
+
+// The packages' route generation, against the reference app and test
+// manifests. The PDH app's routes and Country Snapshots' extension are
+// checked downstream, in tests/pdh/routes.test.ts.
 
 /** A stack whose bot protection has no browser half, so sync writes no instrumentation-client.ts. */
 const BARE = defineStack({ botProtection: noBotProtection() });
 
-describe("each app's route files", () => {
-  it.each([
-    ["the PDH app", ".", PDH_ROUTES, PDH_STACK],
-    ["the reference app", "apps/reference", REFERENCE_ROUTES, REFERENCE_STACK],
-  ] as const)("match the manifests in %s (run `npm run surfer -- routes sync` there if not)", (_, dir, routes, stack) => {
-    expect(checkRoutes(join(process.cwd(), dir), routes, stack)).toEqual([]);
-  });
+it("the reference app's route files match the manifests (run `npm run surfer -- routes sync` there if not)", () => {
+  expect(checkRoutes(join(process.cwd(), "apps/reference"), REFERENCE_ROUTES, REFERENCE_STACK)).toEqual([]);
 });
 
 /** Whether the proxy (sign-in) runs for a path, as Next applies the matcher. */
 function signInRequired(routes: AppRoutes, pathname: string): boolean {
   return new RegExp("^" + proxyMatcher(routes) + "$").test(pathname);
 }
-
-describe("the PDH app's sign-in proxy", () => {
-  it.each([
-    "/login", "/login/verify", "/about", "/gallery", "/p/abc123", "/training",
-    "/api/auth/session", "/api/public/dashboards", "/api/sdmx-proxy", "/api/cron/retention",
-    "/api/countrysnapshots/chat", "/_next/static/chunks/a.js", "/favicon.ico", "/brand/logos/x.svg",
-  ])("leaves %s to the route itself", (pathname) => {
-    expect(signInRequired(PDH_ROUTES, pathname)).toBe(false);
-  });
-
-  it.each([
-    "/", "/builder", "/explore", "/settings", "/admin/users", "/dashboard/abc", "/countrysnapshots",
-    "/api/chat", "/api/sessions", "/loginx", "/aboutus", "/pricing", "/surfer-logo.svg",
-  ])("signs visitors in before %s", (pathname) => {
-    expect(signInRequired(PDH_ROUTES, pathname)).toBe(true);
-  });
-});
 
 const mapsPlugin: SurferPlugin = { id: "maps", name: "Maps", apiVersion: PLUGIN_API_VERSION, nav: [] };
 
@@ -189,6 +165,36 @@ describe("routes sync", () => {
     writeFileSync(join(appDir, "app/about/team/page.tsx"), "export default function Team() {}\n");
     expect(() => checkRoutes(appDir, app([page], ["about"]), BARE)).toThrow(
       "@test/pkg's public path about would open the app's own app/about/team/page.tsx",
+    );
+  });
+
+  it("lists in proxy.ts the route files each opened path serves, so an upgrade adding one under it shows as a change", () => {
+    const tiles = { file: "api/maps/tiles/route.ts", module: "@test/maps/tiles", exports: ["GET"] };
+    const mapPage = { file: "maps/page.tsx", module: "@test/maps/pages/maps", exports: ["default"] };
+    const release = (files: RouteManifest["files"]): AppRoutes => ({
+      ...app([page], ["about"]),
+      // "maps" is listed but not approved: it stays behind sign-in and out of the review.
+      extensions: [mapsExtension({ routes: { source: "@test/maps", plugin: "maps", files, publicPaths: ["api/maps", "maps"] } })],
+      approvedPublicPaths: { maps: { "api/maps": "Map tiles, which are public data" } },
+    });
+    syncRoutes(appDir, release([mapPage, tiles]), BARE);
+    const proxy = readFileSync(join(appDir, "proxy.ts"), "utf8");
+    expect(proxy).toContain("// @test/pkg\n//   about\n//     - app/about/page.tsx\n");
+    expect(proxy).toContain(
+      "// @test/maps (plugin maps, approved in surfer.routes.ts)\n" +
+        "//   api/maps\n//      Map tiles, which are public data\n//     - app/api/maps/tiles/route.ts\n",
+    );
+    expect(proxy).not.toContain("app/maps/page.tsx");
+
+    // The next release adds a route under the approved prefix: the matcher
+    // stays the same, but the review in proxy.ts does not.
+    const admin = { file: "api/maps/admin/route.ts", module: "@test/maps/admin", exports: ["POST"] };
+    const upgrade = release([mapPage, tiles, admin]);
+    expect(proxyMatcher(upgrade)).toBe(proxyMatcher(release([mapPage, tiles])));
+    expect(checkRoutes(appDir, upgrade, BARE)).toContainEqual({ path: "proxy.ts", problem: "differs" });
+    syncRoutes(appDir, upgrade, BARE);
+    expect(readFileSync(join(appDir, "proxy.ts"), "utf8")).toContain(
+      "//     - app/api/maps/admin/route.ts\n//     - app/api/maps/tiles/route.ts\n",
     );
   });
 
@@ -377,109 +383,7 @@ describe("routes sync", () => {
   });
 });
 
-describe("plugins and their extensions", () => {
-  const deployment = createDeployment(profile);
-
-  it("must agree, so a link never leads to a missing page and a switched-off plugin serves nothing", () => {
-    expect(() => checkPluginRoutes(deployment, PDH_ROUTES)).not.toThrow();
-    expect(() => checkPluginRoutes(deployment, REFERENCE_ROUTES)).toThrow(
-      "Plugins without their extension in ROUTES.extensions: countrysnapshots",
-    );
-    expect(() => checkPluginRoutes(createDeployment({ ...profile, plugins: [] }), PDH_ROUTES)).toThrow(
-      "Extensions of plugins the profile does not list: countrysnapshots",
-    );
-  });
-
-  it("refuses an extension whose own plugin object was written for another plugin API, though the profile's is current", () => {
-    const [snapshots] = PDH_ROUTES.extensions;
-    // An extension package built against plugin API 1, bringing its own plugin object.
-    const oldPlugin: SurferPlugin = { id: "countrysnapshots", name: "Country Snapshots", apiVersion: 1, nav: [] };
-    const old: AppRoutes = { ...PDH_ROUTES, extensions: [{ ...snapshots, plugin: oldPlugin }] };
-    expect(() => checkPluginRoutes(deployment, old)).toThrow(
-      "Plugin countrysnapshots in ROUTES.extensions (surfer.routes.ts) was written for plugin API 1; this core provides " +
-        PLUGIN_API_VERSION,
-    );
-  });
-
-  it("refuses an extension whose routes are another plugin's, and plugin routes listed outside an extension", () => {
-    const [snapshots] = PDH_ROUTES.extensions;
-    const mismatched: AppRoutes = {
-      ...PDH_ROUTES,
-      extensions: [{ ...snapshots, routes: { ...snapshots.routes, plugin: "maps" } }],
-    };
-    expect(() => checkPluginRoutes(deployment, mismatched)).toThrow(
-      "The extension of plugin countrysnapshots brings routes for plugin maps",
-    );
-    const bypassed: AppRoutes = {
-      ...PDH_ROUTES,
-      manifests: [...PDH_ROUTES.manifests, snapshots.routes],
-      extensions: [],
-    };
-    expect(() => checkPluginRoutes(deployment, bypassed)).toThrow(
-      "lists the routes of plugin countrysnapshots in ROUTES.manifests",
-    );
-  });
-
-  it("give Next the extension's package to compile and its modules as aliases", () => {
-    const config = withSurfer({ appDir: process.cwd(), profile, routes: PDH_ROUTES });
-    expect(config.transpilePackages).toContain("@sdmx-surfer/country-snapshots");
-    expect(config.turbopack?.resolveAlias).toMatchObject({
-      "@sdmx-surfer/profile": "./surfer.config.ts",
-      "@sdmx-surfer/country-snapshots-content": "./content/country-snapshots/index.ts",
-      "@sdmx-surfer/country-snapshots-copy": "./content/country-snapshots/copy.ts",
-    });
-  });
-
-  describe("public paths, which the app approves one by one", () => {
-    const [snapshots] = PDH_ROUTES.extensions;
-    const snapshotsChat = "/api/countrysnapshots/chat";
-
-    it("refuses a public path the app has not approved, and keeps it behind sign-in", () => {
-      const unapproved: AppRoutes = { ...PDH_ROUTES, approvedPublicPaths: {} };
-      const refusal =
-        "The extension of plugin countrysnapshots makes api/countrysnapshots public (reachable without signing in), " +
-        "which the app has not approved";
-      expect(() => checkPluginRoutes(deployment, unapproved)).toThrow(refusal);
-      expect(() => withSurfer({ appDir: process.cwd(), profile, routes: unapproved })).toThrow(refusal);
-      expect(signInRequired(unapproved, snapshotsChat)).toBe(true);
-    });
-
-    it("accepts an approved one and opens it", () => {
-      expect(() => checkPluginRoutes(deployment, PDH_ROUTES)).not.toThrow();
-      expect(signInRequired(PDH_ROUTES, snapshotsChat)).toBe(false);
-    });
-
-    it("requires an access label", () => {
-      const unlabelled: AppRoutes = { ...PDH_ROUTES, approvedPublicPaths: { countrysnapshots: { "api/countrysnapshots": "  " } } };
-      expect(() => checkPluginRoutes(deployment, unlabelled)).toThrow(
-        "ROUTES.approvedPublicPaths approves api/countrysnapshots for plugin countrysnapshots without an access label",
-      );
-      expect(signInRequired(unlabelled, snapshotsChat)).toBe(true);
-    });
-
-    it("reports an approval that no longer matches what the extension declares", () => {
-      // An upgrade that moves the plugin's public API: the new path needs approving, the old approval goes.
-      const moved: AppRoutes = {
-        ...PDH_ROUTES,
-        extensions: [{ ...snapshots, routes: { ...snapshots.routes, publicPaths: ["api/countrysnapshots/chat"] } }],
-      };
-      expect(() => checkPluginRoutes(deployment, moved)).toThrow(
-        "makes api/countrysnapshots/chat public (reachable without signing in), which the app has not approved",
-      );
-      expect(() => checkPluginRoutes(deployment, moved)).toThrow(
-        "ROUTES.approvedPublicPaths approves api/countrysnapshots for plugin countrysnapshots, " +
-          "whose extension no longer makes it public",
-      );
-      const leftOver: AppRoutes = {
-        ...PDH_ROUTES,
-        approvedPublicPaths: { ...PDH_ROUTES.approvedPublicPaths, maps: { "api/maps": "Map tiles" } },
-      };
-      expect(() => checkPluginRoutes(deployment, leftOver)).toThrow(
-        "ROUTES.approvedPublicPaths approves api/maps for plugin maps, which has no extension in ROUTES.extensions",
-      );
-    });
-  });
-
+describe("withSurfer", () => {
   it("have webpack's cache check the source-compiled packages by content, not version", () => {
     const paths = sourcePackagePaths(["@sdmx-surfer/core", "@example/hello.world"]);
     // The exports map a stale cache kept trusting, on POSIX and Windows paths.

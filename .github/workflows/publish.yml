@@ -4,17 +4,21 @@
 # A pushed tag vX.Y.Z publishes X.Y.Z, after the release check
 # (scripts/release-check.ts: the tag equals both packages' versions, UI pins
 # that exact core, the reference app depends on it, the metadata npm needs)
-# and every check CI runs (ci.yml, called as is: lint, `surfer check`,
-# contrast, tests, the PDH build, the Postgres tests, and the packed install
-# that builds the reference app, PDH and the example consumer from the
-# tarballs). Run by hand, it is a dry run unless told otherwise, and a real
-# publish still needs a tag selected as the ref.
+# and the package checks (package-checks.yml, called as is: lint, the
+# reference app's `surfer check` and contrast, the package tests, the
+# Postgres tests, and the packed install of the reference app and the
+# example consumer, all with the PDH app and Country Snapshots absent). The
+# PDH deployment is checked downstream by ci.yml, not here: it consumes a
+# release rather than gating it. Run by hand, it is a dry run unless told
+# otherwise, and a real publish still needs a tag selected as the ref.
 #
 # Authentication: npm trusted publishing (OIDC) once it is configured for
-# both packages, a token (the NPM_TOKEN secret) until then. npm tries OIDC
-# first and falls back to the token by itself, so the switch needs no change
-# here. A trusted publisher can only be added to a package that already
-# exists on npm, which is why the first publish takes the token.
+# both packages, a token (the NPM_TOKEN secret) until then. The token is
+# written to npm's configuration only when the secret is set: a token there,
+# stale or not, is used instead of OIDC and fails with a 401 once it
+# expires, so after the switch deleting the secret is all it takes. A
+# trusted publisher can only be added to a package that already exists on
+# npm, which is why the first publish takes the token.
 name: Publish
 
 on:
@@ -63,7 +67,7 @@ jobs:
 
   checks:
     needs: release
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/package-checks.yml
     permissions:
       contents: read
 
@@ -82,12 +86,14 @@ jobs:
       - uses: actions/checkout@v4
 
       # Trusted publishing needs npm 11.5.1 or later, which Node 24 ships;
-      # Node 22's npm is too old. No cache in a release job. The packages
-      # ship their sources, so nothing is installed or built here.
+      # Node 22's npm is too old. No registry-url: setup-node would write an
+      # .npmrc reading a token from NODE_AUTH_TOKEN, and the step below
+      # writes one only when there is a token to use. No cache in a release
+      # job. The packages ship their sources, so nothing is installed or
+      # built here.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
 
       # Core first: UI depends on exactly this core. A rerun after a failed
       # UI publish skips the core already on npm (asked of the registry
@@ -95,11 +101,17 @@ jobs:
       # from each package's publishConfig.
       - name: Publish core, then UI
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ needs.release.outputs.version }}
           DIST_TAG: ${{ needs.release.outputs.dist-tag }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
         run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            npm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"
+            echo "Publishing with the NPM_TOKEN secret."
+          else
+            echo "No NPM_TOKEN secret: publishing through trusted publishing (OIDC)."
+          fi
           for package in core ui; do
             name="@sdmx-surfer/$package"
             if [ "$DRY_RUN" = true ]; then

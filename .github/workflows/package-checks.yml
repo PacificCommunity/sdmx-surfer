@@ -1,0 +1,117 @@
+# The package checks: what @sdmx-surfer/core and @sdmx-surfer/ui must pass
+# on their own, with the PDH app and Country Snapshots deleted from the
+# checkout (scripts/drop-downstream.sh), as the package repository will hold
+# them after the split. Lint, the reference app's `surfer check` and
+# contrast, the package tests against the reference app
+# (vitest.packages.config.ts), the database tests, and the packed install of
+# the reference app and the neutral example consumer. ci.yml and
+# publish.yml call this; the PDH deployment and Country Snapshots are
+# checked downstream, in ci.yml, against the same candidate pair. At the
+# split this file moves to the package repository and the drop step goes.
+name: Package checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: scripts/drop-downstream.sh .
+
+      - run: npm run lint
+
+      # The reference app's configuration, route files and stylesheet, as its
+      # build checks them. Without --env: CI has no secrets.
+      - run: npm run surfer -- check
+        working-directory: apps/reference
+
+      # Text contrast against WCAG AA, with the reference app's palette.
+      - run: python3 scripts/audit-contrast.py apps/reference
+
+      - run: npm run test:packages
+
+  # Core on plain Postgres rather than Neon: migrations from an empty
+  # database, then sign-in, dashboards, rate limits, account deletion and
+  # retention through the node-postgres driver. The tests skip themselves
+  # without TEST_DATABASE_URL, so the package tests above need no database.
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: surfer
+          POSTGRES_PASSWORD: surfer
+          POSTGRES_DB: surfer_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U surfer -d surfer_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: scripts/drop-downstream.sh .
+
+      - run: npx vitest run -c vitest.packages.config.ts tests/postgres.integration.test.ts
+        env:
+          TEST_DATABASE_URL: postgresql://surfer:surfer@localhost:5432/surfer_test
+
+      # A step of its own: postgres.integration drops the schemas it starts
+      # from, so the two must not run side by side on one database. The
+      # account tests each migrate the database first, so they run one file
+      # at a time.
+      - run: npx vitest run -c vitest.packages.config.ts --no-file-parallelism tests/user-accounts.test.ts tests/trainee-accounts.test.ts tests/api-key-rotation.test.ts
+        env:
+          TEST_DATABASE_URL: postgresql://surfer:surfer@localhost:5432/surfer_test
+
+  # The packages as an adopter installs them: packed, installed into copies
+  # of the apps outside the workspace, then typechecked, checked (`surfer
+  # check`), built and served. Catches a dependency a package only gets from
+  # the workspace, an import of an app alias in a command, or server-only
+  # text in browser bundles, none of which the workspace's own checks can
+  # see. Each target packs only what it installs; the consumer adds a
+  # neutral app with a plugin outside the @sdmx-surfer scope, whose second
+  # `surfer routes sync` must change nothing.
+  packed-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [reference, consumer]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: scripts/drop-downstream.sh .
+
+      - run: scripts/packed-install.sh ${{ matrix.app }}

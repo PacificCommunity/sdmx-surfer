@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { convertToModelMessages } from "ai";
 
-// The boundary a plugin uses to hand a dashboard to the builder: core checks
-// and stores the session (createOwnedSession), and the builder opens it with
-// its ordinary reader (loadSession → GET /api/sessions/[id]). The database is
-// an in-memory table, so the test follows the row from write to read. Updates
-// apply their `where` as the database would for a conjunction of equalities.
+// The boundary a plugin uses to hand a dashboard to the builder, core's
+// side: core checks and stores the session (createOwnedSession), and the
+// builder opens it with its ordinary reader. Country Snapshots' fork route on
+// top of it is tests/country-snapshots/fork-session.test.ts. The database is
+// an in-memory table. Updates apply their `where` as the database would for
+// a conjunction of equalities.
 
 const store = vi.hoisted(() => ({
   rows: [] as Array<Record<string, unknown>>,
@@ -66,21 +67,11 @@ vi.mock("@sdmx-surfer/core/internal/db", async () => {
 
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { createOwnedSession, saveConversationTurn, validateSessionMessages } from "@sdmx-surfer/core/internal/owned-session";
+import { POST as autosave } from "@sdmx-surfer/core/routes/api/sessions";
 import { loadSession } from "@sdmx-surfer/core/internal/session";
 import { GET as readSession } from "@sdmx-surfer/core/routes/api/sessions/[id]";
-import { POST as autosave } from "@sdmx-surfer/core/routes/api/sessions";
-import { POST as fork } from "@sdmx-surfer/country-snapshots/routes/api/fork";
-import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/internal/catalogue";
 
 const APP = "http://localhost:3000";
-
-function forkRequest(country: string, theme: string): Request {
-  return new Request(APP + "/api/countrysnapshots/fork", {
-    method: "POST",
-    headers: { origin: APP },
-    body: new URLSearchParams({ country, theme }),
-  });
-}
 
 /** The builder's reader, with its fetch answered by the real route handler. */
 async function openInBuilder(id: string) {
@@ -103,40 +94,6 @@ beforeEach(() => {
   store.user = { userId: "owner-1" };
   vi.stubEnv("NEXTAUTH_URL", APP);
   vi.unstubAllGlobals();
-});
-
-describe("a forked snapshot, opened in the builder", () => {
-  it("has the snapshot's title, its dashboard as the current version, and a conversation the agent can continue", async () => {
-    const { themes, countries } = getSnapshotCatalogue();
-    const res = await fork(forkRequest(countries[0].code, themes[0].slug));
-    expect(res.status).toBe(303);
-    const id = new URL(res.headers.get("location") ?? "").searchParams.get("session") ?? "";
-
-    const opened = await openInBuilder(id);
-    expect(opened).not.toBeNull();
-    expect(opened?.sessionId).toBe(id);
-    expect(opened?.title).toBe(countries[0].name + " — " + themes[0].title + " (forked from snapshot)");
-    expect(opened?.configPointer).toBe(0);
-    expect(opened?.configHistory).toEqual(store.rows[0].config_history);
-    expect(opened?.configHistory[0].rows.length).toBeGreaterThan(0);
-    expect(opened?.messages).toHaveLength(1);
-    expect(opened?.messages[0].role).toBe("assistant");
-    // The next chat turn sends this conversation to the model.
-    await expect(convertToModelMessages(opened?.messages ?? [])).resolves.toHaveLength(1);
-  });
-
-  it("forks every theme, for one country and for the featured scope, under the checks for new dashboards", async () => {
-    const { themes, countries } = getSnapshotCatalogue();
-    const featured = countries.filter((country) => country.featured).map((country) => country.code).join(",");
-    const failures: string[] = [];
-    for (const theme of themes) {
-      for (const scope of [countries[0].code, featured]) {
-        const res = await fork(forkRequest(scope, theme.slug));
-        if (res.status !== 303) failures.push(theme.slug + " × " + scope + ": " + res.status);
-      }
-    }
-    expect(failures).toEqual([]);
-  });
 });
 
 // Sessions saved before the AI SDK 7 upgrade hold the conversation as v6's
@@ -179,6 +136,18 @@ describe("createOwnedSession", () => {
     expect(store.rows[0].config_history).toEqual([{ ...noteDashboard, header: { title: { text: "Population" } } }]);
   });
 
+  it("opens in the builder with its dashboard as the current version and a conversation the agent can continue", async () => {
+    const created = await createOwnedSession({ ownerId: "owner-1", title: "A session", dashboard: noteDashboard, messages: opening }, DEPLOYMENT);
+    if (!created.ok) throw new Error(created.problems.join(" | "));
+    const opened = await openInBuilder(created.id);
+    expect(opened?.sessionId).toBe(created.id);
+    expect(opened?.title).toBe("A session");
+    expect(opened?.configPointer).toBe(0);
+    expect(opened?.configHistory).toEqual([noteDashboard]);
+    // The next chat turn sends this conversation to the model.
+    await expect(convertToModelMessages(opened?.messages ?? [])).resolves.toHaveLength(1);
+  });
+
   it("refuses malformed input without writing, and says why", async () => {
     const outside = {
       id: "d2",
@@ -201,16 +170,10 @@ describe("createOwnedSession", () => {
     expect(store.rows).toEqual([]);
   });
 
-  it("reports a failed write, and the fork answers with an error instead of a redirect", async () => {
+  it("reports a failed write", async () => {
     store.failWrites = true;
     const result = await createOwnedSession({ ownerId: "owner-1", title: "t", dashboard: noteDashboard, messages: opening }, DEPLOYMENT);
     expect(result).toEqual({ ok: false, reason: "write_failed", problems: ["connection reset"] });
-
-    const { themes, countries } = getSnapshotCatalogue();
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const res = await fork(forkRequest(countries[0].code, themes[0].slug));
-    expect(res.status).toBe(500);
-    expect(res.headers.get("location")).toBeNull();
   });
 });
 

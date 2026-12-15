@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { appAliasesReached } from "./helpers/app-aliases";
+import { SNAPSHOTS_PRESENT } from "./helpers/workspace";
 
 // Commands run outside Next, under plain tsx, where the app's aliases do not
 // resolve: installed from npm, a package's import of "@sdmx-surfer/profile"
@@ -28,7 +29,7 @@ const PURE_FOR_COMMANDS = [
   "packages/core/src/magic-link-email.ts",
   "packages/core/src/test-sign-in-email.ts",
   "packages/core/src/trainee-accounts.ts",
-  "packages/country-snapshots/src/chart-type-rules.ts",
+  ...(SNAPSHOTS_PRESENT ? ["packages/country-snapshots/src/chart-type-rules.ts"] : []),
 ];
 
 describe("commands outside Next", () => {

@@ -7,8 +7,14 @@ import { checkEnvironment } from "@sdmx-surfer/core/internal/environment-check";
 import { emailDelivers } from "@sdmx-surfer/core/internal/send-email";
 import { defineStack, directModels, noBotProtection, smtpEmail } from "@sdmx-surfer/core/stack";
 import type { ModelGateway, SurferStack } from "@sdmx-surfer/core/stack";
-import { stack as PDH_STACK } from "../surfer.stack";
 import { stack as REFERENCE_STACK } from "../apps/reference/surfer.stack";
+import { PDH_PRESENT } from "./helpers/workspace";
+
+// The PDH app's stack when it is checked out (helpers/workspace.ts): imported
+// only then, since a static import fails where it is absent.
+const PDH_STACK: SurferStack | null = PDH_PRESENT ? (await import("../surfer.stack")).stack : null;
+/** The stack of the app whose aliases this suite runs under, which the bindings read. */
+const APP_STACK = PDH_STACK ?? REFERENCE_STACK;
 
 const NEON = "postgresql://user:pw@ep-cool-name-123.ap-southeast-2.aws.neon.tech/db?sslmode=require";
 const LOCAL = "postgresql://user:pw@db.internal.example.org:5432/surfer";
@@ -109,8 +115,8 @@ describe("an app's stack", () => {
   };
 
   it.each([
-    ["the PDH app", PDH_STACK],
-    ["the reference app", REFERENCE_STACK],
+    ...(PDH_STACK === null ? [] : [["the PDH app", PDH_STACK] as const]),
+    ["the reference app", REFERENCE_STACK] as const,
   ])("in %s leaves every part to the environment, which resolves to today's built-ins", (_, stack) => {
     expect(stack).toEqual(defineStack({}));
     expect(summary(stack, VERCEL_ENV)).toEqual({
@@ -192,7 +198,7 @@ describe("a mistake in one service's variable", () => {
 
   it("fails the preflight and model calls on an invalid MODEL_GATEWAY, and leaves the database, email and bot protection working", async () => {
     stubEnvironment({ MODEL_GATEWAY: "litellm" });
-    const report = checkEnvironment(process.env, PDH_STACK);
+    const report = checkEnvironment(process.env, APP_STACK);
     expect(report.problems).toContain('MODEL_GATEWAY is "litellm"; expected one of vercel, openrouter, cloudflare, direct');
     expect(report.stack.models).toBeNull();
     expect(deploymentModels).toThrow("MODEL_GATEWAY");
@@ -213,7 +219,7 @@ describe("a mistake in one service's variable", () => {
 
     expect(emailDelivers()).toBe(true);
     expect(deploymentModels().models.id).toBe("direct");
-    const report = checkEnvironment(process.env, PDH_STACK);
+    const report = checkEnvironment(process.env, APP_STACK);
     expect(report.stack.botProtection).toBeNull();
     expect(report.stack.email?.name).toBe("resend");
   });

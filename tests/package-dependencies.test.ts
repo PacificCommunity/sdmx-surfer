@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { packageName, readSource } from "./helpers/source-imports";
+import { SNAPSHOTS_PRESENT } from "./helpers/workspace";
 
 // Every package an SDMx Surfer package or app imports must be in its own
 // package.json. In this workspace an undeclared import still resolves,
@@ -19,7 +20,7 @@ const ROOT = process.cwd();
 const TARGETS: ReadonlyArray<{ dir: string; kind: "library" | "app" }> = [
   { dir: "packages/core", kind: "library" },
   { dir: "packages/ui", kind: "library" },
-  { dir: "packages/country-snapshots", kind: "library" },
+  ...(SNAPSHOTS_PRESENT ? [{ dir: "packages/country-snapshots", kind: "library" as const }] : []),
   { dir: "apps/reference", kind: "app" },
   { dir: ".", kind: "app" },
 ];

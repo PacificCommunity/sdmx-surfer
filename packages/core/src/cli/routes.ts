@@ -27,7 +27,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { botProtectionBrowserModule } from "../bot-protection-adapters";
-import { appModules, appStyles, openedPublicPaths, routeManifests } from "../routes/app-routes";
+import { appModules, appStyles, openedPublicPaths, publicPathApproval, routeManifests } from "../routes/app-routes";
 import type { SurferStack } from "../define-stack";
 import type { AppRoutes, RouteFile, RouteManifest, SegmentConfig } from "../routes/types";
 
@@ -71,14 +71,15 @@ function header(source: string): string {
   );
 }
 
-function commentLines(text: string): string {
+function commentLines(text: string, indent = ""): string {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
-  let line = "//";
+  const start = "//" + indent;
+  let line = start;
   for (const word of words) {
-    if (line.length + 1 + word.length > 78 && line !== "//") {
+    if (line.length + 1 + word.length > 78 && line !== start) {
       lines.push(line);
-      line = "//";
+      line = start;
     }
     line += " " + word;
   }
@@ -174,9 +175,49 @@ export function proxyMatcher(routes: AppRoutes): string {
   return "/((?!" + exceptions.map((path) => path.replaceAll(".", "\\.") + "(?:/|$)").join("|") + ").*)";
 }
 
+/**
+ * The route review in proxy.ts: each public path the proxy leaves alone,
+ * grouped by the package that lists it, with the app's label for an
+ * extension's path and every route file under app/ it opens. Generated, so
+ * an upgrade that adds a route under an opened prefix, or opens a new
+ * prefix, shows up in the app's diff of proxy.ts for a maintainer to review.
+ * Only a manifest's own files can lie under its paths (checkPublicPaths and
+ * checkRoutes refuse the rest), so those are all the routes a path opens.
+ */
+function renderPublicPathReview(routes: AppRoutes): string {
+  let review =
+    "//\n// What the proxy leaves to the routes themselves, served to visitors who\n" +
+    "// have not signed in: each public path, by package, and the route files\n" +
+    "// under it. An upgrade that adds a route under one of these paths changes\n" +
+    "// this list; review it before accepting the change.\n";
+  const extensionOf = new Map(routes.extensions.map((extension) => [extension.routes, extension.plugin.id]));
+  for (const manifest of routeManifests(routes)) {
+    const pluginId = extensionOf.get(manifest);
+    // Core's and UI's paths open with no label; an extension's only with the app's.
+    const paths = (manifest.publicPaths ?? []).flatMap((path): Array<{ path: string; label: string | null }> => {
+      if (pluginId === undefined) return [{ path, label: null }];
+      const label = publicPathApproval(routes, pluginId, path);
+      return label === undefined ? [] : [{ path, label }];
+    });
+    if (paths.length === 0) continue;
+    review += "//\n// " + manifest.source + (pluginId === undefined ? "" : " (plugin " + pluginId + ", approved in surfer.routes.ts)") + "\n";
+    for (const { path, label } of paths) {
+      review += "//   " + path + "\n";
+      if (label !== null) review += commentLines(label, "     ");
+      const files = manifest.files
+        .filter((entry) => covers(path, routeOf(entry.file)))
+        .map((entry) => "app/" + entry.file)
+        .sort();
+      for (const file of files) review += "//     - " + file + "\n";
+    }
+  }
+  return review;
+}
+
 export function renderProxyFile(routes: AppRoutes): string {
   return (
     header(routeManifests(routes).map((manifest) => manifest.source).join(", ")) +
+    renderPublicPathReview(routes) +
     // Next finds the proxy by reading this file, and it recognises a re-export
     // only as a named "proxy" export, not as a default one.
     "\nexport { default as proxy } from " + JSON.stringify(PROXY_MODULE) + ";\n\n" +
