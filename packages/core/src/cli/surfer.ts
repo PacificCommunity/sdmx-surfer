@@ -61,8 +61,7 @@ import { builtSignInDifferences } from "../built-sign-in";
 import { createDeployment } from "../deployment-config";
 import { checkGateway } from "../gateway-check";
 import { checkEnvironment, databaseLocation } from "../environment-check";
-import { CORE_APP_MODULES } from "../routes/app-routes";
-import { checkPluginRoutes } from "../routes/plugin-routes";
+import { CORE_APP_MODULES, checkPluginRoutes } from "../routes/app-routes";
 import { generatePassphrase } from "../passphrase";
 import { databaseChoice } from "../stack";
 import { stackBotProtection } from "../stack-adapters";
@@ -315,9 +314,9 @@ async function usersCommand(command: string | undefined, operands: string[], fla
   if (command === "password") {
     const generate = flags.has("--generate");
     // Refuse before asking: typing a password for an address that will be refused wastes it.
-    await accounts.assertAdmitted(email);
+    await accounts.assertAdmitted(email, "operator");
     const password = generate ? generatePassphrase() : await readPassword();
-    await accounts.setUserPassword(email, password);
+    await accounts.setUserPassword(email, password, "operator");
     if (!generate) {
       console.log("Password set for " + email + ".");
       return 0;
@@ -329,7 +328,7 @@ async function usersCommand(command: string | undefined, operands: string[], fla
   }
   if (command === "admin") {
     const revoke = flags.has("--revoke");
-    await accounts.setUserAdmin(email, !revoke);
+    await accounts.setUserRole({ email }, revoke ? "user" : "admin", "operator");
     console.log(email + (revoke ? " is no longer an administrator." : " is an administrator."));
     return 0;
   }

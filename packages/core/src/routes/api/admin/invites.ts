@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { desc, eq, sql } from "drizzle-orm";
-import { auth } from "../../../auth";
+import { eq, sql } from "drizzle-orm";
 import { db } from "../../../db";
-import { allowedEmails, authUsers, authVerificationTokens, usageLogs, authEvents } from "../../../db/schema";
-import { checkCsrf } from "../../../csrf";
-import { deriveJoinedAt, hasSignedUp } from "../../../admin-query";
+import { allowedEmails, authVerificationTokens } from "../../../db/schema";
+import { requireAdmin } from "../../../admin-guard";
+import { loadInviteFunnel } from "../../../invite-funnel";
 import { buildInvitationBody, invitationSubject } from "../../../magic-link-email";
-import { emailDelivers, sendEmail } from "../../../send-email";
+import { emailDelivers, sendEmail } from "../../../deployment-stack";
 import { configuredAppUrl } from "../../../auth-env";
 import { profile } from "../../../profile";
 
@@ -23,68 +22,12 @@ const inviteSchema = z.object({
 // GET /api/admin/invites — list all allowed emails ordered by createdAt DESC
 // ---------------------------------------------------------------------------
 
-export async function GET() {
-  const session = await auth();
-  if (!session?.user?.userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (session.user.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+export async function GET(req: Request) {
+  const gate = await requireAdmin(req, { csrf: "none" });
+  if ("response" in gate) return gate.response;
 
   try {
-    const invites = await db
-      .select()
-      .from(allowedEmails)
-      .orderBy(desc(allowedEmails.created_at));
-
-    // Look up which invited emails have registered (have an auth_users record)
-    const allUsers = await db
-      .select({
-        email: authUsers.email,
-        id: authUsers.id,
-        createdAt: authUsers.created_at,
-        emailVerified: authUsers.emailVerified,
-        passwordHash: authUsers.password_hash,
-        lockedUntil: authUsers.locked_until,
-      })
-      .from(authUsers);
-    const userMap = new Map(allUsers.map((u) => [u.email, u]));
-
-    // Get last activity per user from usage_logs
-    const lastActivityRows = await db
-      .select({
-        userId: usageLogs.user_id,
-        firstActive: sql<string>`min(${usageLogs.created_at})`,
-        lastActive: sql<string>`max(${usageLogs.created_at})`,
-      })
-      .from(usageLogs)
-      .groupBy(usageLogs.user_id);
-    const activityMap = new Map(
-      lastActivityRows.map((r) => [
-        r.userId,
-        { first: r.firstActive, last: r.lastActive },
-      ]),
-    );
-
-    // First successful login per email. This prevents admin-provisioned
-    // password-only accounts from being shown as "signed up" before the user
-    // has actually completed a login.
-    const authSuccessRows = await db
-      .select({
-        email: authEvents.email,
-        firstSuccessAt: sql<string>`min(${authEvents.created_at})`,
-        lastLoginAt: sql<string>`max(${authEvents.created_at})`,
-      })
-      .from(authEvents)
-      .where(eq(authEvents.event_type, "login_success"))
-      .groupBy(authEvents.email);
-    const successMap = new Map(
-      authSuccessRows.map((r) => [
-        r.email.toLowerCase(),
-        { first: r.firstSuccessAt, last: r.lastLoginAt },
-      ]),
-    );
+    const funnel = await loadInviteFunnel();
 
     // Magic-link request activity per identifier. NextAuth stores `expires`
     // (= created_at + maxAge), so we surface max(expires) as a proxy for the
@@ -110,37 +53,18 @@ export async function GET() {
       ]),
     );
 
-    const enriched = invites.map((inv) => {
-      const user = userMap.get(inv.email);
-      const tokens = tokenMap.get(inv.email);
-      const activity = user ? (activityMap.get(user.id) || null) : null;
-      const firstActiveAt = activity?.first || null;
-      const lastActive = activity?.last || null;
-      const loginInfo = successMap.get(inv.email);
-      const firstSuccessAt = loginInfo?.first || null;
-      const signedUpAt = deriveJoinedAt({
-        emailVerified: user?.emailVerified,
-        firstLoginAt: firstSuccessAt,
-        firstActiveAt,
-        lastActiveAt: lastActive,
-        createdAt: user?.createdAt,
-      });
-      const nowMs = Date.now();
+    const nowMs = Date.now();
+    const enriched = funnel.map(({ invite, user, signedUpAt, lastActiveAt, lastLoginAt }) => {
+      const tokens = tokenMap.get(invite.email);
       return {
-        email: inv.email,
-        invited_by: inv.invited_by,
-        created_at: inv.created_at,
-        invite_email_sent: inv.invite_email_sent ?? false,
-        signed_up: hasSignedUp({
-          emailVerified: user?.emailVerified,
-          firstLoginAt: firstSuccessAt,
-          firstActiveAt,
-          lastActiveAt: lastActive,
-          createdAt: user?.createdAt,
-        }),
+        email: invite.email,
+        invited_by: invite.invited_by,
+        created_at: invite.created_at,
+        invite_email_sent: invite.invite_email_sent ?? false,
+        signed_up: signedUpAt !== null,
         signed_up_at: signedUpAt,
-        last_active: lastActive,
-        last_login_at: loginInfo?.last || null,
+        last_active: lastActiveAt,
+        last_login_at: lastLoginAt,
         pending_magic_links: tokens?.pending ?? 0,
         total_magic_link_requests: tokens?.total ?? 0,
         last_link_expires_at: tokens?.lastExpires ?? null,
@@ -162,15 +86,8 @@ export async function GET() {
 // ---------------------------------------------------------------------------
 
 export async function POST(req: Request) {
-  const csrfError = checkCsrf(req, { strict: true });
-  if (csrfError) return csrfError;
-  const session = await auth();
-  if (!session?.user?.userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (session.user.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const gate = await requireAdmin(req, { csrf: "strict" });
+  if ("response" in gate) return gate.response;
 
   let body: unknown;
   try {
@@ -185,7 +102,7 @@ export async function POST(req: Request) {
   }
 
   const email = parsed.data.email.toLowerCase();
-  const invitedBy = session.user.userId;
+  const invitedBy = gate.session.user.userId;
 
   try {
     await db

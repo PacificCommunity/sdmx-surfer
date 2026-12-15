@@ -294,6 +294,21 @@ describe("admin routes security contract", () => {
       expect(wrongOrigin.status).toBe(403);
     },
   );
+
+  // CSRF comes before sign-in (AGENTS.md, route handlers): a cross-site
+  // request is refused as such whoever's cookies it carries, rather than
+  // learning from a 401 or 403 whether the browser is signed in as an admin.
+  it.each(mutatingAdmin)(
+    "$method $file answers a cross-site request with the CSRF refusal before checking sign-in",
+    async ({ method, handler, params }) => {
+      mock.session = null;
+      const res = await handler(jsonRequest("/api/admin/test", method, {}, "https://evil.example"), {
+        params: Promise.resolve(params ?? {}),
+      });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "CSRF check failed: origin mismatch" });
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------

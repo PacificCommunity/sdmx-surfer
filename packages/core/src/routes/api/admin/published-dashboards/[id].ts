@@ -1,24 +1,15 @@
 import { NextResponse } from "next/server";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { auth } from "../../../../auth";
 import { db } from "../../../../db";
 import { dashboardSessions } from "../../../../db/schema";
-import { checkCsrf } from "../../../../csrf";
+import { requireAdmin } from "../../../../admin-guard";
 
 export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const csrfError = checkCsrf(req, { strict: true });
-  if (csrfError) return csrfError;
-
-  const session = await auth();
-  if (!session?.user?.userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (session.user.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const gate = await requireAdmin(req, { csrf: "strict" });
+  if ("response" in gate) return gate.response;
 
   const { id } = await params;
 

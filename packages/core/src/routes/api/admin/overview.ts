@@ -9,14 +9,13 @@ import {
   desc,
   and,
   isNull,
-  inArray,
   type SQL,
 } from "drizzle-orm";
-import { auth } from "../../../auth";
 import { db } from "../../../db";
-import { authUsers, usageLogs, dashboardSessions, allowedEmails, authEvents } from "../../../db/schema";
+import { authUsers, usageLogs, dashboardSessions } from "../../../db/schema";
 import { USAGE_EPOCH, COST_TRUSTED_FROM } from "../../../admin-epoch";
-import { hasSignedUp } from "../../../admin-query";
+import { requireAdmin } from "../../../admin-guard";
+import { loadInviteFunnel } from "../../../invite-funnel";
 import { deploymentModels } from "../../../deployment-stack";
 import { platformGatewayCredits } from "../../../model-gateways";
 import { adminAccountEmail } from "../../../account-deletion";
@@ -70,14 +69,9 @@ interface Last24hUserRow {
   lastTurnAt: string | null;
 }
 
-export async function GET() {
-  const session = await auth();
-  if (!session?.user?.userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (session.user.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+export async function GET(req: Request) {
+  const gate = await requireAdmin(req, { csrf: "none" });
+  if ("response" in gate) return gate.response;
 
   try {
     // Started first so the 5 s external call overlaps the DB queries; the
@@ -105,70 +99,12 @@ export async function GET() {
       );
 
     // Invite funnel (all-time)
-    const [inviteTotal] = await db
-      .select({ c: count(allowedEmails.email) })
-      .from(allowedEmails);
-    const [inviteEmailed] = await db
-      .select({ c: count(allowedEmails.email) })
-      .from(allowedEmails)
-      .where(eq(allowedEmails.invite_email_sent, true));
-    const invites = await db
-      .select({ email: allowedEmails.email })
-      .from(allowedEmails);
-    const inviteEmails = new Set(invites.map((row) => row.email));
-    const allUsers = await db
-      .select({
-        email: authUsers.email,
-        id: authUsers.id,
-        createdAt: authUsers.created_at,
-        emailVerified: authUsers.emailVerified,
-      })
-      .from(authUsers);
-    const userMap = new Map(allUsers.map((u) => [u.email, u]));
-    const inviteUserIds = allUsers
-      .filter((u) => inviteEmails.has(u.email))
-      .map((u) => u.id);
-    const inviteActivityRows = inviteUserIds.length
-      ? await db
-          .select({
-            userId: usageLogs.user_id,
-            firstActive: sql<string>`min(${usageLogs.created_at})`,
-            lastActive: sql<string>`max(${usageLogs.created_at})`,
-          })
-          .from(usageLogs)
-          .where(inArray(usageLogs.user_id, inviteUserIds))
-          .groupBy(usageLogs.user_id)
-      : [];
-    const activityMap = new Map(
-      inviteActivityRows.map((row) => [
-        row.userId,
-        { first: row.firstActive, last: row.lastActive },
-      ]),
-    );
-    const inviteSuccessRows = await db
-      .select({
-        email: authEvents.email,
-        firstSuccessAt: sql<string>`min(${authEvents.created_at})`,
-      })
-      .from(authEvents)
-      .where(eq(authEvents.event_type, "login_success"))
-      .groupBy(authEvents.email);
-    const successMap = new Map(
-      inviteSuccessRows
-        .filter((row) => inviteEmails.has(row.email))
-        .map((row) => [row.email, row.firstSuccessAt]),
-    );
-    const signedUpCount = invites.reduce((total, invite) => {
-      const user = userMap.get(invite.email);
-      const activity = user ? activityMap.get(user.id) : null;
-      return total + (hasSignedUp({
-        emailVerified: user?.emailVerified,
-        firstLoginAt: successMap.get(invite.email) || null,
-        firstActiveAt: activity?.first || null,
-        lastActiveAt: activity?.last || null,
-        createdAt: user?.createdAt,
-      }) ? 1 : 0);
-    }, 0);
+    const funnel = await loadInviteFunnel();
+    const invites = {
+      total: funnel.length,
+      emailed: funnel.filter((row) => row.invite.invite_email_sent === true).length,
+      signedUp: funnel.filter((row) => row.signedUpAt !== null).length,
+    };
 
     // Usage totals — requestCount uses USAGE_EPOCH (full window). Tokens and
     // cost use COST_TRUSTED_FROM because pre-cutoff sums are systematically
@@ -311,11 +247,7 @@ export async function GET() {
             ? 0
             : Number(usageSpend.totalCostUsd),
       },
-      invites: {
-        total: Number(inviteTotal?.c ?? 0),
-        emailed: Number(inviteEmailed?.c ?? 0),
-        signedUp: signedUpCount,
-      },
+      invites,
       spendByModel,
       recentActivity,
       last24h: {

@@ -84,9 +84,9 @@ describe.skipIf(!TEST_DATABASE_URL)("user accounts on a database", () => {
     // Twice: inviting is idempotent.
     await accounts.inviteUser(user, { admin: false });
 
-    await accounts.setUserPassword(user, "correct horse battery");
-    await accounts.setUserAdmin(user, true);
-    await accounts.setUserAdmin(user, false);
+    await accounts.setUserPassword(user, "correct horse battery", "operator");
+    await accounts.setUserRole({ email: user }, "admin", "operator");
+    await accounts.setUserRole({ email: user }, "user", "operator");
 
     const listed = (await accounts.listUsers()).filter((entry) => entry.email.endsWith(suffix + "@example.org"));
     expect(listed).toEqual([
@@ -100,13 +100,13 @@ describe.skipIf(!TEST_DATABASE_URL)("user accounts on a database", () => {
   });
 
   it("refuses a password for an address that is not admitted, or too short", async () => {
-    await expect(accounts.setUserPassword(stranger, "correct horse battery")).rejects.toThrow(/not admitted/);
-    await expect(accounts.assertAdmitted(stranger)).rejects.toThrow(/not admitted/);
-    await expect(accounts.assertAdmitted(admin)).resolves.toBeUndefined();
-    await expect(accounts.setUserPassword(admin, "short")).rejects.toThrow(/at least 12/);
+    await expect(accounts.setUserPassword(stranger, "correct horse battery", "operator")).rejects.toThrow(/not admitted/);
+    await expect(accounts.assertAdmitted(stranger, "operator")).rejects.toThrow(/not admitted/);
+    await expect(accounts.assertAdmitted(admin, "operator")).resolves.toBeUndefined();
+    await expect(accounts.setUserPassword(admin, "short", "operator")).rejects.toThrow(/at least 12/);
   });
 
   it("refuses the role for an address with no account", async () => {
-    await expect(accounts.setUserAdmin(stranger, true)).rejects.toThrow(/no account/);
+    await expect(accounts.setUserRole({ email: stranger }, "admin", "operator")).rejects.toThrow(/no account/);
   });
 });

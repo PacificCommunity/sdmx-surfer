@@ -1,17 +1,12 @@
 import { NextResponse } from "next/server";
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
-import { auth } from "../../../auth";
+import { requireAdmin } from "../../../admin-guard";
 import { db } from "../../../db";
 import { authUsers, dashboardSessions } from "../../../db/schema";
 
-export async function GET() {
-  const session = await auth();
-  if (!session?.user?.userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (session.user.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+export async function GET(req: Request) {
+  const gate = await requireAdmin(req, { csrf: "none" });
+  if ("response" in gate) return gate.response;
 
   try {
     const rows = await db

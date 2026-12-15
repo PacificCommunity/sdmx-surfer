@@ -19,7 +19,7 @@ vi.mock("@sdmx-surfer/core/internal/db", () => ({
 }));
 
 import { checkCsrf } from "@sdmx-surfer/core/csrf";
-import { deriveJoinedAt, hasSignedUp } from "@sdmx-surfer/core/internal/admin-query";
+import { deriveJoinedAt } from "@sdmx-surfer/core/internal/admin-query";
 import { isCredentialAttemptThrottled } from "@sdmx-surfer/core/internal/auth-throttle";
 
 describe("security helpers", () => {
@@ -100,19 +100,6 @@ describe("security helpers", () => {
           createdAt: "2026-03-01T00:00:00Z",
         }),
       ).toBeNull();
-    });
-
-    it("shares the same truthiness rule through hasSignedUp", () => {
-      expect(
-        hasSignedUp({
-          firstLoginAt: "2026-04-02T00:00:00Z",
-        }),
-      ).toBe(true);
-      expect(
-        hasSignedUp({
-          createdAt: "2026-03-01T00:00:00Z",
-        }),
-      ).toBe(false);
     });
   });
 

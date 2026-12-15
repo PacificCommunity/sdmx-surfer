@@ -29,7 +29,3 @@ export function deriveJoinedAt({
     (lastActiveAt && createdAt ? createdAt : null)
   );
 }
-
-export function hasSignedUp(input: JoinedAtInput): boolean {
-  return deriveJoinedAt(input) !== null;
-}

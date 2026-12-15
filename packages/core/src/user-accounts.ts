@@ -1,10 +1,10 @@
-// The account operations an operator runs from the `surfer users` commands:
-// invite (optionally as administrator), set a password, grant or revoke the
-// administrator role, list who is admitted. They do what the admin pages do,
-// through the same tables, hashing and admission rules, for a deployment
-// with no administrator yet (or no browser).
+// The account changes both the admin panel and the `surfer users` commands
+// make: invite (optionally as administrator), set or clear a password, grant or
+// revoke the administrator role, list who is admitted. One implementation, so
+// the two paths cannot drift apart in what they refuse. The command line is for
+// a deployment with no administrator yet (or no browser).
 
-import { eq, isNull } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { isEmailAdmitted } from "./admission";
 import { db } from "./db";
 import { allowedEmails, authEvents, authUsers } from "./db/schema";
@@ -12,6 +12,41 @@ import { hashPassword, validatePasswordShape } from "./password";
 import { isBootstrapAdmin } from "./signup-policy";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Who makes a change: an administrator signed in to the admin panel, or the
+ * operator at the `surfer` command line, who has no session (and no account
+ * to demote by mistake).
+ */
+export type AccountActor = { userId: string } | "operator";
+
+export type AccountRefusalReason =
+  | "no-account"
+  | "deleted"
+  | "self-demotion"
+  | "bootstrap-admin"
+  | "last-admin"
+  | "not-admitted"
+  | "weak-password";
+
+/** A change the rules refuse; the message is for whoever asked (the panel shows it, the command prints it). */
+export class AccountRefusal extends Error {
+  constructor(
+    readonly reason: AccountRefusalReason,
+    message: string,
+  ) {
+    super(message);
+    this.name = "AccountRefusal";
+  }
+}
+
+/**
+ * The audit columns for a change: the administrator, or, for the command line,
+ * which runs outside any session and so has no actor, a marker saying so.
+ */
+function auditActor(actor: AccountActor) {
+  return actor === "operator" ? { metadata: { via: "cli" } } : { actor_user_id: actor.userId };
+}
 
 /** The address an operator typed, normalised as sign-in stores it. Throws when it is not an address. */
 export function operatorEmail(raw: string): string {
@@ -31,21 +66,32 @@ export async function inviteUser(email: string, { admin }: { admin: boolean }): 
   }
 }
 
-/** Throws, saying how to admit it, when an address may not sign in. */
-export async function assertAdmitted(email: string): Promise<void> {
+/** Refuses, saying how to admit it, an address that may not sign in. */
+export async function assertAdmitted(email: string, actor: AccountActor): Promise<void> {
   if (!(await isEmailAdmitted(email))) {
-    throw new Error(email + " is not admitted (no invite and no allowed domain). Run `surfer users add " + email + "` first.");
+    throw new AccountRefusal(
+      "not-admitted",
+      email + " is not admitted (no invite and no allowed domain)." +
+        (actor === "operator" ? " Run `surfer users add " + email + "` first." : ""),
+    );
   }
 }
 
 /**
  * Set (or reset) an admitted address's password, creating its account if it
  * has none, and clear any lockout. The password must pass the sign-in policy.
+ *
+ * Admission, the rule sign-in itself applies, is the guard on both paths: an
+ * account is never provisioned for an address that could not use it. (The
+ * panel used to ask for an invite specifically; it offers the action only on
+ * invite rows, and a domain or break-glass address can sign in regardless.)
+ * A deleted account needs no guard here: its address is a tombstone, which
+ * is never admitted and which no live address matches.
  */
-export async function setUserPassword(email: string, password: string): Promise<void> {
+export async function setUserPassword(email: string, password: string, actor: AccountActor): Promise<void> {
   const shape = validatePasswordShape(password);
-  if (!shape.ok) throw new Error(shape.reason);
-  await assertAdmitted(email);
+  if (!shape.ok) throw new AccountRefusal("weak-password", shape.reason);
+  await assertAdmitted(email, actor);
   const passwordHash = await hashPassword(password);
   const [user] = await db
     .insert(authUsers)
@@ -55,32 +101,88 @@ export async function setUserPassword(email: string, password: string): Promise<
       set: { password_hash: passwordHash, failed_attempts: 0, locked_until: null },
     })
     .returning({ id: authUsers.id });
-  // No actor: the command runs outside any session; the metadata says so.
   await db.insert(authEvents).values({
     user_id: user.id,
     email,
     event_type: "password_set",
-    metadata: { via: "cli" },
+    ...auditActor(actor),
   });
 }
 
-/**
- * Grant or revoke the administrator role on an existing account. Throws when
- * there is none, and on revoking a break-glass administrator (AUTH_BOOTSTRAP_ADMINS),
- * whose role sign-in would restore.
- */
-export async function setUserAdmin(email: string, admin: boolean): Promise<void> {
-  if (!admin && isBootstrapAdmin(email)) {
-    throw new Error(email + " is a bootstrap administrator: remove it from AUTH_BOOTSTRAP_ADMINS instead.");
-  }
-  const updated = await db
+/** Turn password sign-in off for an address (other sign-in methods still work), and clear any lockout. */
+export async function clearUserPassword(email: string, actor: AccountActor): Promise<void> {
+  const [updated] = await db
     .update(authUsers)
-    .set({ role: admin ? "admin" : "user" })
+    .set({ password_hash: null, failed_attempts: 0, locked_until: null })
     .where(eq(authUsers.email, email))
     .returning({ id: authUsers.id });
-  if (updated.length === 0) {
-    throw new Error(email + " has no account." + (admin ? " Run `surfer users add " + email + " --admin`." : ""));
+  if (updated) {
+    await db.insert(authEvents).values({
+      user_id: updated.id,
+      email,
+      event_type: "password_cleared",
+      ...auditActor(actor),
+    });
   }
+}
+
+/**
+ * Grant or revoke the administrator role on an existing, live account. The
+ * panel names the account by id, the command line by address.
+ *
+ * Refuses on both paths: no such account; a deleted one (it cannot sign in,
+ * and a role on it would make it count as an administrator); revoking a
+ * break-glass administrator (AUTH_BOOTSTRAP_ADMINS), whose role sign-in would
+ * quietly restore; and removing the last administrator, which would leave the
+ * panel with nobody to run it. Only the panel refuses demoting yourself: the
+ * operator has no account in play, and the last-admin rule already keeps them
+ * from locking everyone out.
+ */
+export async function setUserRole(
+  target: { id: string } | { email: string },
+  role: "admin" | "user",
+  actor: AccountActor,
+): Promise<void> {
+  const [account] = await db
+    .select({ id: authUsers.id, email: authUsers.email, role: authUsers.role, deletedAt: authUsers.deleted_at })
+    .from(authUsers)
+    .where("id" in target ? eq(authUsers.id, target.id) : eq(authUsers.email, target.email))
+    .limit(1);
+  if (!account) {
+    throw new AccountRefusal(
+      "no-account",
+      "email" in target
+        ? target.email + " has no account." +
+          (actor === "operator" && role === "admin" ? " Run `surfer users add " + target.email + " --admin`." : "")
+        : "Not found",
+    );
+  }
+  if (account.deletedAt) {
+    throw new AccountRefusal("deleted", "This account has been deleted.");
+  }
+  if (role === "user") {
+    if (actor !== "operator" && account.id === actor.userId) {
+      throw new AccountRefusal("self-demotion", "Cannot demote yourself. Ask another admin.");
+    }
+    if (isBootstrapAdmin(account.email)) {
+      throw new AccountRefusal(
+        "bootstrap-admin",
+        account.email + " is a bootstrap administrator: remove it from AUTH_BOOTSTRAP_ADMINS instead.",
+      );
+    }
+    if (account.role === "admin") {
+      // Live administrators only. Deletion already resets the role, so this
+      // only matters for a row that predates that.
+      const [admins] = await db
+        .select({ adminCount: count() })
+        .from(authUsers)
+        .where(and(eq(authUsers.role, "admin"), isNull(authUsers.deleted_at)));
+      if ((admins?.adminCount ?? 0) <= 1) {
+        throw new AccountRefusal("last-admin", "Cannot remove the last admin.");
+      }
+    }
+  }
+  await db.update(authUsers).set({ role }).where(eq(authUsers.id, account.id));
 }
 
 export interface UserListing {

@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { desc, eq } from "drizzle-orm";
-import { auth } from "../../../auth";
 import { db } from "../../../db";
 import { allowedDomains } from "../../../db/schema";
-import { checkCsrf } from "../../../csrf";
+import { requireAdmin } from "../../../admin-guard";
 import { domainRuleProblem, normaliseDomain } from "../../../signup-policy";
 
 /**
@@ -34,18 +33,9 @@ const domainSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
-async function requireAdmin() {
-  const session = await auth();
-  if (!session?.user?.userId) return { error: "Unauthorized", status: 401 as const };
-  if (session.user.role !== "admin")
-    return { error: "Forbidden", status: 403 as const };
-  return { session };
-}
-
-export async function GET() {
-  const gate = await requireAdmin();
-  if ("error" in gate)
-    return NextResponse.json({ error: gate.error }, { status: gate.status });
+export async function GET(req: Request) {
+  const gate = await requireAdmin(req, { csrf: "none" });
+  if ("response" in gate) return gate.response;
 
   const rows = await db
     .select()
@@ -55,14 +45,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const gate = await requireAdmin();
-  if ("error" in gate)
-    return NextResponse.json({ error: gate.error }, { status: gate.status });
-
   // strict: adding a domain admits an entire organisation, so this sits in
   // the same tier as role and password writes and fails closed without an Origin.
-  const csrf = checkCsrf(req, { strict: true });
-  if (csrf) return csrf;
+  const gate = await requireAdmin(req, { csrf: "strict" });
+  if ("response" in gate) return gate.response;
 
   const body = await req.json().catch(() => null);
   const parsed = domainSchema.safeParse(body);
@@ -93,14 +79,8 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const gate = await requireAdmin();
-  if ("error" in gate)
-    return NextResponse.json({ error: gate.error }, { status: gate.status });
-
-  // strict: adding a domain admits an entire organisation, so this sits in
-  // the same tier as role and password writes and fails closed without an Origin.
-  const csrf = checkCsrf(req, { strict: true });
-  if (csrf) return csrf;
+  const gate = await requireAdmin(req, { csrf: "strict" });
+  if ("response" in gate) return gate.response;
 
   const domain = normaliseDomain(
     new URL(req.url).searchParams.get("domain") ?? "",

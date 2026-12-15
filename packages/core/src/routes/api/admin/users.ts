@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { count, sum, sql, gte, isNull } from "drizzle-orm";
-import { auth } from "../../../auth";
+import { requireAdmin } from "../../../admin-guard";
 import { db } from "../../../db";
 import { authUsers, usageLogs, dashboardSessions, authEvents } from "../../../db/schema";
 import { USAGE_EPOCH, COST_TRUSTED_FROM } from "../../../admin-epoch";
@@ -23,14 +23,9 @@ export interface CostBreakdownRow {
   costUsd: number | null;
 }
 
-export async function GET() {
-  const session = await auth();
-  if (!session?.user?.userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (session.user.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+export async function GET(req: Request) {
+  const gate = await requireAdmin(req, { csrf: "none" });
+  if ("response" in gate) return gate.response;
 
   try {
     // Fetch all users

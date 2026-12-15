@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { auth } from "../../../../../auth";
 import { db } from "../../../../../db";
 import { authVerificationTokens } from "../../../../../db/schema";
-import { checkCsrf } from "../../../../../csrf";
+import { requireAdmin } from "../../../../../admin-guard";
 
 // DELETE /api/admin/invites/[email]/magic-links
 // Clears all verification tokens for an identifier so the user can request
@@ -12,15 +11,8 @@ export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ email: string }> },
 ) {
-  const csrfError = checkCsrf(req, { strict: true });
-  if (csrfError) return csrfError;
-  const session = await auth();
-  if (!session?.user?.userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (session.user.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const gate = await requireAdmin(req, { csrf: "strict" });
+  if ("response" in gate) return gate.response;
 
   const { email: rawEmail } = await params;
   const email = decodeURIComponent(rawEmail).toLowerCase();

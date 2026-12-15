@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
-import { auth } from "../../../auth";
+import { requireAdmin } from "../../../admin-guard";
 import { db } from "../../../db";
 import { authEvents } from "../../../db/schema";
 import { USAGE_EPOCH } from "../../../admin-epoch";
@@ -50,14 +50,10 @@ interface ActivityResponse {
   sessions: SessionRow[];
 }
 
-export async function GET(req: Request): Promise<NextResponse> {
-  const session = await auth();
-  if (!session?.user?.userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  if (session.user.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+export async function GET(req: Request): Promise<Response> {
+  const gate = await requireAdmin(req, { csrf: "none" });
+  if ("response" in gate) return gate.response;
+  const { session } = gate;
 
   const epoch = USAGE_EPOCH;
 
