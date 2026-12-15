@@ -262,6 +262,8 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
 
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 class OptionsBuilder {
   readonly out: Options = {};
   readonly dropped: string[] = [];
@@ -272,6 +274,11 @@ class OptionsBuilder {
 
   /** Set one leaf; a second value for the same leaf is dropped. */
   put(target: string[], value: unknown, source: string): void {
+    // Keys like "__proto__" would walk into Object.prototype and pollute it.
+    if (target.some((key) => UNSAFE_KEYS.has(key))) {
+      this.drop(source, value);
+      return;
+    }
     let node = this.out;
     for (const key of target.slice(0, -1)) {
       const next = node[key];

@@ -464,3 +464,24 @@ describe("translateStoredSession", () => {
     expect(result.messages[0]).toBe(messages[0]);
   });
 });
+
+describe("translateExtraOptions: prototype keys", () => {
+  it("drops __proto__, constructor and prototype instead of writing through them", () => {
+    const payloads = [
+      '{"tooltip":{"__proto__":{"polluted":true}}}',
+      '{"grid":{"__proto__":{"polluted":true}}}',
+      '{"legend":{"__proto__":{"polluted":true}}}',
+      '{"yAxis":{"axisLabel":{"__proto__":{"polluted":true}}}}',
+      '{"grid":{"constructor":{"prototype":{"polluted":true}}}}',
+    ];
+    try {
+      for (const payload of payloads) {
+        const { extraOptions } = translate(JSON.parse(payload));
+        expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+        expect(JSON.stringify(extraOptions ?? {})).not.toContain("polluted");
+      }
+    } finally {
+      delete (Object.prototype as Record<string, unknown>).polluted;
+    }
+  });
+});
