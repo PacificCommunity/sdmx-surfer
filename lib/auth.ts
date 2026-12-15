@@ -19,6 +19,7 @@ import {
   githubEmailIsVerified,
   isBootstrapAdmin,
   entraEmailIsVerified,
+  googleEmailIsVerified,
   signupIsOpenFor,
   signInClearsUnverifiedPassword,
   mayRestoreBootstrapAdmin,
@@ -520,6 +521,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       // its own directory says it is. Checked here, ahead of every rule, so an
       // unproved address can neither link to an existing account nor satisfy
       // the domain rule.
+      // Google's address counts only when Google says it verified it, for the
+      // same reason: linking and the domain rule take the address as proof.
+      if (account?.provider === "google" && !googleEmailIsVerified(profile)) {
+        return false;
+      }
+
       if (account?.provider === "microsoft-entra-id") {
         if (!entraEmailIsVerified(entraClaims(profile, account.id_token))) {
           console.error(

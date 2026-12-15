@@ -162,6 +162,19 @@ export function entraEmailIsVerified(
 }
 
 /**
+ * Did Google verify this address? Auth.js links accounts on whatever address
+ * Google returns without looking at `email_verified`, and an address on a
+ * Google account need not be verified. Only a literal `true` counts.
+ */
+export function googleEmailIsVerified(profile: unknown): boolean {
+  return (
+    typeof profile === "object" &&
+    profile !== null &&
+    (profile as Record<string, unknown>).email_verified === true
+  );
+}
+
+/**
  * The only providers that may ever be opened to the public.
  *
  * A hard list rather than a validation nicety. It is what stops

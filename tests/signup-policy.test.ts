@@ -7,6 +7,7 @@ import {
   githubEmailIsVerified,
   emailDomain,
   entraEmailIsVerified,
+  googleEmailIsVerified,
   isBootstrapAdmin,
   mayRestoreBootstrapAdmin,
   signInClearsUnverifiedPassword,
@@ -315,5 +316,15 @@ describe("verified sign-ins", () => {
     // Already verified, or no password to clear.
     expect(signInClearsUnverifiedPassword("google", { ...squatted, emailVerified: new Date() })).toBe(false);
     expect(signInClearsUnverifiedPassword("google", { emailVerified: null, password_hash: null })).toBe(false);
+  });
+});
+
+describe("googleEmailIsVerified", () => {
+  it("trusts only an address Google says it verified", () => {
+    expect(googleEmailIsVerified({ email: "a@b.org", email_verified: true })).toBe(true);
+    expect(googleEmailIsVerified({ email: "a@b.org", email_verified: false })).toBe(false);
+    expect(googleEmailIsVerified({ email: "a@b.org", email_verified: "true" })).toBe(false);
+    expect(googleEmailIsVerified({ email: "a@b.org" })).toBe(false);
+    expect(googleEmailIsVerified(undefined)).toBe(false);
   });
 });
