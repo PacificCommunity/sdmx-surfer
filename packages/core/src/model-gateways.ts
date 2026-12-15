@@ -18,7 +18,7 @@ import { createMistral } from "@ai-sdk/mistral";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { fetchCredits, OPENROUTER_CREDITS, VERCEL_CREDITS } from "./gateway-credits";
-import { listPriceUsd } from "./model-pricing";
+import { isSpendUsd, listPriceUsd } from "./model-pricing";
 import { findPlatformModel, PLATFORM_KEY_VARIABLES } from "./platform-models";
 import type { LanguageModel, LanguageModelUsage, ProviderMetadata } from "ai";
 import type { CostedStep, GatewayCredits, ModelChoice, ModelGateway, ModelProviderOptions } from "./define-stack";
@@ -118,10 +118,10 @@ export function ownKeyModel(providerId: string, modelId: string, apiKey: string)
   return provider.create({ apiKey, baseURL: providerId === "openai" ? OPENAI_API_URL : undefined }, modelId);
 }
 
-/** A cost the gateway reported, as a number or a decimal string. */
+/** A cost the gateway reported, as a number or a decimal string; null when it gave none, a blank string included. */
 function reportedUsd(value: unknown): number | null {
-  const parsed = typeof value === "string" || typeof value === "number" ? Number(value) : NaN;
-  return Number.isFinite(parsed) ? parsed : null;
+  if (typeof value === "number") return value;
+  return typeof value === "string" && value.trim() !== "" ? Number(value) : null;
 }
 
 /** A setting given as an option, else read from its variable; undefined when neither is set. */
@@ -396,9 +396,11 @@ export function platformModel(modelGateway: ModelGateway, providerId: string, mo
     model: modelGateway.model(providerId, modelId),
     keySource: platformKeySource(modelGateway),
     providerOptions: withProviderFixes(providerId, modelGateway.providerOptions?.(providerId, modelId)),
-    // The gateway's figure when it reports one (zero is a figure), else the
-    // list price. The selected model travels with the step, so one gateway
-    // object can price every model it serves, aliases included.
+    // The gateway's figure when it reports a usable one (zero is a figure),
+    // else the list price. A negative or non-finite figure is a broken
+    // report, not spend: counted, it would lower the budget's total. The
+    // selected model travels with the step, so one gateway object can price
+    // every model it serves, aliases included.
     stepCost: (step) => {
       const costed: CostedStep = {
         provider: providerId,
@@ -407,7 +409,15 @@ export function platformModel(modelGateway: ModelGateway, providerId: string, mo
         usage: step.usage,
         responseHeaders: step.response.headers,
       };
-      const usd = modelGateway.reportedCostUsd?.(costed) ?? listPriceUsd(modelId, step.usage);
+      const reported = modelGateway.reportedCostUsd?.(costed) ?? null;
+      if (reported !== null && isSpendUsd(reported)) return { kind: "paid", usd: reported };
+      if (reported !== null) {
+        console.warn(
+          "[model-gateways] " + modelGateway.name + " reported " + reported + " USD for a step of " + providerId + "/" +
+            modelId + ": not a cost, so the list price counts instead",
+        );
+      }
+      const usd = listPriceUsd(modelId, step.usage);
       return usd === null ? { kind: "unknown" } : { kind: "paid", usd };
     },
   };

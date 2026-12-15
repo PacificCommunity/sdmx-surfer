@@ -75,26 +75,54 @@ export function hasListPrice(modelId: string): boolean {
   return PRICING[modelId] !== undefined;
 }
 
+/** Whether `usd` is an amount of spend a step can add: finite and not negative (zero included). */
+export function isSpendUsd(usd: number): boolean {
+  return Number.isFinite(usd) && usd >= 0;
+}
+
 /**
- * A step's cost at list price; null for a model missing from PRICING, whose
- * cost is then unknown. The AI SDK counts cache reads and writes inside
- * inputTokens, so the uncached remainder is charged at the input rate and the
- * cached parts at their own rates. A part without a known rate, or usage
- * without a cache breakdown, is charged at the input rate: that overstates a
- * cache read rather than miss spend, but understates a write that bills above
- * input (Anthropic's 1-hour cache, which the platform does not request, or
- * Gemini 4 writes from 12 Jan 2027 if Google's usage starts reporting them).
+ * A step's cost at list price; null when it cannot be priced: a model missing
+ * from PRICING, or usage too incomplete or contradictory to price (no output
+ * count, a count that is not a token count, input that is neither counted
+ * uncached nor derivable from a total). Never negative.
+ *
+ * The cached parts are charged at their own rates. The uncached part is the
+ * provider's own count when it gives one, plus any input the total holds
+ * beyond the breakdown (charged at the input rate rather than missed); a
+ * total below the breakdown is ignored, as providers disagree on whether
+ * their total counts the cache, so the parts, the larger reading, are
+ * charged. Without that count it is the total less cache reads and writes,
+ * which the AI SDK counts inside it; a total smaller than those is
+ * contradictory and leaves the cost unknown. A
+ * part without a known rate, or usage without a cache breakdown, is charged at
+ * the input rate: that overstates a cache read rather than miss spend, but
+ * understates a write that bills above input (Anthropic's 1-hour cache, which
+ * the platform does not request, or Gemini 4 writes from 12 Jan 2027 if
+ * Google's usage starts reporting them).
  */
 export function listPriceUsd(modelId: string, usage: LanguageModelUsage): number | null {
   const price: ModelPrice | undefined = PRICING[modelId];
   if (price === undefined) return null;
-  const cacheRead = usage.inputTokenDetails.cacheReadTokens ?? 0;
-  const cacheWrite = usage.inputTokenDetails.cacheWriteTokens ?? 0;
-  const uncached = (usage.inputTokens ?? 0) - cacheRead - cacheWrite;
+  const total = usage.inputTokens;
+  const { noCacheTokens, cacheReadTokens, cacheWriteTokens } = usage.inputTokenDetails;
+  const output = usage.outputTokens;
+  const counts = [total, noCacheTokens, cacheReadTokens, cacheWriteTokens, output];
+  const tokenCounts = counts.every((count) => count === undefined || (Number.isFinite(count) && count >= 0));
+  if (output === undefined || !tokenCounts) return null;
+  const cacheRead = cacheReadTokens ?? 0;
+  const cacheWrite = cacheWriteTokens ?? 0;
+  let uncached: number;
+  if (noCacheTokens !== undefined) {
+    uncached = noCacheTokens + Math.max(0, (total ?? 0) - noCacheTokens - cacheRead - cacheWrite);
+  } else if (total !== undefined && total >= cacheRead + cacheWrite) {
+    uncached = total - cacheRead - cacheWrite;
+  } else {
+    return null;
+  }
   return (
     uncached * price.input +
     cacheRead * (price.cacheRead ?? price.input) +
     cacheWrite * (price.cacheWrite ?? price.input) +
-    (usage.outputTokens ?? 0) * price.output
+    output * price.output
   ) / 1_000_000;
 }

@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { usageLogs } from "./db/schema";
+import { isSpendUsd } from "./model-pricing";
 import type { LanguageModelUsage } from "ai";
 import type { KeySource, StepCost } from "./model-gateways";
 import type { TurnTimings } from "./turn-timings";
@@ -62,6 +63,8 @@ export function createRequestLogger(userId: string, sessionId: string) {
   // cost_usd stays null when no step had a figure: on a platform key source
   // that means unknown, on "byok" that the platform paid nothing.
   let paidUsd: number | null = null;
+  // Steps whose cost the budget cannot count: no figure, or one that is not
+  // spend (negative or non-finite), which would corrupt the sum.
   let unknownCostSteps = 0;
   let tokens: { input: number; output: number } | null = null;
   let written: Promise<void> | null = null;
@@ -71,7 +74,8 @@ export function createRequestLogger(userId: string, sessionId: string) {
     if (unknownCostSteps > 0) {
       console.warn(
         "[logger] " + unknownCostSteps + " step(s) of " + provider + "/" + model + " on " + keySource +
-          " had no reported cost and no list price: AI_BUDGET_CAP_USD does not count them (request " + requestId + ")",
+          " had no usable reported cost and no list price for their usage: AI_BUDGET_CAP_USD does not count them (request " +
+          requestId + ")",
       );
     }
     try {
@@ -119,8 +123,8 @@ export function createRequestLogger(userId: string, sessionId: string) {
         input: (tokens?.input ?? 0) + (usage.inputTokens ?? 0),
         output: (tokens?.output ?? 0) + (usage.outputTokens ?? 0),
       };
-      if (cost.kind === "paid") paidUsd = (paidUsd ?? 0) + cost.usd;
-      else if (cost.kind === "unknown") unknownCostSteps += 1;
+      if (cost.kind === "paid" && isSpendUsd(cost.usd)) paidUsd = (paidUsd ?? 0) + cost.usd;
+      else if (cost.kind !== "own-key") unknownCostSteps += 1;
     },
 
     setStepTimings(timings: TurnTimings) {

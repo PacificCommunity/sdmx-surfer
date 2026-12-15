@@ -98,9 +98,11 @@ export interface ModelGateway {
   providerOptions?(providerId: string, modelId: string): ModelProviderOptions | undefined;
   /**
    * What the gateway reported a step cost, in USD (zero included); null
-   * when the step carries no figure. On null, or when absent, core counts
-   * the model's list price, and a model without one as of unknown cost,
-   * which AI_BUDGET_CAP_USD cannot see (`surfer check --env` warns).
+   * when the step carries no figure. On null, a negative or non-finite
+   * figure (logged), or when absent, core counts the model's list price,
+   * and a step it cannot price (no list price, or usage too incomplete to
+   * price) as of unknown cost, which AI_BUDGET_CAP_USD cannot see
+   * (`surfer check --env` warns about models without a list price).
    */
   reportedCostUsd?(step: CostedStep): number | null;
   /** The account's credit balance for the admin page; null when it cannot be read. Absent: no tile. */

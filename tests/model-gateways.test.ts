@@ -204,6 +204,28 @@ describe("a step's cost", () => {
     expect(routed("direct", "unpriced-model").stepCost(unreported)).toEqual({ kind: "unknown" });
   });
 
+  it("takes a blank reported cost as no report, not as a billed zero", () => {
+    for (const cost of ["", "  "]) {
+      const vercel = routed("vercel").stepCost({ ...unreported, providerMetadata: { gateway: { cost } } });
+      expect(vercel.kind === "paid" && vercel.usd).toBeCloseTo(3);
+      const openrouter = routed("openrouter").stepCost({ ...unreported, providerMetadata: { openrouter: { usage: { cost } } } });
+      expect(openrouter.kind === "paid" && openrouter.usd).toBeCloseTo(3);
+    }
+  });
+
+  it("never counts a step without a reliable figure as negative spend", () => {
+    // No report, cache reads but no input total: the step's input is unknown.
+    const incomplete: LanguageModelUsage = {
+      inputTokens: undefined,
+      inputTokenDetails: { noCacheTokens: undefined, cacheReadTokens: 1_000, cacheWriteTokens: undefined },
+      outputTokens: 1,
+      outputTokenDetails: { textTokens: 1, reasoningTokens: undefined },
+      totalTokens: undefined,
+    };
+    expect(routed("direct").stepCost({ ...unreported, usage: incomplete })).toEqual({ kind: "unknown" });
+    expect(routed("direct").stepCost({ ...unreported, usage: { ...incomplete, inputTokens: 100 } })).toEqual({ kind: "unknown" });
+  });
+
   it("charges the platform nothing for a user's own key", () => {
     const own = ownKeyRoutedModel("anthropic", "claude-sonnet-5-5", "k");
     expect(own?.keySource).toBe("byok");
@@ -242,6 +264,21 @@ describe("an app's own gateway", () => {
       responseHeaders: { "x-litellm-response-cost": "0.0123" },
       usage,
     });
+  });
+
+  it("keeps a reported zero, and takes a negative or non-finite report as no report", () => {
+    const reporting = (usd: number) => ({ ...base, reportedCostUsd: () => usd });
+    const step = { providerMetadata: undefined, usage, response: {} };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(platformModel(reporting(0), "anthropic", "claude-sonnet-5-5").stepCost(step)).toEqual({ kind: "paid", usd: 0 });
+    for (const usd of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      // A priced model falls back to its list price ($2 in, $10 out per million tokens)...
+      const priced = platformModel(reporting(usd), "anthropic", "claude-sonnet-5-5").stepCost(step);
+      expect(priced.kind === "paid" && priced.usd).toBeCloseTo(3);
+      // ...an unpriced one is unknown.
+      expect(platformModel(reporting(usd), "openai", "local-large").stepCost(step)).toEqual({ kind: "unknown" });
+    }
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("LiteLLM reported -1 USD for a step of anthropic/claude-sonnet-5-5"));
   });
 
   it("keeps core's Mistral fix under its own provider options, its own value winning", () => {

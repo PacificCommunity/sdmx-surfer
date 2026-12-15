@@ -145,10 +145,15 @@ describe("checkEnvironment", () => {
     expect(checkEnvironment(unpriced, STACK).warnings).toEqual([
       expect.stringMatching(/^No list price for mistral\/mistral-medium-latest and direct reports no cost: AI_BUDGET_CAP_USD/),
     ]);
-    // A priced Mistral model, or a gateway that reports what it billed, is seen.
+    // A priced Mistral model is seen.
     expect(checkEnvironment({ ...unpriced, PLATFORM_MODEL: "mistral/mistral-large-latest" }, STACK).warnings).toEqual([]);
+    // A gateway that reports cost can still leave a step without a figure: the budget then relies on its report.
     const reporting = { ...unpriced, MODEL_GATEWAY: "openrouter", OPENROUTER_API_KEY: "o", OPENROUTER_MANAGEMENT_KEY: "m" };
-    expect(checkEnvironment(reporting, STACK).warnings).toEqual([]);
+    expect(checkEnvironment(reporting, STACK).warnings).toEqual([
+      expect.stringMatching(
+        /^No list price for mistral\/mistral-medium-latest: AI_BUDGET_CAP_USD relies on OpenRouter's reported cost/,
+      ),
+    ]);
   });
 });
 
