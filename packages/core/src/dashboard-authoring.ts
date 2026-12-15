@@ -190,7 +190,9 @@ type DashboardAuthoringSchema = ReturnType<typeof dashboardAuthoringSchemaFor>;
 type AuthoringVisual = z.infer<DashboardAuthoringSchema>["rows"][number]["columns"][number];
 type NativeTextConfig = z.infer<typeof textConfigSchema>;
 
+/** A dashboard in the authoring schema: intent visuals (note, kpi, table, chart, map) or native ones wrapped. */
 export type DashboardAuthoringConfig = z.infer<DashboardAuthoringSchema>;
+/** What update_dashboard accepts: a dashboard in the authoring schema or a native config. */
 export type DashboardToolConfig = z.infer<ReturnType<typeof dashboardToolConfigSchema>>;
 
 function toTextConfig(

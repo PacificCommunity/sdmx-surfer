@@ -13,7 +13,7 @@
  * it under is that no effect running on every chunk sets state that is
  * already current (see the autosave effect in app/builder/page.tsx).
  */
-export const CHAT_UI_THROTTLE_MS = 50;
+export const CHAT_UI_THROTTLE_MS: number = 50;
 
 /**
  * Opening of the message the builder sends on the user's behalf when the

@@ -53,13 +53,14 @@
       "swapCanvasesForImages": "function (root: HTMLElement) => Promise<() => void>"
     },
     "./time-axis": {
-      "applyTimeAxisDefaults": "const OptionPreprocessor"
+      "applyTimeAxisDefaults": "const OptionPreprocessor",
+      "OptionPreprocessor": "export type OptionPreprocessor = Parameters<typeof registerPreprocessor>[0];"
     },
     "./chat": {
-      "CHAT_UI_THROTTLE_MS": "const 50"
+      "CHAT_UI_THROTTLE_MS": "const number"
     },
     "./pages/manifest": {
-      "UI_ROUTES": "const RouteManifest"
+      "UI_ROUTES": "value"
     }
   }
 }

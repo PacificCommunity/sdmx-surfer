@@ -16,7 +16,8 @@
 
 import type { registerPreprocessor } from "echarts/core";
 
-type OptionPreprocessor = Parameters<typeof registerPreprocessor>[0];
+/** ECharts' option preprocessor, what `registerPreprocessor` takes: it edits each option in place before rendering. */
+export type OptionPreprocessor = Parameters<typeof registerPreprocessor>[0];
 type UnitOption = Parameters<OptionPreprocessor>[0];
 
 const DAY_MS = 24 * 60 * 60 * 1000;

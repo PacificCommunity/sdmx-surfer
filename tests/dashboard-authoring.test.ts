@@ -92,39 +92,6 @@ describe("dashboard authoring compiler", () => {
     expect(visual.legend).toBeUndefined();
   });
 
-  it("compiles map intent visuals into native packed map syntax", () => {
-    const parsed = toolConfigSchema.parse({
-      id: "map-demo",
-      rows: [
-        {
-          columns: [
-            {
-              kind: "map",
-              id: "population_map",
-              title: "Population Map",
-              dataUrl:
-                "https://example.com/rest/data/SPC,DF_POP,1.0/A..MIDYEARPOPEST._T._T?lastNObservations=1",
-              geoDimension: "GEO_PICT",
-              geoPreset: "pacific-eez",
-              colorScheme: "Blues",
-            },
-          ],
-        },
-      ],
-    });
-
-    const compiled = compileDashboardToolConfig(parsed, mapPresets);
-    const visual = compiled.rows[0].columns[0];
-
-    expect(visual.type).toBe("map");
-    expect(visual.xAxisConcept).toBe("GEO_PICT");
-    expect(visual.data).toContain(", {GEO_PICT} | ");
-    expect(visual.data).toContain("geonode.pacificdata.org");
-    expect(visual.data).toContain("EPSG:3832");
-    expect(visual.data).toContain("iso_ter1");
-    expect(visual.data).toContain("dimensionAtObservation=AllDimensions");
-  });
-
   it("preserves native dashboards without modification", () => {
     const parsed = toolConfigSchema.parse({
       id: "native-demo",

@@ -5,7 +5,6 @@ import { GENERATED_HEADER } from "@sdmx-surfer/core/internal/cli/routes";
 import { appStyles, routeManifests } from "@sdmx-surfer/core/internal/routes/app-routes";
 import { readSource } from "./helpers/source-imports";
 import { resolveImport } from "./helpers/module-resolution";
-import { ROUTES as PDH_ROUTES } from "../surfer.routes";
 import { ROUTES as REFERENCE_ROUTES } from "../apps/reference/surfer.routes";
 import {
   baselineFile,
@@ -14,10 +13,9 @@ import {
   namedEntries,
   packageExports,
   PACKAGES,
-  type ApiBaseline,
-  type EntryCategory,
-  type PackageName,
 } from "../scripts/api-surface";
+import type { ApiBaseline, ApiSurface, EntryCategory, PackageName } from "../scripts/api-surface";
+import type { AppRoutes } from "@sdmx-surfer/core/routes";
 
 // What the packages publish, and who may import what (scripts/api-surface.ts
 // names the categories). Three records hold it together:
@@ -40,6 +38,7 @@ const OPERATIONS: Record<string, string> = {
   "@sdmx-surfer/core/internal/coverage/csv": "build-coverage",
   "@sdmx-surfer/core/internal/coverage/roles": "build-coverage",
   "@sdmx-surfer/core/internal/coverage/types": "build-coverage",
+  "@sdmx-surfer/core/internal/env": "build-coverage, smoke-gateway, survey-sdmx-json-versions",
   "@sdmx-surfer/core/internal/embedding-model": "build-index",
   "@sdmx-surfer/core/internal/extra-options": "migrate-extra-options",
   "@sdmx-surfer/core/internal/mcp-connection": "build-index",
@@ -49,6 +48,12 @@ const OPERATIONS: Record<string, string> = {
 };
 
 const ROOT = process.cwd();
+
+// The PDH deployment and Country Snapshots are checked when present; the
+// package repository's release job runs this file without them.
+const PDH_ROUTES_FILE = join(ROOT, "surfer.routes.ts");
+const pdhRoutes: { ROUTES: AppRoutes } | null = existsSync(PDH_ROUTES_FILE) ? await import(PDH_ROUTES_FILE) : null;
+const SNAPSHOTS_SOURCE = join(ROOT, "packages/country-snapshots/src");
 
 // Not the PDH app's own code: the shared workspaces, tests, output, data.
 const NOT_APP = new Set([
@@ -67,9 +72,10 @@ function sourceFiles(dir: string, skip: ReadonlySet<string> = new Set()): string
 
 const generated = (file: string) => readFileSync(file, "utf8").startsWith(GENERATED_HEADER);
 
-const PDH_FILES = sourceFiles(ROOT, NOT_APP);
+// The PDH scripts move with the deployment, so they too are checked only with it.
+const PDH_FILES = pdhRoutes ? sourceFiles(ROOT, NOT_APP) : [];
 const REFERENCE_FILES = sourceFiles(join(ROOT, "apps/reference"));
-const SCRIPT_FILES = sourceFiles(join(ROOT, "scripts"));
+const SCRIPT_FILES = pdhRoutes ? sourceFiles(join(ROOT, "scripts")) : [];
 
 /**
  * The categories each consumer may import. An app's generated files import
@@ -78,15 +84,17 @@ const SCRIPT_FILES = sourceFiles(join(ROOT, "scripts"));
  * internal modules OPERATIONS lists.
  */
 const CONSUMERS: ReadonlyArray<{ name: string; files: string[]; allowed: readonly EntryCategory[] }> = [
-  { name: "Country Snapshots", files: sourceFiles(join(ROOT, "packages/country-snapshots/src")), allowed: ["supported", "framework"] },
-  { name: "the PDH app", files: PDH_FILES.filter((file) => !generated(file)), allowed: ["supported", "framework"] },
+  ...(existsSync(SNAPSHOTS_SOURCE)
+    ? [{ name: "Country Snapshots", files: sourceFiles(SNAPSHOTS_SOURCE), allowed: ["supported", "framework"] as const }]
+    : []),
+  ...(pdhRoutes ? [{ name: "the PDH app", files: PDH_FILES.filter((file) => !generated(file)), allowed: ["supported", "framework"] as const }] : []),
   { name: "the reference app", files: REFERENCE_FILES.filter((file) => !generated(file)), allowed: ["supported", "framework"] },
   {
     name: "the apps' generated files",
     files: [...PDH_FILES, ...REFERENCE_FILES].filter(generated),
     allowed: ["supported", "framework", "routes"],
   },
-  { name: "the PDH scripts", files: SCRIPT_FILES, allowed: ["supported", "internal"] },
+  ...(pdhRoutes ? [{ name: "the PDH scripts", files: SCRIPT_FILES, allowed: ["supported", "internal"] as const }] : []),
 ];
 
 const PACKAGE_SPECIFIER = /^@sdmx-surfer\/(core|ui|country-snapshots)(\/.*)?$/;
@@ -96,6 +104,7 @@ function specifierCategory(specifier: string): EntryCategory | null {
   const match = PACKAGE_SPECIFIER.exec(specifier);
   if (!match) return null;
   const name = match[1] as PackageName;
+  if (!PACKAGES.includes(name)) return null;
   const subpath = "." + (match[2] ?? "");
   const keys = Object.keys(packageExports(name));
   if (keys.includes(subpath)) return categoryOf(name, subpath);
@@ -132,8 +141,14 @@ function apiDifferences(recorded: ApiBaseline, current: ApiBaseline): string[] {
   return differences;
 }
 
+function packageSurface(surface: ApiSurface, name: PackageName): ApiBaseline {
+  const baseline = surface.packages.get(name);
+  if (!baseline) throw new Error("@sdmx-surfer/" + name + " is not in this checkout");
+  return baseline;
+}
+
 describe("the packages' interface", () => {
-  let surface: Record<PackageName, ApiBaseline>;
+  let surface: ApiSurface;
   beforeAll(() => {
     surface = computeApiSurface();
   }, 120_000);
@@ -143,8 +158,46 @@ describe("the packages' interface", () => {
   // `npm run api-baseline`.
   it.each(PACKAGES)("@sdmx-surfer/%s publishes exactly its reviewed baseline", (name) => {
     const recorded: ApiBaseline = JSON.parse(readFileSync(baselineFile(name), "utf8"));
-    expect(apiDifferences(recorded, surface[name])).toEqual([]);
+    expect(apiDifferences(recorded, packageSurface(surface, name))).toEqual([]);
   });
+
+  // The record names a local type rather than spelling it out, so it holds
+  // only while each such type is itself exported, and recorded, somewhere.
+  it("exports every type a supported entry's names refer to", () => {
+    expect(surface.unexported).toEqual([]);
+  });
+
+  // Breaking changes an adopter would hit and no in-tree code exercises:
+  // each must change the record. The edit happens in memory only.
+  it.each([
+    {
+      change: "a value re-exported as a type only",
+      file: "packages/core/src/entries/csrf.ts",
+      edit: (source: string) => source.replace("export { checkCsrf }", "export type { checkCsrf }"),
+      shows: "./csrf checkCsrf",
+    },
+    {
+      change: "a public class field renamed",
+      file: "packages/core/src/gateway-operations.ts",
+      edit: (source: string) =>
+        source.replace("  readonly tool: string;", "  readonly toolName: string;").replace("this.tool = tool;", "this.toolName = tool;"),
+      shows: "./gateway GatewayAnswerError",
+    },
+    {
+      change: "an optional field of an inferred type made required",
+      file: "packages/core/src/dashboard-authoring.ts",
+      edit: (source: string) => source.replace("colCount: z.number().optional(),", "colCount: z.number(),"),
+      shows: "./dashboard/authoring DashboardAuthoringConfig",
+    },
+  ])("records $change", ({ file, edit, shows }) => {
+    const target = join(ROOT, file);
+    const original = readFileSync(target, "utf8");
+    expect(edit(original)).not.toBe(original);
+    const edited = computeApiSurface((fileName) => (fileName === target ? edit(original) : undefined));
+    const changed = apiDifferences(packageSurface(surface, "core"), packageSurface(edited, "core"))
+      .map((line) => /^changed (\S+ \S+):/.exec(line)?.[1]);
+    expect(changed).toContain(shows);
+  }, 60_000);
 
   it("reports an added, a removed and a changed name", () => {
     const recorded: ApiBaseline = { paths: { "./a": "supported" }, entries: { "./a": { kept: "const 1", gone: "const 2", typed: "const string" } } };
@@ -182,14 +235,14 @@ describe("the packages' interface", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("lists only operations a script still uses", () => {
+  it.runIf(pdhRoutes)("lists only operations a script still uses", () => {
     const used = new Set(SCRIPT_FILES.flatMap(packageImports));
     expect(Object.keys(OPERATIONS).filter((specifier) => !used.has(specifier))).toEqual([]);
   });
 
   // Wildcard and CSS paths carry no baseline: what they promise is that the
   // generated files' imports resolve.
-  const routes = [PDH_ROUTES, REFERENCE_ROUTES];
+  const routes = pdhRoutes ? [pdhRoutes.ROUTES, REFERENCE_ROUTES] : [REFERENCE_ROUTES];
 
   it("exports every route module the manifests list through a wildcard path", () => {
     const unresolved = routes

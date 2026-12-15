@@ -5,10 +5,14 @@
 
 import { writeFileSync } from "node:fs";
 import { relative } from "node:path";
-import { baselineFile, computeApiSurface, formatBaseline, PACKAGES } from "./api-surface";
+import { baselineFile, computeApiSurface, formatBaseline } from "./api-surface";
 
-const surface = computeApiSurface();
-for (const name of PACKAGES) {
-  writeFileSync(baselineFile(name), formatBaseline(surface[name]));
+const { packages, unexported } = computeApiSurface();
+for (const [name, baseline] of packages) {
+  writeFileSync(baselineFile(name), formatBaseline(baseline));
   console.log("wrote " + relative(process.cwd(), baselineFile(name)));
 }
+// The record names these types without recording them; export each from
+// the entry that uses it (tests/package-interface.test.ts fails until then).
+for (const line of unexported) console.warn("not exported: " + line);
+if (unexported.length > 0) process.exitCode = 1;
