@@ -72,7 +72,7 @@ scripts/packed-install.sh [reference] [pdh] [consumer]   # install the packed pa
 (cd apps/reference && npm run build)  # the reference app; dev, build and surfer work the same there
 npx drizzle-kit generate             # new migration from packages/core/src/db/schema.ts (no npm script)
 ```
-Country Snapshots regeneration must run in this order: `npm run import:country-snapshots`, then `npx tsx scripts/generate-dataflow-dimensions.ts` (it reads the catalogue the import writes), then `npm run consolidate:country-snapshots` (it skips flows without dimensions), then `npm run augment:country-snapshot-types`. Re-running import wipes consolidation.
+Country Snapshots regeneration must run in this order: `npm run import:country-snapshots`, then `npm run generate:dataflow-dimensions` (it reads the catalogue the import writes), then `npm run consolidate:country-snapshots` (it skips flows without dimensions), then `npm run augment:country-snapshot-types`. Re-running import wipes consolidation.
 
 Ops scripts that hit the real DB or external services:
 - `npm run surfer -- db status|migrate`: pending migrations (exit 1 while any is pending), apply them

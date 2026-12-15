@@ -46,8 +46,8 @@
     },
     "./export": {
       "ExportBrand": "export interface ExportBrand { productName: string; theme: BrandThemeColors; }",
-      "exportToHtml": "function (element: HTMLElement, config: SDMXDashboardConfig, { productName, theme: { colors } }: ExportBrand) => Promise<void>",
-      "exportToHtmlLive": "function (config: SDMXDashboardConfig, { productName, theme: { colors } }: ExportBrand) => void",
+      "exportToHtml": "function (element: HTMLElement, config: SDMXDashboardConfig, brand: ExportBrand) => Promise<void>",
+      "exportToHtmlLive": "function (config: SDMXDashboardConfig, brand: ExportBrand) => void",
       "exportToJson": "function (config: SDMXDashboardConfig) => void",
       "exportToPdf": "function (element: HTMLElement, config: SDMXDashboardConfig, brand: ExportBrand) => Promise<void>",
       "swapCanvasesForImages": "function (root: HTMLElement) => Promise<() => void>"

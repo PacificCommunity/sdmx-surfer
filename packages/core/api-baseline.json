@@ -91,7 +91,8 @@
       "checkCsrf": "function (req: Request, options?: { strict?: boolean; }) => Response | null"
     },
     "./login-redirect": {
-      "loginPathWithCallback": "function (callbackPath: string) => string"
+      "loginPathWithCallback": "function (callbackPath: string) => string",
+      "safeCallbackPath": "function (raw: string | null | undefined) => string"
     },
     "./dashboard/types": {
       "SDMXComponentType": "export type SDMXComponentType = \"line\" | \"bar\" | \"column\" | \"pie\" | \"lollipop\" | \"treemap\" | \"value\" | \"drilldown\" | \"note\" | \"map\" | \"table\";",
@@ -122,7 +123,6 @@
     "./gateway": {
       "CodeUsageAnswer": "export type CodeUsageAnswer = { readonly [x: string]: unknown; readonly dataflows_with_data: readonly { readonly [x: string]: unknown; readonly dataflow_id: string; }[]; };",
       "CodeUsageRequest": "export interface CodeUsageRequest extends ProviderScopedRequest { readonly code: string; readonly dimension_id: string; }",
-      "DataAvailabilityAnswer": "export type DataAvailabilityAnswer = { readonly [x: string]: unknown; };",
       "DataflowRequest": "export interface DataflowRequest extends ProviderScopedRequest { readonly dataflow_id: string; }",
       "DataflowsAnswer": "export type DataflowsAnswer = { readonly [x: string]: unknown; readonly dataflows: readonly { readonly [x: string]: unknown; readonly id: string; readonly name: string; }[]; readonly pagination: { readonly [x: string]: unknown; readonly has_more: boolean; }; };",
       "DataflowStructureAnswer": "export type DataflowStructureAnswer = { readonly [x: string]: unknown; readonly dataflow: { readonly [x: string]: unknown; readonly id: string; readonly name: string; }; readonly structure: { readonly [x: string]: unknown; readonly id: string; readonly key_template: string; readonly dimensions: readonly { readonly [x: string]: unknown; readonly id: string; readonly type: string; }[]; readonly attributes: readonly unknown[]; readonly measure?: string | null | undefined; }; };",
@@ -130,7 +130,7 @@
       "DimensionCodesAnswer": "export type DimensionCodesAnswer = { readonly [x: string]: unknown; readonly codes: readonly { readonly [x: string]: unknown; readonly id: string; readonly name: string; }[]; };",
       "DimensionCodesRequest": "export interface DimensionCodesRequest extends DataflowRequest { readonly dimension_id: string; }",
       "EndpointsAnswer": "export type EndpointsAnswer = { readonly [x: string]: unknown; readonly endpoints: readonly { readonly [x: string]: unknown; readonly key?: string | null | undefined; readonly base_url?: string | undefined; }[]; };",
-      "Gateway": "export interface Gateway { listDataflows(request: ListDataflowsRequest): Promise<DataflowsAnswer>; getDataflowStructure(request: DataflowRequest): Promise<DataflowStructureAnswer>; getDimensionCodes(request: DimensionCodesRequest): Promise<DimensionCodesAnswer>; getDataAvailability(request: DataflowRequest): Promise<DataAvailabilityAnswer>; findCodeUsageAcrossDataflows(request: CodeUsageRequest): Promise<CodeUsageAnswer>; getStructureDiagram(request: StructureDiagramRequest): Promise<StructureDiagramAnswer>; getReferenceMetadata(request: ReferenceMetadataRequest): Promise<ReferenceMetadataAnswer>; getMetadataAttribute(request: MetadataAttributeRequest): Promise<MetadataAttributeAnswer>; probeDataUrl(request: ProbeRequest): Promise<ProbeAnswer>; listAvailableEndpoints(): Promise<EndpointsAnswer>; }",
+      "Gateway": "export interface Gateway { listDataflows(request: ListDataflowsRequest): Promise<DataflowsAnswer>; getDataflowStructure(request: DataflowRequest): Promise<DataflowStructureAnswer>; getDimensionCodes(request: DimensionCodesRequest): Promise<DimensionCodesAnswer>; findCodeUsageAcrossDataflows(request: CodeUsageRequest): Promise<CodeUsageAnswer>; getStructureDiagram(request: StructureDiagramRequest): Promise<StructureDiagramAnswer>; getReferenceMetadata(request: ReferenceMetadataRequest): Promise<ReferenceMetadataAnswer>; getMetadataAttribute(request: MetadataAttributeRequest): Promise<MetadataAttributeAnswer>; probeDataUrl(request: ProbeRequest): Promise<ProbeAnswer>; listAvailableEndpoints(): Promise<EndpointsAnswer>; }",
       "GatewayAnswerError": "export class GatewayAnswerError extends Error { readonly tool: string; constructor(tool: string, problems: readonly string[]); }",
       "LIST_PAGE_SIZE": "const number",
       "ListDataflowsRequest": "export interface ListDataflowsRequest extends ProviderScopedRequest { readonly limit: number; readonly offset: number; readonly keywords?: string; }",

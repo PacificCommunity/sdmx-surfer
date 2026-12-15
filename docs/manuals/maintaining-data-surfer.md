@@ -271,7 +271,7 @@ breaking change for adopters once published.
   generated).
 - Regenerating the content runs in this order:
   `npm run import:country-snapshots`, then
-  `npx tsx scripts/generate-dataflow-dimensions.ts`, then
+  `npm run generate:dataflow-dimensions`, then
   `npm run consolidate:country-snapshots`, then
   `npm run augment:country-snapshot-types`. The dimensions script reads the
   catalogue the import writes, and consolidation skips any flow without

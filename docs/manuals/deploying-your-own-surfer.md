@@ -106,13 +106,12 @@ What you have:
 
 | File | Yours to edit? |
 |---|---|
-| `profile/index.ts` | yes: your organisation, provider, words (section 5) |
-| `profile/agent.ts` | yes: what the agent should know about your data (section 6) |
+| `surfer.config.ts` | yes: your profile: organisation, provider, words (section 5) |
+| `surfer.agent.ts` | yes: what the agent should know about your data (section 6) |
 | `app/globals.css` | rarely: the palette goes in the profile (section 7); this file holds only what the profile has no setting for |
 | `app/layout.tsx` | rarely: metadata and global CSS imports |
 | `surfer.routes.ts` | when you add an extension or a public asset (section 8) |
 | `surfer.stack.ts` | rarely: the services in code, when a variable cannot choose them (section 10) |
-| `surfer.config.ts`, `surfer.agent.ts` | no: they hand your profiles to Surfer |
 | `next.config.ts` | rarely: `withSurfer()` adds Surfer's settings to yours |
 | `app/**` route files, `proxy.ts`, `instrumentation-client.ts`, `app/surfer.css`, the `tsconfig.json` paths listed under its `surfer.generatedPaths` | **no**: written by `npx surfer routes sync` |
 | `vercel.json` | only on Vercel: the region and the retention cron; delete it elsewhere |
@@ -120,7 +119,7 @@ What you have:
 
 ## 5. Your profile
 
-`profile/index.ts` calls `defineProfile`. You give what is yours; every
+`surfer.config.ts` exports `profile`, built with `defineProfile`. You give what is yours; every
 section you leave out takes a neutral default. Required: the organisation's
 name and email signature, the product's name, the default provider and its
 data portal, the example title shown when publishing, and the home page's
@@ -128,8 +127,9 @@ quick-start cards.
 
 ```ts
 import { defineProfile } from "@sdmx-surfer/core/profile/define";
+import type { SurferProfile } from "@sdmx-surfer/core/profile/define";
 
-export const statecProfile = defineProfile({
+export const profile: SurferProfile = defineProfile({
   org: {
     name: "STATEC",
     shortName: "STATEC",
@@ -160,9 +160,7 @@ export const statecProfile = defineProfile({
 });
 ```
 
-`profile/index.ts` must export what `surfer.config.ts` imports. Either keep
-the template's name (`export const referenceProfile = …`) or rename it in
-both files.
+Surfer imports the export by name: keep it `profile`.
 
 What each section does, and its default when omitted:
 
@@ -189,7 +187,7 @@ builders are SPC's (section 13).
 
 ## 6. Your agent profile
 
-`profile/agent.ts` calls `defineAgentProfile`. It adds to the system prompt
+`surfer.agent.ts` exports `agentProfile`, built with `defineAgentProfile`. It adds to the system prompt
 what is specific to your data: conventions (how your dataflow ids, keys and
 codes work) and at least one example dashboard. The identity and the
 generic rules are core's.
@@ -206,6 +204,7 @@ probe_data_url(endpoint="STATEC", dataflow_id="DF_B1101", filters={})
 ```ts
 import { defineAgentProfile } from "@sdmx-surfer/core/profile/define";
 import type { DashboardAuthoringConfig } from "@sdmx-surfer/core/dashboard/authoring";
+import type { SurferAgentProfile } from "@sdmx-surfer/core/profile/define";
 
 const STATEC_CONVENTIONS = `## SDMx Conventions for the default provider (STATEC)
 - STATEC's LUSTAT holds about 900 dataflows, all owned by agency LU1, with ids like DF_B1101.
@@ -236,7 +235,7 @@ const POPULATION: DashboardAuthoringConfig = {
   ],
 };
 
-export const statecAgentProfile = defineAgentProfile({
+export const agentProfile: SurferAgentProfile = defineAgentProfile({
   conventions: [STATEC_CONVENTIONS],
   examples: [{ label: "Line chart of the population", config: POPULATION }],
 });
@@ -703,9 +702,14 @@ Domains, or use `surfer users add|admin|list`.
 **On any Node host.** `npm run build && npm start` runs the server
 (`PORT` sets its port). Run it behind your reverse proxy with TLS, and give
 the proxy a request timeout of at least 300 seconds: chat turns can run for
-minutes. On the server, run every `surfer` command in production mode, so it
-reads the same env files as the running app (section 9); its first line says
-which mode and files it used. Once a day, run the retention purge:
+minutes. The app takes the client address for rate limits and sign-in
+throttling from the first `X-Forwarded-For` entry, so the proxy must
+overwrite that header with the address it saw (nginx:
+`proxy_set_header X-Forwarded-For $remote_addr;`), never append to it, or a
+client can pick its own address. On the server, run every `surfer` command
+in production mode, so it reads the same env files as the running app
+(section 9); its first line says which mode and files it used. Once a day,
+run the retention purge:
 
 ```bash
 NODE_ENV=production npx surfer retention run   # e.g. from cron or a systemd timer, in the app's directory
@@ -799,7 +803,7 @@ export const ROUTES: AppRoutes = {
   },
 };
 
-// profile/index.ts
+// surfer.config.ts, in defineProfile({ … })
 plugins: [MY_EXTENSION.plugin],
 ```
 

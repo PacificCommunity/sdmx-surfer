@@ -1,9 +1,6 @@
 # Technical Reference — Data Surfer
 
-**Version:** 0.2.1 (Pilot Deployment)
-**Last updated:** April 2026
-
-> Current-state note: for the implemented route model, access rights, publication model, and public/private data boundaries, read `docs/current-architecture.md` first. This file covers lower-level technical internals (module-by-module reference, schemas, patches, deployment) and should be read alongside the current-architecture doc, not instead of it.
+> Current-state note: for the implemented route model, access rights, publication model, and public/private data boundaries, read `docs/current-architecture.md` first. This file covers lower-level technical internals (module-by-module reference, schemas, deployment) and should be read alongside the current-architecture doc, not instead of it.
 
 ---
 
@@ -54,27 +51,27 @@ The AI agent produces **JSON configs, not code**. The preferred output is the si
 
 | Layer | Technology | Version |
 |-------|-----------|---------|
-| Framework | Next.js (App Router) | 16.2.1 |
-| Runtime | React | 19.2.4 |
-| Language | TypeScript | 5.9.3 |
-| AI | AI SDK (`ai`, `@ai-sdk/anthropic`, `@ai-sdk/google`, `@ai-sdk/openai`, `@ai-sdk/mcp`, `@ai-sdk/react`) | 6.0.134 |
-| LLM (default) | Gemini 3 Flash (free tier) | gemini-3-flash-preview |
-| LLM (BYOK) | Anthropic, OpenAI, Google | user-configurable |
+| Framework | Next.js (App Router) | ^16.2 |
+| Runtime | React | ^19.2 |
+| Language | TypeScript | ^5.9 |
+| AI | AI SDK (`ai`, `@ai-sdk/anthropic`, `@ai-sdk/google`, `@ai-sdk/openai`, `@ai-sdk/mistral`, `@ai-sdk/gateway`, `@ai-sdk/mcp`, `@ai-sdk/react`) | ai ^7.1 |
+| LLM (platform) | `PLATFORM_MODEL`, else the model gateway's default (§10) | |
+| LLM (BYOK) | Anthropic, OpenAI, Google, Mistral | user-configurable |
 | MCP | HTTP transport to gateway | configurable via `MCP_GATEWAY_URL` |
-| Dashboard | sdmx-dashboard-components | ^1.0.0 |
-| Charts | ECharts | ^6.1.0 |
-| Auth | NextAuth v4 with Resend magic links | 4.24.13 |
-| Database | Vercel Postgres (Neon) + Drizzle ORM | 0.10.0 / 0.45.1 |
-| Styling | Tailwind CSS v4 + custom CSS properties | 4.2.2 |
-| Embeddings | granite-embedding-small-r2 via ONNX Runtime | @huggingface/transformers 3.8.1 |
-| Export | html2canvas + jsPDF | 1.4.1 / 4.2.1 |
-| Markdown | react-markdown | 10.1.0 |
+| Dashboard | sdmx-dashboard-components | 1.0.0 |
+| Charts | ECharts | ^6.1 |
+| Auth | Auth.js (`next-auth` v5): magic links, passwords, Google, Microsoft Entra ID, GitHub | ^5.0.0-beta |
+| Database | Postgres (Neon over HTTP, or any Postgres through a `pg` pool) + Drizzle ORM | drizzle-orm ^0.45 |
+| Styling | Tailwind CSS v4 + custom CSS properties | ^4.2 |
+| Embeddings | Google `gemini-embedding-001` | |
+| Export | html2canvas-pro + jsPDF | ^2.0 / ^4.2 |
+| Markdown | react-markdown | ^10.1 |
 
 ### Why these choices
 
 - **AI SDK v7** over LangChain/LangGraph: single-language stack (TypeScript throughout), native streaming to React, first-class MCP client support, Anthropic prompt caching built in.
-- **Gemini 3 Flash as free-tier default**: provides a zero-cost entry point for authenticated users without a BYOK key. Users who add their own Anthropic, OpenAI, or Google API key immediately unlock their preferred model.
-- **NextAuth v4** over Auth.js v5: v4 is stable and battle-tested. The App Router compatibility shim (`{ GET, POST }` from the handler) works cleanly. v5 migration can follow once it reaches GA.
+- **Platform model plus BYOK**: authenticated users without a key of their own run on the platform model, within the deployment's caps; users who add their own Anthropic, OpenAI, Google or Mistral key can pick the models it serves.
+- **Auth.js v5**: one `NextAuth()` call gives the route handlers, `auth()` for server code and the edge-safe proxy (`packages/core/src/auth.config.ts`).
 - **Drizzle ORM**: lightweight, type-safe, no runtime overhead. Neon's HTTP driver on Neon, a `pg` pool on any other Postgres (`packages/core/src/db/connection.ts`, chosen by `packages/core/src/stack.ts`).
 - **Next.js 16 App Router**: server-side API route for the agent loop (keeps API keys server-side), client-side rendering for the dashboard (SDMXDashboard fetches data from .Stat directly).
 - **Tailwind v4**: CSS-first approach with `@theme` blocks for design tokens — no JavaScript config file needed.
@@ -92,7 +89,7 @@ The core server-side module. Handles POST requests from the chat client.
 2. Parse request body (Zod-validated `{ messages, previewError?, modelOverride? }`)
 3. Read `x-session-id` header for logging
 4. Resolve model via `getModelForUser(userId, modelOverride)` from `packages/core/src/model-router.ts`
-5. Connect to MCP gateway (per-request client via `createMCPClient`)
+5. Take the gateway's tools from the shared MCP client (`gatewayTools()` in `packages/core/src/chat-turn.ts`, over `sharedMcpTools()`)
 6. Convert UI messages to model messages via `convertToModelMessages()`
 7. Extract Tier 2 knowledge from conversation history
 8. Build system prompt (Tier 1 static + Tier 2 dynamic + optional preview repair context)
@@ -101,7 +98,7 @@ The core server-side module. Handles POST requests from the chat client.
 
 **Key mechanisms:**
 
-- **Per-request MCP client:** Each request creates a fresh `MCPClient` instance via `createMCPClient`. The client is closed in `onEnd` (or on error). This is safe for multi-user because there is no shared module-level singleton.
+- **Shared MCP client:** the gateway's tools come from one client per server process (`packages/core/src/mcp-client.ts`). The gateway is stateless and every call names its endpoint, so nothing user-specific lives in the client.
 - **`update_dashboard` tool:** Custom tool intercepted by the agent loop (not forwarded to MCP). Accepts either a simplified authoring config or a native config. `applyDashboardToolConfig()` (`packages/core/src/dashboard-tool.ts`) compiles the authoring config to native, refuses it when it breaks the deployment's data and link rules, strips markup and non-presentation options, and adds the dataflow names, before it is returned in the tool output for the client to extract. Every assistant uses this one rule: the builder's route wraps it with its event and usage bookkeeping, and an extension's assistant takes the whole tool from `createUpdateDashboardTool(deployment)` (public as `@sdmx-surfer/core/dashboard/authoring`; Country Snapshots does).
 - **`get_indicator_coverage` tool:** App-defined, SPC only. Input `{ dataflow_id?, indicator?, country?, year_from?, year_to? }`; answers from `models/dataflow-coverage.json` through `queryCoverage()` in `packages/core/src/coverage/query.ts`. Shapes: one indicator in one flow (per area); a flow's indicators (± one area); every flow carrying an indicator code, via an inverted index built when the artifact loads (unknown codes fall back to a code/label text search and return candidates); or the flows with data for one area. Areas read `"2000-2005,2010 (12)"` (years with data, then observations). Output is capped by `COVERAGE_LIMITS` (40 indicators per flow, 15 flows per indicator, per-area detail for the biggest 4).
 - **Step budget:** `stopWhen: isStepCount(25)` limits total steps. `prepareStep` at step 20+ injects an urgent system message telling the AI to emit a draft dashboard immediately. It goes right after the cached base system message, so a nudge step still reads the prompt cache. The nudge sits closer to the ceiling (5 steps of grace) because the post-2026-04-22 MCP workflow adds an explicit recovery step (`suggest_nonempty_queries`) per empty probe, so multi-panel dashboards need room for recoveries before the draft is forced.
@@ -141,14 +138,13 @@ The builder's preview panel. Its concerns live in their own modules:
 
 **Tabs:**
 - **Preview** — dynamic import of `SDMXDashboard` with error boundary and loading skeleton
-- **JSON** — syntax-highlighted editor with line numbers, edit/apply/reset workflow
+- **JSON** — CodeMirror editor (`JsonEditor`, `json-editor.tsx`) with a form editor alongside, edit/apply/reset workflow
 
 **Sub-components and hooks:**
 - `DashboardPreviewToolbar` (`dashboard-preview-toolbar.tsx`) — the view switch, undo/redo, Present, publish controls and the export menu
 - `DashboardErrorBoundary` — React error boundary catching render failures
-- `JsonEditor` — layered `pre` (highlighted) + `textarea` (editable) with synchronized scroll
-- `DashboardSkeleton` — shimmer animation matching the config's grid layout, shown by `useDashboardReveal()` (`packages/ui/src/lib/use-dashboard-reveal.ts`) until the library has drawn something, with the enter animation
-- `highlightJson()` — tokenizer producing colored spans for keys, strings, numbers, booleans
+- `JsonEditor` (`json-editor.tsx`) — `@uiw/react-codemirror` with the JSON language, loaded client-side only; Apply runs the edit through `prepareDashboardEdit()` and `validateDashboard()`
+- `DashboardSkeleton` (`dashboard-skeleton.tsx`) — shimmer animation matching the config's grid layout, shown by `useDashboardReveal()` (`packages/ui/src/lib/use-dashboard-reveal.ts`) until the library has drawn something, with the enter animation
 
 **Error handling** (`useRenderErrorReports()`, `packages/ui/src/lib/use-render-error-reports.ts`):
 - The library reports each visual's status (`onVisualRender`, `onRenderComplete`) with a typed `SDMXRenderError` code on failure; `packages/core/src/render-error-hints.ts` adds the repair hint
@@ -160,29 +156,26 @@ The builder's preview panel. Its concerns live in their own modules:
 ### `packages/ui/src/components/chat-panel.tsx` — Chat Interface
 
 - Message list with auto-scroll
-- Suggestion buttons (Population, Trade, Health)
+- Suggestion buttons from the profile (`copy` suggestions, else the first home starters)
 - Textarea input with Enter-to-send (Shift+Enter for newline)
-- Streaming indicator (bouncing dots in secondary-container teal)
-- Error display for failed submissions
+- Streaming indicator and error display for failed submissions
 
 ### `packages/ui/src/components/message-bubble.tsx` — Message Rendering
 
-- **User messages:** ocean-gradient background, right-aligned
-- **AI messages:** secondary-container (#8aeff9) with avatar, "AI NAVIGATOR" label
-- **Tool call indicators:** labeled pills with pulse animation → checkmark on completion
-- **Markdown rendering:** custom `MarkdownContent` with table parser, code blocks, lists, links
+- User and assistant messages, the assistant's rendered as Markdown
+- **Tool call steps:** each gateway call shown with a readable label (`TOOL_LABELS`), in progress or done
 
 ### `packages/core/src/system-prompt.ts` — AI System Prompt
 
-~15K tokens total (with examples). Structured as:
+Core's prompt is generic; the deployment's agent profile (`surfer.agent.ts`) adds its provider conventions and example dashboards (`getSystemPrompt(deployment, agentProfile)`). Structured as:
 
 1. **Role definition** — "You are conversational and collaborative"
-2. **Conversation strategy** — propose first, build incrementally, ask when ambiguous, offer next steps, pacing rule (max 5-6 tool calls between user interactions)
-3. **Config schema documentation** — JSON structure with critical rules; documents the authoring schema (intent visuals) as the preferred output format
-4. **Probe workflow** — agent must call `probe_data_url` before emitting a dashboard; probe shape drives viz type guidance (e.g., single-observation → KPI, time-series → line chart, cross-section → bar/column)
-5. **Progressive discovery workflow** — list → structure → codes → build URL → probe → recover-if-empty (suggest_nonempty_queries) → update
-6. **SDMx conventions** — base URL, common dimensions, key syntax
-7. **Example configs** — three working dashboards (few-shot)
+2. **Conversation strategy** — propose first, build incrementally, ask when ambiguous, offer next steps, pacing rule
+3. **Config schema documentation** — the authoring schema (intent visuals) as the preferred output format
+4. **Probe workflow** — `probe_data_url` for every panel before emitting a dashboard; the probe's counts drive the visual choice (one observation → KPI, a time series → line chart, a cross-section → bar or map)
+5. **Progressive discovery workflow** — list → structure with availability → probe → recover-if-empty (`suggest_nonempty_queries`) → update
+6. **Provider conventions** — from the agent profile
+7. **Example configs** — from the agent profile (few-shot)
 8. **Tool instructions** — always use `update_dashboard`, handle errors
 
 ### `packages/core/src/types.ts` — TypeScript Types
@@ -198,18 +191,18 @@ Interfaces matching the `sdmx-dashboard-components` 1.0 contract at the app boun
 
 Dashboards saved under the 0.4.x library carry Highcharts-era `extraOptions`, which 1.0 (ECharts) ignores or, for arrays, appends as stray axes. `translateExtraOptions(extraOptions, type)` maps each key to its ECharts equivalent (axis keys move to the other axis for horizontal `bar`), keeps keys that are already ECharts, and drops and reports the rest; it never passes an array through except the colour list, and is idempotent. `translateDashboardExtraOptions(config)` applies it to every visual; `translateStoredSession(history, messages)` to every `config_history` entry and every `update_dashboard` tool output.
 
-It runs wherever a stored config enters the app: `rowToSessionData()` in `packages/core/src/session.ts` (builder and `/dashboard/[id]`), `GET /api/public/dashboards/[id]` (`/p/[id]` and forks), and the JSON editor's Apply. Dropped keys are logged with `console.warn`. `scripts/migrate-extra-options.mts` (`--inventory`, `--dry-run`, `--apply` with a backup table) rewrites the stored rows once.
+It runs wherever a stored config enters the app: `rowToSessionData()` in `packages/ui/src/lib/session-client.ts` (builder and `/dashboard/[id]`), `GET /api/public/dashboards/[id]` (`/p/[id]` and forks), and the JSON editor's Apply. Dropped keys are logged with `console.warn`. `scripts/migrate-extra-options.mts` (`--inventory`, `--dry-run`, `--apply` with a backup table) rewrites the stored rows once.
 
-### `packages/core/src/session.ts` — Session Client
+### `packages/ui/src/lib/session-client.ts` — Session Client
 
-Database-backed session management (replaced the old localStorage implementation). All operations call the `/api/sessions` REST API routes:
+Browser client for the `/api/sessions` REST API:
 - `saveSession()` — POST to create if the session is not yet known locally, otherwise PUT to update
 - `loadSession(id?)` — GET by id, or GET list and return the most recent
 - `listSessions()` — GET `/api/sessions`, returns `SessionSummary[]`
 - `deleteSession(id)` — DELETE `/api/sessions/[id]`
 - Session ID: 16-char hex from `crypto.getRandomValues`
 
-The `SessionData` interface now includes publication metadata (`publishedAt`, `publicTitle`, `publicDescription`, `authorDisplayName`) in addition to the session editing state. The storage backend switched from `localStorage` to PostgreSQL.
+`SessionData` carries the editing state (messages, config history and its pointer) and the publication metadata (`publishedAt`, `publicTitle`, `publicDescription`, `authorDisplayName`).
 
 ### `packages/core/src/model-router.ts` — Model Resolution
 
@@ -221,11 +214,10 @@ AES-256-GCM encryption for BYOK API keys at rest. See [Section 11](#11-byok-key-
 
 ### `packages/core/src/csrf.ts` — CSRF Protection
 
-Origin-header check for mutating API routes:
-- Reads the `Origin` header from the incoming request
-- Compares against `new URL(NEXTAUTH_URL).origin`
+Origin-header check for mutating API routes (`checkCsrf(req, { strict? })`):
+- Compares the `Origin` header against the origin of `AUTH_URL` (or its alias `NEXTAUTH_URL`; `http://localhost:3000` when neither is set)
 - Returns `null` (OK) or a `Response` with status 403
-- Allows requests with no `Origin` (same-origin fetch, curl, server-side)
+- A request with no `Origin` passes unless the route asks for `strict`
 
 ### Gateway access: `gateway-operations.ts`, `mcp-client.ts`, `mcp-connection.ts`
 
@@ -234,9 +226,9 @@ Surfer's own gateway calls go through typed operations, one per tool it calls (`
 - `withGateway(providers, fn)` (`mcp-connection.ts`, public as `@sdmx-surfer/core/gateway`) — the operations for a script or command, on a connection of its own that is closed when `fn` completes; a call that fails in transport is retried once on a fresh connection
 - `mcpTransportConfig()` — the HTTP transport from `MCP_GATEWAY_URL`, `MCP_AUTH_TOKEN` and `MCP_GATEWAY_HEADERS`; internal
 
-### `packages/core/src/auth.ts` — NextAuth Configuration
+### `packages/core/src/auth.ts` — Auth.js Configuration
 
-NextAuth v4 configuration. See [Section 9](#9-authentication) for full details.
+Auth.js v5 configuration, with its edge-safe part in `auth.config.ts`. See [Section 9](#9-authentication) for full details.
 
 ### `packages/core/src/db/schema.ts` — Database Schema
 
@@ -272,37 +264,19 @@ Scans `ModelMessage[]` for MCP tool results:
 
 Formats as "Session Knowledge" markdown block (~200-500 tokens) appended to the system prompt. Tells the AI "do NOT re-query these."
 
-### `lib/dashboard-examples.ts` — Few-Shot Examples
-
-Three working dashboard configs using real .Stat URLs:
-1. Population bar chart (DF_POP_PROJ)
-2. Trade line chart (DF_IMTS, Fiji+Samoa+Tonga)
-3. KPI + column chart (3-column grid)
-
-All URLs include `dimensionAtObservation=AllDimensions`.
-
 ### `packages/ui/src/lib/export-dashboard.ts` — Export Functions
 
 Four export modes:
-- `exportToPdf()` — chart and map image swap, html2canvas at 2x, jsPDF
+- `exportToPdf()` — chart and map image swap, html2canvas-pro at 2x, jsPDF
 - `exportToHtml()` — captures live DOM innerHTML (charts and maps swapped for images) + inlined CSS from stylesheets
 - `exportToHtmlLive()` — esm.sh import maps for interactive re-rendering
 - `exportToJson()` — raw config download
 
-### `proxy.ts` — Auth Middleware
+### `proxy.ts` — Auth Proxy
 
-Next.js middleware (`withAuth`) protecting all routes except the public surfaces and static assets. Unauthenticated requests to protected routes are redirected to `/login`.
+The app's `proxy.ts` is written by `surfer routes sync` and re-exports `@sdmx-surfer/core/proxy` (`packages/core/src/proxy.ts`), the Auth.js `auth` function over the edge-safe `auth.config.ts`. A signed-out request for a page is redirected to `/login` with its path as the callback; API routes check sign-in themselves and answer 401.
 
-Matcher exclusions:
-
-- `/api/auth/**` — NextAuth endpoints
-- `/api/public/**` — public dashboard read API
-- `/_next/static`, `/_next/image`, `/favicon.ico`, `/models/**` — static assets and the ONNX model bundle
-- `/login` — sign-in page
-- `/gallery` — public listing of published dashboards
-- `/p/**` — public presentation view for published dashboards
-
-All other routes (including `/`, `/builder`, `/dashboard/[id]`, `/explore`, `/settings`, `/admin`, and the authenticated API routes under `/api/sessions`, `/api/chat`, `/api/admin`) require a signed-in session. See `docs/current-architecture.md` section 3 for the full access-rights model.
+Its matcher excludes static assets and the public paths the route manifests declare (sign-in, the gallery, `/p/[id]`, the public dashboard API, and the paths an app approves for its extensions). All other routes require a signed-in session. See `docs/current-architecture.md` section 3 for the full access-rights model.
 
 ### `packages/ui/src/pages/dashboard/[id]/page.tsx` — Private Presentation View
 
@@ -340,9 +314,9 @@ Walks a dashboard config and produces a flat `DataSource[]` list with per-compon
 
 Shared helpers that extract the current title and subtitle from either an authoring or native dashboard config, used by the private view, public view, and builder header to keep header text consistent across surfaces.
 
-### `packages/ui/src/lib/brand-theme.ts` — Design Tokens
+### `packages/ui/src/lib/brand-theme.ts` — Brand Values
 
-Oceanic Data-Scapes color palette and typography exports consumed by PDF export, HTML export, and other non-Tailwind render paths that need the brand tokens at runtime.
+The brand as values for contexts that cannot read the CSS tokens (the dashboard component theme, PDF and image export): fonts, the Google Fonts link, and `brandChartTheme(theme)`, which builds the chart theme from the profile's `brand.theme` colours.
 
 ### `packages/core/src/dataflow-names.ts` — Dataflow Name Cache
 
@@ -354,12 +328,13 @@ Semantic dataflow search for `/explore` and the agent's catalogue search, over `
 
 ### `packages/core/src/sanitize-messages.ts` — Message Sanitization
 
-Strips message fields that must not be echoed into system prompts or logs (e.g. raw tool-output payloads beyond configured size limits).
+`sanitizeToolInputs()` repairs tool-call inputs after a database round-trip (JSONB can return them stringified, null or undefined) before the messages reach `convertToModelMessages`; Anthropic requires `tool_use.input` to be an object.
 
 ### `packages/ui/src/pages/explore/page.tsx` and `packages/ui/src/pages/explore/[id]/page.tsx` — Data Catalogue
 
-- `/explore` — lists all dataflows from the MCP gateway with keyword search and country filter. Semantic search uses the granite-embedding-small-r2 ONNX model to rank results by query similarity. Each card carries a one-line coverage summary ("560 indicators · 25 areas · 1980–2026") when the coverage artifact has the flow.
+- `/explore` — lists all dataflows from the MCP gateway with keyword search and country filter. Semantic search embeds the query with Google `gemini-embedding-001` and ranks the index's embeddings by similarity. Each card carries a one-line coverage summary ("560 indicators · 25 areas · 1980–2026") when the coverage artifact has the flow.
 - `/explore/[id]` — drills into a single dataflow, showing dimensions, code lists, and data availability, plus an "Indicator coverage" section (`packages/ui/src/pages/explore/[id]/indicator-coverage.tsx`): a filterable indicator list sorted by observations and, for the selected indicator, an area × year grid shaded by observation count (countries first, then sub-national units, then aggregates; spans over 40 years grouped into aligned 2/5/10/20-year columns). Range-mode flows show each area's first–last year instead. Data comes from `/api/explore/[id]?coverage=1` and `?coverage=1&indicator=X`.
+- "Explore in Builder" opens the builder with a dataflow context the agent reads first; its text is built by `dataflowBuilderContext()` in `packages/core/src/dataflow-context.ts`, next to the system prompt, from the explored structure, the catalogue's categories and the availability.
 
 ### `packages/core/src/coverage/` — Indicator Coverage
 
@@ -380,16 +355,13 @@ Protected to users with `role === "admin"`. Features:
 ### `packages/ui/src/pages/settings/page.tsx` — User Settings
 
 BYOK key management per provider:
-- Add or update API keys for Anthropic, OpenAI, or Google
-- Keys are encrypted client-side–to–server and stored encrypted in `user_api_keys`
+- Add or update API keys for Anthropic, OpenAI, Google or Mistral (`OWN_KEY_PROVIDERS`)
+- Keys are encrypted on the server and stored in `user_api_keys` (§11)
 - Users can also set a model preference per provider
 
 ### `packages/ui/src/pages/login/page.tsx` — Login Page
 
-Magic link authentication flow:
-- Email input form that calls `/api/auth/signin/email`
-- After submission, shows a "Check your email" confirmation
-- In development (no `RESEND_API_KEY`), the magic link is printed to the server console
+Sign-in by email link, by password, or with Google, Microsoft or GitHub when those providers are configured. Magic links go through the deployment's email transport; with the development log transport, the link is printed to the server console.
 
 ---
 
@@ -409,18 +381,12 @@ The MCP tools are "dynamic" tools in AI SDK v7 terms — their schemas come from
 list_dataflows("population")
   → DF_POP_PROJ: "Population projections"
 
-get_dataflow_structure("DF_POP_PROJ")
-  → dimensions: FREQ, GEO_PICT, INDICATOR, SEX, AGE
+get_dataflow_structure("DF_POP_PROJ", include_availability=true)
+  → dimensions FREQ, GEO_PICT, INDICATOR, SEX, AGE, with the codes and years that have data
 
-get_dimension_codes("DF_POP_PROJ", "GEO_PICT")
-  → FJ, WS, TO, PG, ... (22 codes)
-
-build_data_url("DF_POP_PROJ", filters: {FREQ: "A", ...})
-  → https://stats-sdmx-disseminate.pacificdata.org/rest/data/DF_POP_PROJ/A..MIDYEARPOPEST._T._T?dimensionAtObservation=AllDimensions
-
-probe_data_url(url)
-  → { shape: "time-series", observationCount: 420, ... }
-  → viz type guidance: "use line chart; xAxis=TIME_PERIOD"
+probe_data_url(dataflow_id="DF_POP_PROJ", filters={FREQ: "A", ...})
+  → status "nonempty", observation_count, has_time_dimension, data_url
+  → time series: line chart, xAxis = TIME_PERIOD
 
 update_dashboard({ config: { id: "pop", rows: [...] } })
   → dashboard rendered in preview
@@ -443,14 +409,13 @@ update_dashboard({ config: { id: "pop", rows: [...] } })
 
 ## 5. Context Architecture (Three-Tier)
 
-### Tier 1: Cached System Prompt (~15K tokens)
+### Tier 1: Cached System Prompt
 
-Static content loaded once and cached via Anthropic's ephemeral prompt caching (active only for Anthropic BYOK users):
+Static content, cached via Anthropic's ephemeral prompt caching (active only for Anthropic models):
 - Dashboard config schema documentation (authoring schema + native schema)
 - Probe workflow instructions
 - Progressive discovery workflow instructions
-- SDMx conventions for SPC .Stat
-- Three example dashboard configs
+- The agent profile's provider conventions and example dashboard configs
 - Conversation strategy rules
 - Tool usage guidelines
 
@@ -480,7 +445,7 @@ This grows with the conversation. The large context windows of supported models 
 
 ## 6. Dashboard Config Schema
 
-The `update_dashboard` tool accepts either the **authoring schema** (preferred, see Section 7) or the **native config** format conforming to the `sdmx-dashboard-components` contract used by this app (`^0.4.6` dependency):
+The `update_dashboard` tool accepts either the **authoring schema** (preferred, see Section 7) or the **native config** format conforming to the `sdmx-dashboard-components` 1.0 contract:
 
 ```typescript
 {
@@ -514,8 +479,8 @@ The `update_dashboard` tool accepts either the **authoring schema** (preferred, 
 
 1. **`columns` not `colums`** — the library's TypeScript types have a typo (`colums`), but the compiled JavaScript expects `columns`
 2. **`dimensionAtObservation=AllDimensions`** must be appended to every data URL — the library's parser requires flat observations; the authoring compiler does this automatically via `ensureAllDimensions()`
-3. **`legend.concept` required for bar/column charts** — the library crashes with a null dereference if missing (patched but still recommended)
-4. **Data URLs from `build_data_url` only** — the AI must never construct URLs manually
+3. **`legend.concept` required for bar/column charts** — the chart needs a series dimension; without one the library reports `ERR_NO_SERIES_DIMENSION`
+4. **Data URLs from `probe_data_url` (or `build_data_url`) only** — the AI must never construct URLs manually
 
 ---
 
@@ -568,11 +533,11 @@ Chart options the compiler turns into native config: `axisTitle` (string or loca
 
 ### Probe-driven viz selection
 
-Before emitting a dashboard, the agent calls `probe_data_url` on each data URL. The probe result's `shape` field informs the recommended visualization:
-- `"single-observation"` → `kpi`
-- `"time-series"` → `line` chart with `xAxis: "TIME_PERIOD"`
-- `"cross-section"` → `bar` or `column` chart
-- `"multi-series"` → `line` chart with `seriesBy` set to the series dimension
+Before emitting a dashboard, the agent probes each panel with `probe_data_url`. The result's counts inform the visual:
+- one observation → `kpi`
+- several observations over more than three periods → `line` chart with `xAxis: "TIME_PERIOD"`
+- a geography without time variation → `bar` (with a second varying dimension), `map` or `pie`
+- no observations → `suggest_nonempty_queries`, never an empty panel
 
 ### Compiler behavior
 
@@ -589,14 +554,14 @@ Before emitting a dashboard, the agent calls `probe_data_url` on each data URL. 
 
 ```
 ┌────────────────────────────────────────────────────────┐
-│  Glass App Bar (glass-panel + shadow-ambient)          │
+│  App header                                            │
 │  [logo] [session title]         [model picker] [user]  │
 ├───────────────┬────────────────────────────────────────┤
 │               │                                        │
 │  Chat Panel   │  Dashboard Preview                     │
-│  420px fixed  │  flex-1                                │
-│  bg-surface-  │  bg-surface                            │
-│  low          │                                        │
+│  360px        │  flex-1                                │
+│  (420px 2xl)  │  bg-surface                            │
+│               │                                        │
 │               │  ┌──────────────────────────────────┐  │
 │  Messages     │  │  [Preview] [JSON] | Undo Redo    │  │
 │  + Markdown   │  │  [Live]           | [Export v]   │  │
@@ -621,41 +586,40 @@ useChat (messages, status, sendMessage)
     │                                              │     ├── JsonEditor
     │                                              │     └── Export dropdown
     │                                              │
-    │                                              └── session.saveSession() → /api/sessions
+    │                                              └── saveSession() → /api/sessions
     │
     ├── ChatPanel (messages, status, sendMessage)
     │
     └── Error feedback loop:
-          DashboardPreview.onError
-            → handlePreviewError
-              → forwardPreviewError (when status === "ready")
-                → sendMessage("[SYSTEM: error...]")
+          DashboardPreview render errors
+            → usePreviewRepair()
+              → a repair turn through ChatDispatchGate (once per error,
+                at most twice per dashboard; error text in `previewError`)
 ```
 
 ### Memo strategy
 
-`DashboardPreview` is wrapped in `React.memo` to prevent re-renders during chat streaming. All callback props (`onConfigEdit`, `onUndo`, `onRedo`, `onError`) are stabilized via refs with empty dependency arrays.
+`DashboardPreview` is wrapped in `React.memo` to prevent re-renders during chat streaming. Callback props are stabilized via refs.
 
 ---
 
 ## 9. Authentication
 
-The app uses **NextAuth v4** with an email magic link provider backed by **Resend** for transactional email delivery.
+The app uses **Auth.js v5** (`next-auth`) with these providers, configured in `packages/core/src/auth.ts`:
+
+- **Email link:** a custom `email`-type provider whose `sendMagicLink()` sends through the deployment's email transport (Resend, SMTP, or the development log)
+- **Password:** a Credentials provider checking an Argon2 hash (`password.ts`)
+- **Google, Microsoft Entra ID, GitHub:** each when its `AUTH_*_ID`/`_SECRET` pair is set
 
 ### Flow
 
-1. User visits any protected route → middleware (`proxy.ts`) redirects to `/login`
-2. User enters their email address
-3. NextAuth checks the email against the `allowed_emails` table via the `signIn` callback
-4. If allowed, NextAuth generates a one-time token and calls `sendMagicLink()`
-5. `sendMagicLink()` sends the link via the Resend SDK (or logs it to the console in development when `RESEND_API_KEY` is absent)
-6. User clicks the link → NextAuth verifies the token, creates or retrieves the user in `auth_users`, issues a JWT session cookie
-7. The JWT callback fetches `userId` and `role` from `auth_users` and stores them in the token
-8. The session callback copies `userId` and `role` into the session object for downstream use
+1. A signed-out request for a protected page → the proxy (`proxy.ts`) redirects to `/login`
+2. The user picks a method; the `signIn` callback applies the sign-up policy (invite allowlist, allowed domains, open sign-up providers) before any account is created
+3. The JWT callback stores `userId` and `role` from `auth_users` in the token; the session callback copies them into the session
 
 ### Session strategy
 
-JWT sessions (no database sessions table). `getServerSession(authOptions)` is called at the top of every protected API route handler via the `auth()` helper exported from `packages/core/src/auth.ts`.
+JWT sessions (no database sessions table), 7 days, refreshed daily. Protected API route handlers call `auth()` from `packages/core/src/auth.ts`.
 
 ### Role model
 
@@ -666,18 +630,9 @@ JWT sessions (no database sessions table). `getServerSession(authOptions)` is ca
 
 The role is stored in `auth_users.role` and propagated into every JWT/session token on sign-in.
 
-### Invite allowlist
+### Environment variables
 
-New users can only sign in if their email is in the `allowed_emails` table. Admins add emails via `/admin`. There is no self-registration.
-
-### Environment variables required
-
-| Variable | Purpose |
-|----------|---------|
-| `NEXTAUTH_URL` | Full URL of the deployed app (e.g., `https://dashboard.spc.int`) |
-| `NEXTAUTH_SECRET` | JWT signing secret (generate with `openssl rand -base64 32`) |
-| `RESEND_API_KEY` | Resend API key for magic link emails (optional in dev) |
-| `EMAIL_FROM` | From address for magic link emails (e.g., `noreply@spc.int`) |
+`AUTH_URL`, `AUTH_SECRET`, the provider pairs and the email transport's variables; each is described in `docs/environment-variables.md`.
 
 ---
 
@@ -761,7 +716,7 @@ A key that neither secret can read is flagged `unreadable` in Settings; requests
 
 ## 12. Session Management
 
-Sessions are persisted in PostgreSQL via the `dashboard_sessions` table. The `packages/core/src/session.ts` client talks to the `/api/sessions` REST API.
+Sessions are persisted in PostgreSQL via the `dashboard_sessions` table. The browser client in `packages/ui/src/lib/session-client.ts` talks to the `/api/sessions` REST API.
 
 ### `dashboard_sessions` table
 
@@ -809,8 +764,8 @@ All `/api/sessions/*` routes require authentication and scope queries to the aut
 
 ### Client behavior
 
-- `saveSession()` tries POST first for sessions not yet known client-side; if the session already exists it falls through to PUT
-- Network or server errors are silently swallowed — the same graceful-degradation approach as the former localStorage version
+- `saveSession()` POSTs a session not yet known client-side; a 409 (already exists) falls through to PUT
+- It returns whether the save succeeded and never throws; the builder shows the save state
 - Save is debounced at 1.5 seconds after the last change
 
 ---
@@ -894,6 +849,8 @@ The endpoint registry that powers the Source column and Data Explorer link gener
 4. `createRoot().render(createElement(SDMXDashboard, { config, lang: 'en' }))`
 5. Requires HTTP server (not `file://`) due to ES module import restrictions
 
+Both HTML exports share one document shell: the dashboard header (`.dashboard-header`), the export badge (`.export-badge`) and the fonts.
+
 ---
 
 ## 15. Error Handling Strategy
@@ -909,81 +866,38 @@ The library catches its own fetch and parse failures and reports them per visual
 ### Error feedback loop
 
 ```
-SDMXDashboard render error
-  → DashboardErrorBoundary.componentDidCatch()
-    → reportError(msg)
-
-OR
-
-Unhandled promise rejection (fetch failure)
-  → window.unhandledrejection handler
-    → reportError(msg)
-
-reportError(msg):
-  → deduplicate via Set
-  → debounce 2 seconds
-  → onError(allErrors.join("; "))
-    → handlePreviewError (builder page)
-      → wait for status === "ready"
-        → sendMessage("[SYSTEM: error: ...]")
-          → AI receives error, fixes config, calls update_dashboard again
+SDMXDashboard reports a failed visual (onVisualRender / onRenderComplete)
+  OR DashboardErrorBoundary.componentDidCatch()
+  OR window.unhandledrejection handler
+    → useRenderErrorReports(): deduplicate, debounce 2 seconds
+      → usePreviewRepair() (builder page)
+        → once the chat is idle and a model is selected, a repair turn
+          with the error in `previewError`
+          → AI fixes the config, calls update_dashboard again
 ```
-
-### Library patch
-
-`sdmx-dashboard-components` has a null dereference bug when `getActiveDimensions()` returns fewer dimensions than expected (e.g., single-dimension queries). The local patch file remains named `patches/sdmx-dashboard-components+0.4.5.patch`, but the dependency currently resolves from `^0.4.6` in this repo. The patch adds a null-guard that logs a warning and skips series construction instead of crashing.
 
 ---
 
 ## 16. Design System Implementation
 
-Based on the **Oceanic Data-Scapes** spec (`stitch_assets/stitch/oceanic_logic/DESIGN.md`).
+The **Pacific Data Hub visual identity** for PDH's app (`docs/pdh-visual-alignment.md`); core's neutral defaults for any other profile.
 
-### Color tokens
-
-| Token | Hex | Usage |
-|-------|-----|-------|
-| `primary` | #004467 | CTAs, primary elements (Deep Sea) |
-| `primary-container` | #005c8a | Gradient target |
-| `secondary` | #006970 | AI avatar, accents (Reef Teal) |
-| `secondary-container` | #8aeff9 | AI message bubbles |
-| `tertiary` | #244445 | Kelp accents |
-| `tertiary-fixed` | #c6e9e9 | Preview badge |
-| `surface` | #f7fafc | Base background |
-| `surface-low` | #f1f4f6 | Chat panel, sidebars |
-| `surface-card` | #ffffff | Cards, inputs |
-| `surface-high` | #e5e9eb | Active overlays, table headers |
-| `on-surface` | #181c1e | Primary text (never pure black) |
-| `outline-variant` | #c0c7d0 | Ghost borders at 20% opacity |
-
-### Typography
-
-| Class | Font | Size | Weight | Usage |
-|-------|------|------|--------|-------|
-| `type-display-lg` | Manrope | 3.5rem | 800 | Hero stats |
-| `type-headline-sm` | Manrope | 1.25rem | 700 | Section titles |
-| `type-label-md` | Inter | 0.6875rem | 700 uppercase | Badges, labels |
-| `type-body-sm` | Inter | 0.75rem | 400 | Data tables |
+The palette is set in the profile (`profile.brand.theme`): primary, secondary, tertiary and their containers, the surfaces, the text colours and the chart palette. The root layout writes them onto every page as CSS tokens, and charts, export and email read the same values through `brand-theme.ts`. An app's `globals.css` holds only the tokens the profile has no setting for; `surfer check` reports a palette token set there.
 
 ### Key rules
 
-- **No 1px borders:** Use tonal surface shifts (`bg-surface-low` vs `bg-surface`) or `ghost-border` (outline-variant at 20% opacity)
-- **Ambient shadow:** `0 12px 40px rgba(24,28,30,0.06)` for floating elements
-- **Glassmorphism:** `background: rgba(255,255,255,0.85); backdrop-filter: blur(20px)` for the app bar
-- **Ocean gradient:** `linear-gradient(135deg, #004467, #005c8a)` for primary CTAs (Send button, logo)
-- **Corner radius:** minimum `0.5rem`; pills use `border-radius: 9999px`
-- **Submerged overlay:** `surface-tint` (#146492) at 5% opacity for empty states
+- **Text:** never pure black
+- **Typography:** Inter for display and body; weights 400 to 800 only
+- **Corner radius:** minimum `0.5rem`; `--radius-md` is `0.75rem`
+- **Pattern:** around content, never under it (`components/brand-field.tsx` enforces it through `patternArea`)
 
 ---
 
 ## 17. Library Patches and Workarounds
 
-### sdmx-dashboard-components compatibility patch
+### sdmx-dashboard-components 1.0
 
-**Dependency:** `sdmx-dashboard-components@^0.4.6`  
-**Patch file:** `patches/sdmx-dashboard-components+0.4.5.patch`
-**Issue:** Null dereference when `getActiveDimensions()` returns fewer dimensions than expected for bar/column/lollipop/treemap charts.
-**Fix:** Added null-guard before `Y.values.sort(...)` — skips series construction with a console warning instead of crashing.
+No local patches: fixes the app needs are written up for upstream in `docs/sdmx-dashboard-components-improvements.md`.
 
 ### `columns` vs `colums` type mismatch
 
@@ -1005,48 +919,45 @@ The pilot deployment implements a full multi-user architecture. What was previou
 
 | Concern | Implementation |
 |---------|---------------|
-| Authentication | NextAuth v4 magic links; email allowlist enforced at sign-in |
+| Authentication | Auth.js v5: email links, passwords, Google, Microsoft Entra ID, GitHub; sign-up policy enforced at sign-in |
 | Session storage | PostgreSQL `dashboard_sessions`; all queries scoped to `user_id` |
 | Logging | PostgreSQL `usage_logs`; every row has `user_id` |
-| API keys | Platform Google key for free tier; BYOK per user, AES-256-GCM encrypted at rest |
-| Model selection | Per-user BYOK keys + UI model picker; falls back to free-tier Google |
-| MCP gateway | Per-request `MCPClient` (no shared singleton) |
+| API keys | Platform model through the model gateway; BYOK per user, AES-256-GCM encrypted at rest |
+| Model selection | Per-user BYOK keys + UI model picker; the platform model otherwise |
+| Usage caps | Daily turns, dashboard count and AI budget (`usage-caps.ts`, `rate_limit_counters`) |
+| MCP gateway | One shared `MCPClient` per server process; the gateway is stateless |
 | CSRF protection | Origin-header check on all mutating routes (`packages/core/src/csrf.ts`) |
-| Route protection | `proxy.ts` middleware redirects unauthenticated users to `/login` |
+| Route protection | `proxy.ts` redirects signed-out page requests to `/login` |
 
 ### Database schema summary
 
 ```
-auth_users            — user accounts (id, email, name, role, emailVerified)
-auth_accounts         — OAuth provider accounts (future use)
-auth_verification_tokens — NextAuth magic link tokens
-allowed_emails        — invite allowlist (email, invited_by)
-dashboard_sessions    — chat sessions (messages, config_history, user_id)
-usage_logs            — per-request AI usage (tokens, model, provider, user_id)
-user_api_keys         — BYOK keys (encrypted_key, provider, model_preference, user_id)
+auth_users               — user accounts (id, email, name, role, password hash)
+auth_accounts            — OAuth provider accounts
+auth_verification_tokens — magic link tokens
+auth_magic_link_refs     — magic link references
+auth_events              — sign-in and account events
+allowed_emails           — invite allowlist (email, invited_by)
+allowed_domains          — domains admitted to sign-up
+email_proofs             — inbound email proofs for sign-up
+dashboard_sessions       — chat sessions (messages, config_history, user_id)
+usage_logs               — per-request AI usage (tokens, model, provider, key_source, user_id)
+agent_events             — the builder's outcome reports
+rate_limit_counters      — usage caps and sign-in throttling
+user_api_keys            — BYOK keys (encrypted_key, provider, model_preference, user_id)
 ```
 
 ### Security properties
 
 | Threat | Mitigation |
 |--------|-----------|
-| Unauthenticated access | Middleware redirects all non-auth routes; API routes check `auth()` and return 401 |
-| Cross-user data access | DB queries always include `WHERE user_id = $userId`; 403 returned on mismatch |
+| Unauthenticated access | The proxy redirects signed-out page requests; API routes check `auth()` and return 401 |
+| Cross-user data access | DB queries always include `WHERE user_id = $userId`; another user's session answers 404 |
 | BYOK key exposure | AES-256-GCM encryption at rest; plaintext never written to DB or logs |
 | CSRF attacks | Origin-header check on all mutating API routes |
 | Prompt injection | System prompt instructs AI to produce only JSON configs; `update_dashboard` Zod schema validates output |
 | API key exposure | All AI API keys are server-side only; the API route is the sole proxy |
-| Session hijacking | HttpOnly JWT session cookies via NextAuth; session IDs are cryptographic random |
-
-### What remains for Phase 3
-
-- **SPC SSO integration** — currently using magic links; SPC OAuth 2.0 / SAML SSO would allow single sign-on with SPC credentials
-- **Rate limiting** — per-user token budgets and request throttling (currently no per-user limits)
-- **Institutional curation** — the public gallery exists; editorial review / featured-dashboard workflow does not
-- **Per-user MCP state** — the MCP gateway already supports per-session state; wiring this to user auth context is a future step
-- **Query whitelisting** — restricting which SDMx dataflows each user can access
-
-Public dashboards and the public gallery itself are no longer Phase 3 items — they are implemented and documented in `docs/current-architecture.md` (publication flow and gallery model).
+| Session hijacking | HttpOnly JWT session cookies via Auth.js; session IDs are cryptographic random |
 
 ---
 
@@ -1064,7 +975,7 @@ This section matches §2.1 of the SPC IT review (kept outside the public reposit
 | MCP gateway | Railway, Singapore (`asia-southeast1`), project `sdmx-mcp-gateway` | Docker image of the public `Baffelan/sdmx-mcp-gateway` repo; stateless. Exposes `/mcp` and requires `Authorization: Bearer $MCP_AUTH_TOKEN`, sent by `packages/core/src/mcp-client.ts` |
 | Email | Resend | Sign-in links from `surfer@sdmxsurfer.net`. The receiving domain `in.sdmxsurfer.net` serves the email-proof sign-up, built but switched off |
 | DNS | Hover | `sdmxsurfer.net` is the interim domain; the target is `surfer.pacificdata.org` |
-| Language models | Vercel AI Gateway (OpenAI, Anthropic, Google) | Same Vercel team; every request asks for zero data retention and no prompt training (`providerOptionsFor` in `packages/core/src/model-router.ts`) |
+| Language models | Vercel AI Gateway (OpenAI, Anthropic, Google) | Same Vercel team; every request asks for zero data retention (the Vercel gateway's provider options in `packages/core/src/model-gateways.ts`) |
 
 ### Vercel configuration
 
@@ -1124,12 +1035,9 @@ npm run build-coverage # refresh models/dataflow-coverage.json
 
 ## 20. Known Limitations
 
-1. **No rate limiting** — the agent loop has no per-user token budget or request throttling. A single user can consume unlimited tokens. Rate limiting is planned for Phase 3.
-2. **Mobile layout not responsive** — the 420px fixed chat sidebar breaks on small screens.
-3. **`sdmx-json-parser` throws on empty data** — "Series not found and observations empty" is caught by our `unhandledrejection` handler but still noisy in dev mode. Needs upstream fix.
-4. **PDF export may miss some styles** — `html2canvas` doesn't capture all CSS properties (e.g., backdrop-filter). Complex dashboards may look slightly different in PDF.
-5. **Live HTML export requires HTTP server** — ES module imports don't work from `file://` protocol.
-6. **Prompt caching only for Anthropic** — Gemini and OpenAI users pay full input token cost on every request turn, making long conversations proportionally more expensive.
-7. **No institutional curation of public dashboards** — sessions can be published to `/p/[id]` and appear in `/gallery`, but there is no editorial review, featured-status workflow, or moderation queue. Admins can inspect and unpublish via `/admin` but cannot promote/demote dashboards within the gallery.
-8. **ENCRYPTION_SECRET rotation is a two-step procedure.** Set `ENCRYPTION_SECRET_PREVIOUS`, then run `surfer api-keys reencrypt --apply` (§11). Rotating without the previous secret set makes stored BYOK keys unreadable; they are then flagged in Settings.
-9. **No undo/redo persistence across page loads** — the undo stack is in memory (React state); it is not serialized to the database session. Reloading the page clears the undo history (the latest config is preserved).
+1. **Mobile layout not responsive** — the fixed chat sidebar (360px, 420px on wide screens) breaks on small screens.
+2. **PDF export may miss some styles** — html2canvas-pro doesn't capture all CSS properties (e.g., backdrop-filter). Complex dashboards may look slightly different in PDF.
+3. **Live HTML export requires HTTP server** — ES module imports don't work from `file://` protocol.
+4. **Prompt caching only for Anthropic** — Gemini and OpenAI users pay full input token cost on every request turn, making long conversations proportionally more expensive.
+5. **No institutional curation of public dashboards** — sessions can be published to `/p/[id]` and appear in `/gallery`, but there is no editorial review, featured-status workflow, or moderation queue. Admins can inspect and unpublish via `/admin` but cannot promote/demote dashboards within the gallery.
+6. **ENCRYPTION_SECRET rotation is a two-step procedure.** Set `ENCRYPTION_SECRET_PREVIOUS`, then run `surfer api-keys reencrypt --apply` (§11). Rotating without the previous secret set makes stored BYOK keys unreadable; they are then flagged in Settings.

@@ -197,7 +197,7 @@ The parser appends `format=jsondata` to every data URL it fetches and sends no S
 
 The parser's reading code expects the v2.0 shape. The parser therefore requests, on every fetch, a format it cannot parse, and every up-to-date .Stat instance obliges. Data Surfer ships a dist-bundle patch normalising v1.0 responses into the v2.0 shape on read; without it the primary SPC endpoint fails. This was originally diagnosed as an SBS-side misbehaviour; the live verification shows the behaviour is uniform .Stat semantics and the request itself is the bug.
 
-A survey across all twelve providers configured in Data Surfer (2026-06-12, `scripts/survey-sdmx-json-versions.mts` in the sdmx-surfer repo) widens the blast radius:
+A survey across all twelve providers configured in Data Surfer (2026-06-12, a one-off script in the sdmx-surfer repo, since removed) widens the blast radius:
 
 | Provider(s) | Response to `format=jsondata` |
 |---|---|
