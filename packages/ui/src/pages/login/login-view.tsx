@@ -7,17 +7,12 @@ import Link from "next/link";
 import { AppFooter } from "../../components/app-footer";
 import { BrandField } from "../../components/brand-field";
 import type { OAuthProviderInfo } from "@sdmx-surfer/core/internal/oauth-providers";
-import { EmailProofPanel, type PasswordPolicy } from "./email-proof-panel";
+import { EmailProofPanel } from "./email-proof-panel";
+import type { PasswordPolicy } from "@sdmx-surfer/core/internal/password";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
+import { safeCallbackPath } from "@sdmx-surfer/core/login-redirect";
 import { profile } from "@sdmx-surfer/core/profile";
 import { ProductWordmark } from "../../components/product-wordmark";
-
-function getSafeCallbackUrl(rawCallbackUrl: string | null): string {
-  if (!rawCallbackUrl) return "/";
-  if (!rawCallbackUrl.startsWith("/")) return "/";
-  if (rawCallbackUrl.startsWith("//")) return "/";
-  return rawCallbackUrl;
-}
 
 type Mode = "magic" | "password" | "signup" | "reset";
 
@@ -41,7 +36,7 @@ function LoginForm({
   const router = useRouter();
   // Preserve callbackUrl from query params (e.g. from "Explore this" on a
   // published dashboard). Shared by the OAuth buttons and both form handlers.
-  const callbackUrl = getSafeCallbackUrl(searchParams.get("callbackUrl"));
+  const callbackUrl = safeCallbackPath(searchParams.get("callbackUrl"));
   const [mode, setMode] = useState<Mode>("magic");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

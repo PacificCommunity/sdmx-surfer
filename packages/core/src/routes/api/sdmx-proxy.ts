@@ -38,22 +38,19 @@ const KEYED_HOST_WINDOW_MS = 10 * 60 * 1000;
 // SDMx JSON for a dashboard panel is typically well under 1 MB.
 const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
 
-function logProxy(fields: Record<string, unknown>) {
-  console.info("sdmx-proxy " + JSON.stringify(fields));
-}
-
-function isAllowedDevOrigin(origin: string): boolean {
-  return (
-    origin.startsWith("http://localhost") ||
-    origin.startsWith("http://127.0.0.1")
-  );
+// Exact hostname match, so `http://localhost.evil.example` is not a dev origin,
+// and never in production, where a local origin means a forged header.
+function isAllowedDevOrigin(origin: URL): boolean {
+  if (process.env.NODE_ENV !== "development") return false;
+  return origin.hostname === "localhost" || origin.hostname === "127.0.0.1";
 }
 
 function hasBrowserContext(req: NextRequest): boolean {
   const candidate = req.headers.get("origin") || req.headers.get("referer");
   if (!candidate) return false;
   try {
-    const candidateOrigin = new URL(candidate).origin;
+    const candidateUrl = new URL(candidate);
+    const candidateOrigin = candidateUrl.origin;
     const requestOrigin = req.nextUrl.origin;
 
     if (candidateOrigin === requestOrigin) return true;
@@ -62,7 +59,7 @@ function hasBrowserContext(req: NextRequest): boolean {
     const configuredOrigin = appUrl ? new URL(appUrl).origin : null;
     if (configuredOrigin && candidateOrigin === configuredOrigin) return true;
 
-    if (isAllowedDevOrigin(candidateOrigin)) return true;
+    if (isAllowedDevOrigin(candidateUrl)) return true;
   } catch {
     return false;
   }
@@ -120,6 +117,20 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "path not allowed" }, { status: 403 });
   }
 
+  // JSON.stringify drops an undefined `error`, so success lines stay short.
+  const log = (status: number, error?: string) =>
+    console.info(
+      "sdmx-proxy " +
+        JSON.stringify({
+          host: parsed.host,
+          path: parsed.pathname,
+          reason: config.reason,
+          status,
+          ms: Date.now() - started,
+          error,
+        }),
+    );
+
   const outgoingHeaders: Record<string, string> = {
     Accept:
       req.headers.get("accept") ??
@@ -143,13 +154,7 @@ export async function GET(req: NextRequest) {
     if (ip) {
       const decision = await consumeRateLimit(keyedHostPolicy(parsed.host), ip);
       if (!decision.allowed) {
-        logProxy({
-          host: parsed.host,
-          path: parsed.pathname,
-          reason: config.reason,
-          status: 429,
-          ms: Date.now() - started,
-        });
+        log(429);
         return NextResponse.json(
           { error: "rate limited" },
           {
@@ -168,16 +173,15 @@ export async function GET(req: NextRequest) {
 
   let upstream: Response;
   try {
-    upstream = await fetch(parsed.toString(), { headers: outgoingHeaders });
-  } catch (err) {
-    logProxy({
-      host: parsed.host,
-      path: parsed.pathname,
-      reason: config.reason,
-      status: 502,
-      ms: Date.now() - started,
-      error: err instanceof Error ? err.message : String(err),
+    // fetch keeps custom headers across a cross-origin redirect (only
+    // Authorization and cookies are dropped), so following one would hand the
+    // subscription key to whatever host the upstream points at.
+    upstream = await fetch(parsed.toString(), {
+      headers: outgoingHeaders,
+      redirect: config.key ? "error" : "follow",
     });
+  } catch (err) {
+    log(502, err instanceof Error ? err.message : String(err));
     return NextResponse.json(
       { error: "upstream fetch failed" },
       { status: 502 },
@@ -199,14 +203,7 @@ export async function GET(req: NextRequest) {
       body = await readCappedBody(upstream.body, MAX_RESPONSE_BYTES);
     }
   } catch (err) {
-    logProxy({
-      host: parsed.host,
-      path: parsed.pathname,
-      reason: config.reason,
-      status: 502,
-      ms: Date.now() - started,
-      error: err instanceof Error ? err.message : String(err),
-    });
+    log(502, err instanceof Error ? err.message : String(err));
     return NextResponse.json(
       { error: "upstream fetch failed" },
       { status: 502 },
@@ -214,27 +211,14 @@ export async function GET(req: NextRequest) {
   }
 
   if (!body) {
-    logProxy({
-      host: parsed.host,
-      path: parsed.pathname,
-      reason: config.reason,
-      status: 502,
-      ms: Date.now() - started,
-      error: "upstream response too large",
-    });
+    log(502, "upstream response too large");
     return NextResponse.json(
       { error: "upstream response too large" },
       { status: 502 },
     );
   }
 
-  logProxy({
-    host: parsed.host,
-    path: parsed.pathname,
-    reason: config.reason,
-    status: upstream.status,
-    ms: Date.now() - started,
-  });
+  log(upstream.status);
 
   return new Response(body, {
     status: upstream.status,

@@ -237,4 +237,31 @@ describe("GET /api/sdmx-proxy", () => {
     }
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("refuses an Origin that only starts like localhost, and any local origin outside development", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    const fromOrigin = (origin: string) =>
+      new NextRequest(
+        "https://surfer.example/api/sdmx-proxy?url=" + encodeURIComponent(OECD_URL),
+        { headers: { origin } },
+      );
+
+    vi.stubEnv("NODE_ENV", "development");
+    expect((await GET(fromOrigin("http://localhost.evil.example"))).status).toBe(403);
+    expect((await GET(fromOrigin("http://localhost:3000"))).status).toBe(200);
+
+    vi.stubEnv("NODE_ENV", "production");
+    expect((await GET(fromOrigin("http://localhost:3000"))).status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("refuses redirects for key-bearing hosts so the key cannot follow one off-host", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await GET(proxyRequest(STATSNZ_URL));
+
+    expect(fetchMock.mock.calls[0][1].redirect).toBe("error");
+  });
 });
