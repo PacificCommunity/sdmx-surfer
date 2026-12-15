@@ -363,13 +363,61 @@ may change in a minor release.
 
 **Settings fixed at build.** The sign-in page and the root layout are
 rendered while the app builds, so what they read takes effect only after a
-rebuild and redeploy, not on a restart: the OAuth client ids (which sign-in
-buttons appear), email-proof sign-up (`INBOUND_EMAIL_DOMAIN`,
-`RESEND_WEBHOOK_SECRET`, `RESEND_RECEIVING_API_KEY`),
-`UNVERIFIED_SIGNUP_DOMAINS` and `BOT_PROTECTION`. Set them in the build
-environment too (on Vercel, environment variables apply to the next
-deployment). The brand is part of the app's files, so it changes with a
-build anyway.
+rebuild and redeploy, not on a restart:
+
+- the OAuth client ids (which sign-in buttons appear);
+- email-proof sign-up: `INBOUND_EMAIL_DOMAIN`, `RESEND_WEBHOOK_SECRET`, and
+  `RESEND_RECEIVING_API_KEY` or, when it is unset, `RESEND_API_KEY`;
+- `UNVERIFIED_SIGNUP_DOMAINS`;
+- the bot protection: `BOT_PROTECTION`, or, when it is unset, `VERCEL`
+  (Vercel sets it to `1`, which selects BotID).
+
+Set them in the build environment too (on Vercel, environment variables
+apply to the next deployment). The brand is part of the app's files, so it
+changes with a build anyway.
+
+To see whether a build agrees with the environment it runs in, run in the
+app's directory, with that environment:
+
+```bash
+NODE_ENV=production npx surfer check --built            # the build in .next
+NODE_ENV=production npx surfer check --built=<dir>      # a build elsewhere
+```
+
+It reads the sign-in page the build prerendered, which records the
+features it offers (the OAuth providers, email proof on or off, the
+unverified sign-up domains, and the bot protection's browser half) and never
+a secret's value, and lists each one the current environment would render
+differently. It exits 1 when there is a difference, or when the build is
+missing or older than this check.
+
+**Building an image without the email-proof secrets.** With one image per
+environment, enabling email proof needs `RESEND_WEBHOOK_SECRET` and
+`RESEND_RECEIVING_API_KEY` (or `RESEND_API_KEY`) present while `next build`
+runs, and these are secrets. Do not pass them as build arguments or `ENV`:
+both stay in the image's history. The sign-in page only checks that they are
+set and never uses their values while building, so either:
+
+- set non-empty placeholders for the build step only (for example
+  `RESEND_WEBHOOK_SECRET=set-at-runtime RESEND_RECEIVING_API_KEY=set-at-runtime npm run build`
+  inside the `RUN` instruction), and give the container the real values at
+  run time; the page then offers email proof and the server uses the real
+  values. If the real values are missing at run time, the page offers email
+  proof the server refuses, which `surfer check --built` reports; or
+- mount them as BuildKit secrets for the build step:
+
+  ```dockerfile
+  # syntax=docker/dockerfile:1
+  RUN --mount=type=secret,id=resend_webhook_secret,env=RESEND_WEBHOOK_SECRET \
+      --mount=type=secret,id=resend_receiving_api_key,env=RESEND_RECEIVING_API_KEY \
+      npm run build
+  ```
+
+  built with `docker build --secret id=resend_webhook_secret,env=RESEND_WEBHOOK_SECRET --secret id=resend_receiving_api_key,env=RESEND_RECEIVING_API_KEY .`.
+  The values are visible to that one step and are not written into any layer.
+
+`INBOUND_EMAIL_DOMAIN`, the OAuth client ids and `UNVERIFIED_SIGNUP_DOMAINS`
+are not secrets and can be ordinary build arguments.
 
 `NEXTAUTH_SECRET` and `NEXTAUTH_URL`, the Auth.js v4 names, are still read
 as aliases of `AUTH_SECRET` and `AUTH_URL`; `surfer check --env` warns when
@@ -400,15 +448,21 @@ through one of four routes:
 OpenAI-compatible server such as Azure OpenAI or a local model. The model
 picker offers only the models the route can serve. Users' own keys always go
 to the provider directly. Costs count against `AI_BUDGET_CAP_USD`: the
-gateway's reported cost when it gives one, else the model's list price.
+gateway's reported cost when it gives one (zero included; a negative or
+non-finite figure is ignored and logged), else the model's list price.
 The list price charges cache reads and writes at the provider's published
 cache rates, so a turn that reuses a cached prompt counts close to what the
 provider bills; input whose cache rate is not published, or a step whose
 usage does not split out cached input, counts at the full input rate. A
-model with neither a reported cost nor a list price has an unknown cost,
-which the cap cannot see: the usage log records no cost for it (a user's
-own key records none either, and its `key_source` is `byok`), and
-`surfer check --env` warns when the platform's models are in that case.
+step has an unknown cost when its model has neither a reported cost nor a
+list price, or when its usage is too incomplete or contradictory to price
+(no output count, or input that can be read neither from an uncached count
+nor from a total at least as large as its cached parts). The cap cannot see
+an unknown cost: the usage log adds no cost for that step (a turn with no
+known step records none; a user's own key records none either, and its
+`key_source` is `byok`), and the server log names it. `surfer check --env`
+warns when the platform's models have no list price, including on a gateway
+that reports cost, as the cap then relies on its report.
 
 ```bash
 npx surfer check --env   # prints the stack, lists missing variables; exit 1 if any is required
@@ -546,10 +600,11 @@ const litellmGateway: ModelGateway = {
     return litellm.chat(providerId + "/" + modelId);   // the proxy's model names
   },
   platformDefault: { provider: "anthropic", model: "claude-sonnet-5-5" },
-  // LiteLLM reports what it billed in a response header.
+  // LiteLLM reports what it billed in a response header. A missing or empty
+  // header is no report: the step is costed at list price.
   reportedCostUsd(step) {
-    const cost = Number(step.responseHeaders?.["x-litellm-response-cost"]);
-    return Number.isFinite(cost) ? cost : null;
+    const cost = step.responseHeaders?.["x-litellm-response-cost"]?.trim();
+    return cost ? Number(cost) : null;
   },
 };
 
@@ -562,8 +617,9 @@ platform default plus `offeredModels` when the gateway lists them (each
 catalogue. The server routes by the same list, and a choice it no longer
 serves is refused with a message to the user, never moved to another payer.
 `PLATFORM_MODEL`, when set, still overrides `platformDefault`. A step
-`reportedCostUsd` returns null for, and every step without it, is costed at
-the model's list price; the step it reads carries the provider and model the
+`reportedCostUsd` returns null for, or a figure that is negative or not a
+finite number, and every step without it, is costed at the model's list
+price; the step it reads carries the provider and model the
 platform chose and the response's headers. `providerOptions`, when given, is
 merged over core's per-provider fixes (Mistral's one tool call per step), so
 a gateway's own options do not drop them.
@@ -771,6 +827,14 @@ whoever reviews your app later; write it as you would explain it to them.
 So after installing or upgrading an extension, read what it asks to open
 before approving it. Whatever you approve, an extension can open only its
 own routes: a path that covers a core, UI or app route is refused anyway.
+
+An approval covers a path prefix, so an upgrade can add routes under a
+path you approved without asking again. To show you when it does, the
+`proxy.ts` that `surfer routes sync` writes lists, at its top, every path
+the sign-in proxy leaves open, by package, with your label for an
+extension's path and each route file under it. Review that list in the
+diff `routes sync` leaves after an upgrade: a new file under an approved
+path is a new route reachable without signing in.
 
 Then `npx surfer routes sync`. Inside the extension, import only the
 packages' named entry points (not `…/internal/…`); each exports a short,

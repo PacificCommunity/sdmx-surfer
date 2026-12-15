@@ -121,13 +121,17 @@ Client component managing the entire builder UI.
 - `messages` / `status` / `sendMessage` / `setMessages` — from `useChat`
 
 **Key patterns:**
-- **Stable transport:** `DefaultChatTransport` created once in a `useRef`, with `prepareSendMessagesRequest` reading session ID from a ref (avoids recreating transport on session change).
+- **Stable transport:** `DefaultChatTransport` created once in a `useRef`, with `prepareSendMessagesRequest` reading session ID from a ref (avoids recreating transport on session change). The body is built by `chatRequestBody()` (`packages/ui/src/lib/chat-dispatch.ts`) from the fields the turn was dispatched with plus the request's own.
 - **Config extraction:** `extractDashboardConfig()` (`packages/core/src/dashboard-messages.ts`) walks messages in reverse, finding the latest `update_dashboard` tool output with `state === "output-available"`.
 - **Preview config to the model:** every request carries `currentConfig`, the config at the undo pointer. `packages/core/src/routes/api/chat.ts` passes it to `currentDashboardContext()`, which adds a "Current Dashboard" block (config JSON quarantined) to the volatile system message unless the conversation already ends on that exact config. Without it, a forked dashboard or a reopened session whose config never came from an `update_dashboard` call is invisible to the agent. Configs over 100K characters are described, not included.
 - **Message sync:** `syncDashboardConfigIntoMessages()` patches the latest `update_dashboard` tool output when the user edits config manually via the JSON tab or undo/redo.
 - **Stable callbacks:** All callbacks passed to child components use refs internally to avoid breaking `React.memo` on `DashboardPreview`.
 - **Session persistence:** `useEffect` debounces saves to the DB via `/api/sessions` (1.5s) on every messages/config change.
-- **Model picker:** The picker lists the `modelOptions` from `GET /api/settings/keys` (platform options, then one per model a user's stored key serves). Each option has an opaque `id` and a `source` (`"platform"` or `"byok"`); the selected option's `{ source, provider, model }` is sent as `modelOverride` with every request in the `prepareSendMessagesRequest` body, letting users switch models per chat without restarting.
+- **Model picker:** The picker lists the `modelOptions` from `GET /api/settings/keys` (platform options, then one per model a user's stored key serves). Each option has an opaque `id` and a `source` (`"platform"` or `"byok"`); the selected option's `{ source, provider, model }` is sent as `modelOverride` with every request. Choosing another model starts a new session. A choice that drops off the list (its key was removed) stays selected and is shown as unavailable until the user picks another.
+- **Dispatch gate:** every turn starts in `ChatDispatchGate` (`packages/ui/src/lib/chat-dispatch.ts`), which holds the picker's options and choice and sends nothing until a model the server listed is selected, so who pays never depends on when the settings arrive. The gate fixes the turn's `modelOverride` (and, once, its `dataflowContext`) at dispatch and passes them to `sendMessage` as the request body.
+  - The prompt Home and Explore open the builder with (`?new=1&prompt=…&dfContext=…`) is queued in the gate and sent exactly once, with its dataflow context, as soon as a listed model is selected. Leaving the session first (New session, opening or deleting one, switching model) drops it.
+  - Typed messages and suggestions without a listed selection are refused before any request, and the composer shows why; automatic preview repairs wait (`repairMayGo`) until a model is selected and the chat is idle.
+  - While the options load with a prompt waiting, the chat column says so. When the settings route fails or lists no model, nothing is sent: the chat column explains and offers Retry, and the queued prompt goes after a successful retry.
 
 ### `packages/ui/src/components/dashboard-preview.tsx` — Preview + Editor
 
@@ -685,7 +689,7 @@ New users can only sign in if their email is in the `allowed_emails` table. Admi
 1. **Override with `source: "platform"`:** run on the platform if it offers the pair (the platform default, then the gateway's `offeredModels` when given, else core's catalogue, each only while the gateway's `problems` is empty); otherwise refuse.
 2. **Override with `source: "byok"`:** run on the user's stored key for that provider if the key serves that model and still decrypts; otherwise refuse. A refusal is `ModelUnavailableError`, which the chat route answers with 409 `{ error: "model_unavailable", message }` before any work, writing no usage row; the builder shows the message and reloads the options. A turn is never moved to another payer.
 3. **Override without `source`** (requests from before the field existed): the user's key for that provider if present, then the platform if it offers the pair, then the steps below.
-4. **No override:** the user's most recently updated BYOK key (`user_api_keys` ordered by `updated_at desc`) with its `model_preference` or the provider's default model.
+4. **No override:** the user's most recently updated BYOK key (`user_api_keys` ordered by `updated_at desc`) with its `model_preference` or the provider's default model. Steps 3 and 4 are kept only for older clients and other callers that send no choice; the builder always sends a sourced choice and sends nothing until it has one.
 5. **Platform default:** `stack.platformDefault` (`PLATFORM_MODEL`, else the gateway's `platformDefault`, else core's).
 
 ### Default models per provider
@@ -1089,7 +1093,7 @@ Nothing in core requires either. The services come from the app's `surfer.stack.
 |---|---|---|---|
 | Database | Neon over HTTP (`drizzle-orm/neon-http`) | any Postgres through a `pg` pool of 10 (`drizzle-orm/node-postgres`) | `DATABASE_DRIVER` (neon-http for a `*.neon.tech` host) |
 | Email | Resend | SMTP (`SMTP_URL`, nodemailer) | `EMAIL_TRANSPORT` (resend with `RESEND_API_KEY`, smtp with `SMTP_URL`, else the development log) |
-| Bot protection | Vercel BotID | off, or the stack's own | `BOT_PROTECTION` (vercel-botid when `VERCEL=1`); the browser half starts only where the server's meta says the protection has one, so a change needs no rebuild |
+| Bot protection | Vercel BotID | off, or the stack's own | `BOT_PROTECTION` (vercel-botid when `VERCEL=1`); the browser half starts only on pages carrying the meta the root layout renders, and the static pages, sign-in included, render it while the app builds, so a change needs a rebuild (`surfer check --built` shows a build that disagrees) |
 | Platform model | Vercel AI Gateway | OpenRouter (`OPENROUTER_API_KEY`), Cloudflare AI Gateway (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_GATEWAY_ID`, `CLOUDFLARE_AI_GATEWAY_TOKEN` plus the provider key), or the provider's API with its key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` with optional `OPENAI_BASE_URL`, `GOOGLE_AI_API_KEY`, `MISTRAL_API_KEY`); adapters in `model-gateways.ts` | `MODEL_GATEWAY`, `PLATFORM_MODEL` |
 | Retention cron | `vercel.json` | `npm run surfer -- retention run` once a day | |
 | Hosting | Vercel functions | `npm run build && npm start` behind a proxy with a ≥ 300 s timeout | |

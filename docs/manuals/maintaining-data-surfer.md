@@ -83,20 +83,27 @@ decides which services it runs on:
 |---|---|---|
 | Types, both apps | `npx tsc --noEmit -p .` and `(cd apps/reference && npx tsc --noEmit)` | every change |
 | Lint | `npm run lint` | every change |
-| Tests | `npm test` (vitest; one file: `npx vitest run tests/<name>.test.ts`) | every change |
+| Tests | `npm test` (vitest, everything, with the PDH app's modules; one file: `npx vitest run tests/<name>.test.ts`); `npm run test:packages` runs the package tests against the reference app, leaving out `tests/pdh` and `tests/country-snapshots` | every change |
 | Configuration and generated files | `npm run surfer -- check`, and the same in `apps/reference`; `-- check --env` also checks the environment, prints the stack and warns on old, deprecated or misspelt variable names | every change to routes, profiles, packages |
 | Plain Postgres | `TEST_DATABASE_URL=postgres://… npx vitest run tests/postgres.integration.test.ts`, then `TEST_DATABASE_URL=… npx vitest run --no-file-parallelism tests/user-accounts.test.ts tests/trainee-accounts.test.ts tests/api-key-rotation.test.ts`, on a throwaway database (the first drops its schemas; the rest migrate it, so none runs beside another) | changes to the database layer, migrations, accounts, the `surfer` commands |
 | Builds | `npm run build`, `(cd apps/reference && npm run build)` | before calling a branch ready; dev (Turbopack) and build (webpack) differ |
-| Packages as adopters get them | `scripts/packed-install.sh [reference] [pdh] [consumer]` (default: all three) | changes to exports, dependencies, CSS, the CLI, the plugin contract |
+| Packages as adopters get them | `scripts/packed-install.sh [reference] [pdh] [consumer]` (default: all three); `--upgrade-from <directory> --from-version <x.y.z> consumer` upgrades from a previous release (section 6) | changes to exports, dependencies, CSS, the CLI, the plugin contract |
 | Contrast | `python3 scripts/audit-contrast.py [app-dir]`, from the repository root; exits 1 on a pair below WCAG AA or when it checked nothing; CI runs it for both apps | colour changes |
 
 Locally, builds and the packed install are memory-hungry: run one at a time,
 under a cap, e.g. `systemd-run --user --scope -q -p MemoryMax=6G npm run build`,
 and give the packed install a disk path (`PACKED_INSTALL_DIR`), not a
 memory-backed `/tmp`. CI (`.github/workflows/ci.yml`, on pull requests and
-pushes to `main`, so not on a direct push to `dev`) runs lint, `surfer check`
-for both apps, tests, the PDH build, the packed install for both apps and
-the example consumer, and the database tests on a `postgres:16` service.
+pushes to `main`, so not on a direct push to `dev`) runs two layers. The
+package checks (`package-checks.yml`) run with the PDH app and Country
+Snapshots deleted (`scripts/drop-downstream.sh`): lint, the reference app's
+`surfer check` and contrast, `npm run test:packages`, the database tests on
+a `postgres:16` service, and the packed install of the reference app and
+the example consumer. Then, downstream, the PDH deployment: `surfer check`,
+contrast, `npm test`, the PDH build and the `pdh` packed install. A test
+about the PDH app or Country Snapshots goes in `tests/pdh` or
+`tests/country-snapshots`; a structural test that covers them lists them
+only when present (`tests/helpers/workspace.ts`).
 
 **The example consumer** (`examples/consumer/`) is what an outside adopter
 writes: a neutral app (`surfer.config.ts`, `surfer.agent.ts`,
@@ -126,12 +133,17 @@ same change, the way an adopter would have to.
   (`packages/core/src/env.ts`), which accept only the names
   `packages/core/src/environment-variables.ts` lists, so a new name is a
   type error until it has an entry there; the lint rule refuses
-  `process.env` anywhere else. The entry also needs a row in
+  `process.env`, and importing `node:process` or `process`, anywhere else.
+  The entry also needs a row in
   `docs/environment-variables.md` (and a line in `.env.example` when a
   deployment sets it); `tests/environment-variables.test.ts` fails without
   the row. Client code is the exception: Next puts a variable in the
   browser only when it is written literally as `process.env.NEXT_PUBLIC_…`,
-  which the lint rule allows; such a name still needs its entry.
+  which the lint rule allows; such a name still needs its entry. A
+  Country Snapshots setting is the extension's, not Surfer's: it goes in
+  `packages/country-snapshots/src/settings.ts`, the one file of the
+  extension the lint rule lets read the environment, with its row under
+  "Extensions' settings" in the same document.
 - After 1.0, renaming or removing an entry point or an environment variable
   is a major release. A variable's old name stays as an alias (registered
   with `status: "alias"`) until then; an entry point keeps no alias.
@@ -207,8 +219,10 @@ For the reference app's profile, import `../apps/reference/surfer.config`
    challenge that does not exist.
 5. `npm run surfer -- routes sync` here and in `apps/reference`; commit the
    generated files (the route file and `proxy.ts`, whose matcher carries the
-   `publicPaths`). Until then `surfer check` reports the file missing and
-   `tests/routes.test.ts` fails for each app.
+   `publicPaths`, and whose header lists the route files each public path
+   opens, so a route added under one shows in the diff). Until then
+   `surfer check` reports the file missing and the route tests fail for
+   each app (`tests/routes.test.ts`, `tests/pdh/routes.test.ts`).
 
 ### Add a data provider
 
@@ -238,9 +252,16 @@ a new subpath is a new entry file plus its line in `exports`, pointing at
 it. Then run `npm run api-baseline` and review the diff of
 `packages/<pkg>/api-baseline.json`: `tests/package-interface.test.ts` fails,
 listing each added, removed or changed name, until the record matches.
-Framework entries are listed in `FRAMEWORK_ENTRIES`
-(`scripts/api-surface.ts`); an internal module a PDH script starts using
-goes in the test's `OPERATIONS`. Removing or renaming a supported name is a
+The record says, for each name, whether it is something to call or only a
+type, and what it promises: interfaces and enums as written, classes by
+their public members, and type aliases over an inferred type (a zod schema's
+`z.infer`) spelled out. A type it names by name must be exported from a
+supported entry too, so that it is recorded as well; the test lists any
+that is not, and `npm run api-baseline` warns about it. Framework entries
+are listed in `FRAMEWORK_ENTRIES` (`scripts/api-surface.ts`) and recorded
+by name only, since what they promise follows Next.js and Auth.js; an
+internal module a PDH script starts using goes in the test's `OPERATIONS`.
+Removing or renaming a supported name, or narrowing what it accepts, is a
 breaking change for adopters once published.
 
 ### Work on Country Snapshots
@@ -269,9 +290,10 @@ breaking change for adopters once published.
 ### Change the database
 
 1. Edit `packages/core/src/db/schema.ts`.
-2. `npx drizzle-kit generate`, from the repository root (it reads
-   `.env.local` there), writes the migration into `packages/core/drizzle/`
-   (with `drizzle.config.ts` at the root). With no schema change it says
+2. `npx drizzle-kit generate`, from the repository root (it compares the
+   schema with the migrations already written, and needs no database),
+   writes the migration into `packages/core/drizzle/` (with
+   `drizzle.config.ts` at the root). With no schema change it says
    "No schema changes, nothing to migrate" and writes nothing.
 3. The driver is the stack's: `drizzle-orm/neon-http` on Neon, a `pg` pool
    elsewhere (`db/connection.ts`). Write for neon-http: no transactions;
@@ -424,17 +446,34 @@ and Country Snapshots are not published. Both packages are still
 `"private": true`, so nothing has been published yet; the first publish
 below is where that changes.
 
-**Release checks.** Run `scripts/packed-install.sh` from a clean checkout of
-the release commit (it packs the working tree, uncommitted changes
-included), for all three targets. Then check the upgrade an adopter makes:
-put the previous release's tarballs (`npm pack @sdmx-surfer/core@<previous>
-@sdmx-surfer/ui@<previous>`, plus that release's `@example/hello` if the
-plugin API changed since) in a directory and run
-`PACKED_INSTALL_FROM=<directory> scripts/packed-install.sh consumer`. It
-installs and syncs the example on the previous release, upgrades it to the
-new tarballs, and syncs twice; the second sync must change nothing. No
-release has been published yet, so the first release has no previous one
-to upgrade from.
+**Release checks.** The package checks (`.github/workflows/package-checks.yml`)
+are what a release must pass: they run with the PDH app and Country
+Snapshots deleted from the checkout (`scripts/drop-downstream.sh`), so they
+prove core and UI need neither: lint, the reference app's `surfer check` and
+contrast, the package tests (`npm run test:packages`, which runs everything
+outside `tests/pdh` and `tests/country-snapshots` against the reference
+app), the Postgres tests, and the packed install of the reference app and
+the example consumer. The PDH deployment and Country Snapshots are checked
+downstream, in `ci.yml`, against the same candidate: the whole suite, the
+PDH build and `scripts/packed-install.sh pdh`. Each packed-install target
+packs only what it installs.
+
+Run `scripts/packed-install.sh` from a clean checkout of the release commit
+(it packs the working tree, uncommitted changes included), for all three
+targets. Then check the upgrade an adopter makes: put the previous
+release's core and UI tarballs (`npm pack @sdmx-surfer/core@<previous>
+@sdmx-surfer/ui@<previous>`) in a directory, with that release's
+`@example/hello` if the current plugin's peer range does not admit the
+previous version, and run `scripts/packed-install.sh --upgrade-from
+<directory> --from-version <previous> consumer`. It refuses a directory
+missing either package or holding one at another version, then installs
+exactly those, checks the installed versions, syncs, upgrades to the new
+tarballs, checks the installed versions again, and syncs twice; the second
+sync must change nothing. The example plugin's peer range on core and UI is
+the current minor with a tilde (`~0.1.0`: a 0.x minor may break, so only
+its patch releases), a caret from 1.0.0 (`^1.0.0`); change it in a release
+that moves the minor (or, from 1.0.0, the major). No release has been
+published yet, so the first release has no previous one to upgrade from.
 
 **Versions.** `@sdmx-surfer/core` and `@sdmx-surfer/ui` are released
 together at matching versions; UI pins core to that exact version. Semver
@@ -476,10 +515,9 @@ The tag starts the workflow, which publishes only if every step passes:
   a package's own `LICENSE`, not the root's; copy it again whenever the
   root's changes). A package still `"private": true` stops it with a
   message saying so.
-- **Everything CI runs**, by calling `ci.yml`: lint, `surfer check` for both
-  apps, contrast, tests, the PDH build, the two Postgres tests and the
-  packed install, which builds the reference app, PDH and the example
-  consumer from the packed tarballs.
+- **The package checks**, by calling `package-checks.yml` (above), with
+  the PDH app and Country Snapshots absent. The PDH deployment's checks in
+  `ci.yml` are not a condition of publishing: PDH consumes a release.
 - **Publishing**, core first since UI depends on it, each with a provenance
   statement. Rerunning a failed workflow skips a package already on npm at
   that version, so a UI failure after core went out is fixed by rerunning
@@ -522,18 +560,27 @@ package's Settings → Trusted publishing → GitHub Actions: organisation
 environment `npm`, allowing `npm publish`), or with
 `npm trust github @sdmx-surfer/core --file publish.yml --repository
 PacificCommunity/sdmx-surfer --environment npm --allow-publish` and the
-same for `@sdmx-surfer/ui`. The workflow needs no change: npm tries
-trusted publishing first and falls back to the token. Once a release has
-gone out that way, delete the `NPM_TOKEN` secret, revoke the token, and
-set each package's Publishing access to "Require two-factor
-authentication and disallow tokens".
+same for `@sdmx-surfer/ui`. The workflow needs no change: it writes the
+token into npm's configuration only when the `NPM_TOKEN` secret is set,
+and uses trusted publishing otherwise. A token there takes precedence over
+trusted publishing (and, once expired, fails the publish with a 401), so
+the switch is deleting the `NPM_TOKEN` secret once the trusted publishers
+exist: the next release then goes out through trusted publishing. After it
+has, revoke the token and set each package's Publishing access to
+"Require two-factor authentication and disallow tokens".
 
 **When the repository moves** (phase C3, to `sdmx-surfer-core`), the
 packages move with it: update `repository`, `homepage` and `bugs` in both
 `package.json` files and the links in their READMEs. The release check
 compares `repository.url` with the repository the workflow runs in, and a
 trusted publisher cannot be edited, so delete each package's and add one
-naming the new repository.
+naming the new repository. The checks split along the line CI already
+draws: `package-checks.yml`, `vitest.packages.config.ts` and
+`scripts/packed-install.sh` (its `reference` and `consumer` targets) move
+with the packages, which drop `scripts/drop-downstream.sh` and its step;
+`ci.yml`'s PDH jobs, the `pdh` target, `tests/pdh`, `tests/country-snapshots`
+and the scripts that script lists stay with the PDH deployment, run
+against the candidate core and UI.
 
 ## 7. Invariants to keep
 
