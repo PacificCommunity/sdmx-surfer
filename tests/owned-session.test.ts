@@ -1,16 +1,18 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { convertToModelMessages } from "ai";
+import type { RecordedQuery } from "./helpers/recording-db";
 
 // The boundary a plugin uses to hand a dashboard to the builder, core's
 // side: core checks and stores the session (createOwnedSession), and the
 // builder opens it with its ordinary reader. Country Snapshots' fork route on
-// top of it is tests/country-snapshots/fork-session.test.ts. The database is
+// top of it is tests/country-snapshots/fork-route.test.ts. The database is
 // an in-memory table. Updates apply their `where` as the database would for
 // a conjunction of equalities.
 
 const store = vi.hoisted(() => ({
   rows: [] as Array<Record<string, unknown>>,
+  queries: [] as RecordedQuery[],
   failWrites: false,
   /** The columns each update matched on. */
   updateWheres: [] as string[][],
@@ -24,44 +26,30 @@ vi.mock("@sdmx-surfer/core/internal/auth", () => ({
 vi.mock("@sdmx-surfer/core/internal/db", async () => {
   const schema = await import("@sdmx-surfer/core/internal/db/schema");
   // vi.mock factories run before the file's static imports exist.
-  const { PgDialect } = await import("drizzle-orm/pg-core");
-  const dialect = new PgDialect();
-  const db = {
-    insert: () => ({
-      values: (row: Record<string, unknown>) => ({
-        returning: async () => {
-          if (store.failWrites) throw new Error("connection reset");
-          if (store.rows.some((stored) => stored.id === row.id)) {
-            throw new Error("duplicate key value violates unique constraint");
-          }
-          const stored = { id: "session-" + (store.rows.length + 1), created_at: new Date(), updated_at: new Date(), deleted_at: null, ...row };
-          store.rows.push(stored);
-          return [{ id: stored.id }];
-        },
-      }),
-    }),
-    update: () => ({
-      set: (values: Record<string, unknown>) => ({
-        where: (condition: Parameters<typeof dialect.sqlToQuery>[0]) => ({
-          returning: async () => {
-            const query = dialect.sqlToQuery(condition);
-            const equalities = [...query.sql.matchAll(/"(\w+)" = \$(\d+)/g)].map(([, column, n]) => ({ column, value: query.params[Number(n) - 1] }));
-            store.updateWheres.push(equalities.map(({ column }) => column));
-            const matched = store.rows.filter((row) => equalities.every(({ column, value }) => row[column] === value));
-            for (const row of matched) Object.assign(row, values);
-            return matched.map((row) => ({ id: row.id }));
-          },
-        }),
-      }),
-    }),
+  const { recordingDb, renderSql } = await import("./helpers/recording-db");
+  const db = recordingDb(store.queries, (query) => {
+    if (query.op === "insert") {
+      const row = query.values ?? {};
+      if (store.failWrites) throw new Error("connection reset");
+      if (store.rows.some((stored) => stored.id === row.id)) {
+        throw new Error("duplicate key value violates unique constraint");
+      }
+      const stored = { id: "session-" + (store.rows.length + 1), created_at: new Date(), updated_at: new Date(), deleted_at: null, ...row };
+      store.rows.push(stored);
+      return [{ id: stored.id }];
+    }
+    if (query.op === "update") {
+      const { sql, params } = renderSql(query.where);
+      const equalities = [...sql.matchAll(/"(\w+)" = \$(\d+)/g)].map(([, column, n]) => ({ column, value: params[Number(n) - 1] }));
+      store.updateWheres.push(equalities.map(({ column }) => column));
+      const matched = store.rows.filter((row) => equalities.every(({ column, value }) => row[column] === value));
+      for (const row of matched) Object.assign(row, query.set);
+      return matched.map((row) => ({ id: row.id }));
+    }
     // GET /api/sessions/[id] filters by id, owner and deletion; the table
     // holds one owner's rows, so the last inserted row stands for the match.
-    select: () => ({
-      from: () => ({
-        where: () => ({ limit: async () => store.rows.slice(-1) }),
-      }),
-    }),
-  };
+    return store.rows.slice(-1);
+  });
   return { ...schema, db };
 });
 

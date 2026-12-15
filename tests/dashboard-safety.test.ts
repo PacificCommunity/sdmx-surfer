@@ -9,6 +9,8 @@ import {
   visualReferenceProblems,
 } from "@sdmx-surfer/core/internal/dashboard-safety";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
+import { prepareStoredDashboard, UNAVAILABLE_PANEL_NOTE } from "@sdmx-surfer/core/internal/dashboard-preparation";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
 import { dataUrlRefusal } from "@sdmx-surfer/core/internal/gateway-request";
 import { filterMcpTools } from "@sdmx-surfer/core/internal/mcp-tool-policy";
 
@@ -148,6 +150,31 @@ describe("sanitizeDashboard", () => {
 
   it("tolerates a malformed stored config", () => {
     expect(sanitizeDashboard({ rows: "nope" })).toEqual({ config: { rows: "nope" }, droppedOptions: [] });
+  });
+});
+
+// The public read path's version is in route-security.test.ts; this holds the
+// panel's layout and the report the owner's pages show.
+describe("prepareStoredDashboard", () => {
+  it("replaces a panel on another host with a note in its place, and names it", () => {
+    const stored: SDMXDashboardConfig = {
+      id: "d",
+      rows: [{ columns: [{ id: "far", type: "line", xAxisConcept: "TIME_PERIOD", data: "https://evil.example/data/X", colSize: 6, title: { text: "Elsewhere" } }] }],
+    };
+    const { config, unavailable } = prepareStoredDashboard(stored, DEPLOYMENT);
+    expect(config.rows[0].columns[0]).toEqual({
+      id: "far",
+      type: "note",
+      colSize: 6,
+      title: { text: "Elsewhere" },
+      note: { text: UNAVAILABLE_PANEL_NOTE },
+    });
+    expect(unavailable).toEqual([{ id: "far", problems: [expect.stringContaining("evil.example")] }]);
+  });
+
+  it("leaves a malformed stored dashboard for the renderer to report rather than throwing", () => {
+    const malformed = { id: "d", rows: [{ columns: [null] }, {}] } as unknown as SDMXDashboardConfig;
+    expect(prepareStoredDashboard(malformed, DEPLOYMENT).unavailable).toEqual([]);
   });
 });
 

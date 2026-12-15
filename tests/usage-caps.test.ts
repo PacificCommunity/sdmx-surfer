@@ -1,118 +1,108 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderSql } from "./helpers/recording-db";
+import type { RecordedQuery } from "./helpers/recording-db";
 
-// One stable `where` mock so we can program each query's result.
-const { whereMock } = vi.hoisted(() => ({ whereMock: vi.fn() }));
+// Each query's WHERE is recorded and rendered, so the tests check the
+// predicate as well as what the caps make of the rows it returns.
+const mock = vi.hoisted(() => ({ result: [] as unknown[], queries: [] as RecordedQuery[] }));
 
-vi.mock("@sdmx-surfer/core/internal/db", () => ({
-  db: {
-    select: vi.fn(() => ({ from: vi.fn(() => ({ where: whereMock })) })),
-  },
-  usageLogs: {
-    id: "id",
-    user_id: "user_id",
-    cost_usd: "cost_usd",
-    created_at: "created_at",
-  },
-  dashboardSessions: {
-    id: "id",
-    user_id: "user_id",
-    published_at: "published_at",
-    deleted_at: "deleted_at",
-  },
-}));
+vi.mock("@sdmx-surfer/core/internal/db", async () => {
+  const schema = await import("@sdmx-surfer/core/internal/db/schema");
+  const { recordingDb } = await import("./helpers/recording-db");
+  return { ...schema, db: recordingDb(mock.queries, () => mock.result) };
+});
 
 import {
+  aiBudgetCapUsd,
+  checkDashboardQuota,
+  checkGlobalBudget,
   dailyTurnCap,
   maxDashboards,
-  aiBudgetCapUsd,
-  checkGlobalBudget,
   turnsInLastDay,
-  checkDashboardQuota,
 } from "@sdmx-surfer/core/internal/usage-caps";
 
-const ENV_KEYS = [
-  "OPEN_TIER_DAILY_TURNS",
-  "OPEN_TIER_MAX_DASHBOARDS",
-  "AI_BUDGET_CAP_USD",
-  "AI_BUDGET_EPOCH",
-];
+const ENV_KEYS = ["OPEN_TIER_DAILY_TURNS", "OPEN_TIER_MAX_DASHBOARDS", "AI_BUDGET_CAP_USD", "AI_BUDGET_EPOCH"];
+const NOW = new Date("2026-11-17T03:30:00.000Z");
 
 function rows(n: number) {
   return Array.from({ length: n }, (_, i) => ({ id: String(i) }));
 }
 
+function renderedWhere() {
+  expect(mock.queries).toHaveLength(1);
+  return renderSql(mock.queries[0].where);
+}
+
 beforeEach(() => {
-  vi.clearAllMocks();
+  mock.result = [];
+  mock.queries.length = 0;
   for (const k of ENV_KEYS) delete process.env[k];
+  vi.useFakeTimers({ now: NOW });
 });
 
-describe("usage-caps", () => {
-  describe("tunable limits from env", () => {
-    it("uses defaults when env is unset", () => {
-      expect(dailyTurnCap()).toBe(20);
-      expect(maxDashboards()).toBe(5);
-      expect(aiBudgetCapUsd()).toBe(1000);
-    });
+afterEach(() => {
+  vi.useRealTimers();
+});
 
-    it("reads valid overrides", () => {
-      process.env.OPEN_TIER_DAILY_TURNS = "50";
-      process.env.OPEN_TIER_MAX_DASHBOARDS = "3";
-      process.env.AI_BUDGET_CAP_USD = "250.5";
-      expect(dailyTurnCap()).toBe(50);
-      expect(maxDashboards()).toBe(3);
-      expect(aiBudgetCapUsd()).toBe(250.5);
-    });
-
-    it("falls back on invalid or non-positive values", () => {
-      process.env.OPEN_TIER_DAILY_TURNS = "0";
-      process.env.OPEN_TIER_MAX_DASHBOARDS = "-1";
-      process.env.AI_BUDGET_CAP_USD = "not-a-number";
-      expect(dailyTurnCap()).toBe(20);
-      expect(maxDashboards()).toBe(5);
-      expect(aiBudgetCapUsd()).toBe(1000);
-    });
+describe("tunable limits from env", () => {
+  it("uses defaults when env is unset", () => {
+    expect([dailyTurnCap(), maxDashboards(), aiBudgetCapUsd()]).toEqual([20, 5, 1000]);
   });
 
-  describe("checkGlobalBudget", () => {
-    it("allows when spend is under the cap", async () => {
-      process.env.AI_BUDGET_CAP_USD = "1000";
-      whereMock.mockResolvedValueOnce([{ total: "412.50" }]);
-      const r = await checkGlobalBudget();
-      expect(r).toEqual({ allowed: true, spentUsd: 412.5, capUsd: 1000 });
-    });
-
-    it("blocks when spend reaches the cap", async () => {
-      process.env.AI_BUDGET_CAP_USD = "1000";
-      whereMock.mockResolvedValueOnce([{ total: "1000.00" }]);
-      const r = await checkGlobalBudget();
-      expect(r.allowed).toBe(false);
-    });
-
-    it("treats an empty sum as zero spend", async () => {
-      whereMock.mockResolvedValueOnce([{ total: "0" }]);
-      const r = await checkGlobalBudget();
-      expect(r).toMatchObject({ allowed: true, spentUsd: 0 });
-    });
+  it("reads valid overrides", () => {
+    process.env.OPEN_TIER_DAILY_TURNS = "50";
+    process.env.OPEN_TIER_MAX_DASHBOARDS = "3";
+    process.env.AI_BUDGET_CAP_USD = "250.5";
+    expect([dailyTurnCap(), maxDashboards(), aiBudgetCapUsd()]).toEqual([50, 3, 250.5]);
   });
 
-  describe("turnsInLastDay", () => {
-    it("counts the person's usage rows of the last 24 hours", async () => {
-      whereMock.mockResolvedValueOnce(rows(19));
-      expect(await turnsInLastDay("u1")).toBe(19);
-    });
+  it("falls back on invalid or non-positive values", () => {
+    process.env.OPEN_TIER_DAILY_TURNS = "0";
+    process.env.OPEN_TIER_MAX_DASHBOARDS = "-1";
+    process.env.AI_BUDGET_CAP_USD = "not-a-number";
+    expect([dailyTurnCap(), maxDashboards(), aiBudgetCapUsd()]).toEqual([20, 5, 1000]);
+  });
+});
+
+describe("checkGlobalBudget", () => {
+  it.each([
+    ["412.50", { allowed: true, spentUsd: 412.5, capUsd: 1000 }],
+    ["1000.00", { allowed: false, spentUsd: 1000, capUsd: 1000 }],
+    ["0", { allowed: true, spentUsd: 0, capUsd: 1000 }],
+  ])("reads a spend of %s against the cap", async (total, expected) => {
+    mock.result = [{ total }];
+    expect(await checkGlobalBudget()).toEqual(expected);
+  });
+});
+
+describe("turnsInLastDay", () => {
+  it("counts the person's usage rows, deleted accounts included, of the last 24 hours", async () => {
+    mock.result = rows(19);
+    expect(await turnsInLastDay("u1")).toBe(19);
+    const { sql, params } = renderedWhere();
+    expect(sql).toContain('"usage_logs"."user_id" in (');
+    expect(sql).toContain("previous.deleted_email = (select me.email from auth_users me where me.id = $2::text)");
+    expect(sql).toMatch(/and "usage_logs"\."created_at" >= \$3\)$/);
+    expect(params).toEqual(["u1", "u1", "2026-11-16T03:30:00.000Z"]);
+  });
+});
+
+describe("checkDashboardQuota", () => {
+  const LIVE_PUBLISHED =
+    '"dashboard_sessions"."user_id" = $1 and "dashboard_sessions"."published_at" is not null and "dashboard_sessions"."deleted_at" is null';
+
+  it("counts the owner's live published dashboards and blocks at the cap", async () => {
+    mock.result = rows(5);
+    expect(await checkDashboardQuota("u1")).toEqual({ allowed: false, used: 5, cap: 5 });
+    expect(renderedWhere()).toMatchObject({ sql: "(" + LIVE_PUBLISHED + ")", params: ["u1"] });
   });
 
-  describe("checkDashboardQuota", () => {
-    it("blocks at the cap", async () => {
-      whereMock.mockResolvedValueOnce(rows(5));
-      const r = await checkDashboardQuota("u1");
-      expect(r).toEqual({ allowed: false, used: 5, cap: 5 });
-    });
-
-    it("allows below the cap (excluding the current session)", async () => {
-      whereMock.mockResolvedValueOnce(rows(4));
-      const r = await checkDashboardQuota("u1", "sess-current");
-      expect(r.allowed).toBe(true);
+  it("leaves out the session being re-published", async () => {
+    mock.result = rows(4);
+    expect(await checkDashboardQuota("u1", "sess-current")).toEqual({ allowed: true, used: 4, cap: 5 });
+    expect(renderedWhere()).toMatchObject({
+      sql: "(" + LIVE_PUBLISHED + ' and "dashboard_sessions"."id" <> $2)',
+      params: ["u1", "sess-current"],
     });
   });
 });

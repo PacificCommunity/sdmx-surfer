@@ -317,8 +317,11 @@ describe("platformKeySource", () => {
 });
 
 describe("platformGatewayCredits", () => {
-  function stubCredits(body: object) {
-    const fetchStub = vi.fn<typeof fetch>(async () => Response.json(body));
+  function stubCredits(body: object | Response | Error) {
+    const fetchStub = vi.fn<typeof fetch>(async () => {
+      if (body instanceof Error) throw body;
+      return body instanceof Response ? body : Response.json(body);
+    });
     vi.stubGlobal("fetch", fetchStub);
     return fetchStub;
   }
@@ -333,6 +336,22 @@ describe("platformGatewayCredits", () => {
       credits: { balanceUsd: 36.87718, totalUsedUsd: 288.12282 },
     });
     expect(String(fetchStub.mock.calls[0][0])).toBe("https://ai-gateway.vercel.sh/v1/credits");
+    expect(new Headers(fetchStub.mock.calls[0][1]?.headers).get("authorization")).toBe("Bearer v-key");
+  });
+
+  const vercel = { USE_AI_GATEWAY: "1", AI_GATEWAY_API_KEY: "v-key" };
+  const openrouter = { MODEL_GATEWAY: "openrouter", OPENROUTER_API_KEY: "or-key", OPENROUTER_MANAGEMENT_KEY: "m" };
+  it.each([
+    ["a non-numeric balance", vercel, { balance: "lots", total_used: "1" }],
+    ["an empty balance", vercel, { balance: "", total_used: "1" }],
+    ["a missing total_used", vercel, { balance: "1" }],
+    ["OpenRouter amounts outside data", openrouter, { total_credits: 1, total_usage: 0 }],
+    ["an HTTP error", vercel, new Response("nope", { status: 401 })],
+    ["a network failure", vercel, new Error("timeout")],
+  ])("shows the balance as unknown on %s", async (_label, env, body) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    stubCredits(body);
+    expect((await tile(env))?.credits).toBeNull();
   });
 
   it("shows OpenRouter's balance, read with the management key", async () => {

@@ -150,7 +150,7 @@ same change, the way an adopter would have to.
 - Does it store, log or send something new about a user? Check the
   invariants in section 7.
 - Does it change what the agent is told or can call? Check
-  `tests/system-prompt.test.ts`, `tests/mcp-tool-policy.test.ts`, and the
+  `tests/provider-scope.test.ts`, `tests/mcp-tool-policy.test.ts`, and the
   grounding rule (figures come only from data tools).
 - Does it add a dashboard source, link or option? It must pass
   `validateDashboard(input, deployment)` (new content) and
@@ -186,11 +186,8 @@ For the reference app's profile, import `../apps/reference/surfer.config`
    tsc also names any code or test that builds the section by hand (adding
    to `site` breaks `tests/training-access.test.ts`, which passes a `site`
    object to `traineeEmailDomain`).
-4. The reference fixture: `tests/fixtures/reference-profile.json` pins the
-   reference app's resolved profile, so `tests/profile-defaults.test.ts`
-   fails from step 2 until you add the field there.
-5. Read it where the binding rule allows, pass it on from there.
-6. Client components see only `ClientProfile`
+4. Read it where the binding rule allows, pass it on from there.
+5. Client components see only `ClientProfile`
    (`packages/ui/src/lib/client-profile.ts`): add the field there, and to
    `clientProfile()` below it, if a client component needs it.
 

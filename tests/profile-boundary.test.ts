@@ -1,22 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, relative, resolve } from "node:path";
 import { readSource } from "./helpers/source-imports";
+import { sourceFiles } from "./helpers/source-files";
 
 // Only surfer.config.ts and surfer.agent.ts choose an organisation profile;
 // core reads it through @sdmx-surfer/core/profile. Mirrors the rule in
 // eslint.config.mjs, which a lint run can skip but the test suite cannot.
 const ALLOWED = ["surfer.config.ts", "surfer.agent.ts", "profiles"];
-const SKIPPED_DIRS = new Set(["node_modules", "data", "patches", "stitch_assets", "models", "logs", "internal"]);
-
-function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    if (name.startsWith(".") || SKIPPED_DIRS.has(name)) return [];
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) return walk(full);
-    return /\.(ts|tsx|js|jsx|mjs)$/.test(name) && !name.endsWith(".d.ts") ? [full] : [];
-  });
-}
+const SKIPPED_DIRS = new Set(["data", "patches", "stitch_assets", "models", "logs", "internal"]);
 
 function importsProfiles(root: string, file: string): boolean {
   // Parsing every file in the repository takes seconds; a file that never
@@ -36,7 +28,7 @@ function importsProfiles(root: string, file: string): boolean {
 describe("profile boundary", () => {
   it("no file but surfer.config.ts and surfer.agent.ts imports from profiles/", () => {
     const root = process.cwd();
-    const violators = walk(root)
+    const violators = sourceFiles(root, { extensions: /\.(ts|tsx|js|jsx|mjs)$/, skip: SKIPPED_DIRS })
       .filter((file) => {
         const rel = relative(root, file).replace(/\\/g, "/");
         return !ALLOWED.some((p) => rel === p || rel.startsWith(p + "/"));

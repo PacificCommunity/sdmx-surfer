@@ -1,22 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderSql } from "./helpers/recording-db";
+import type { RecordedQuery } from "./helpers/recording-db";
 
-let mockCount = 0;
+const mock = vi.hoisted(() => ({ count: 0, queries: [] as RecordedQuery[] }));
 
-vi.mock("@sdmx-surfer/core/internal/db", () => ({
-  db: {
-    select: vi.fn(() => ({
-      from: vi.fn(() => ({
-        where: vi.fn(async () => [{ count: mockCount }]),
-      })),
-    })),
-  },
-  authEvents: {
-    id: "id",
-    event_type: "event_type",
-    email: "email",
-    created_at: "created_at",
-  },
-}));
+vi.mock("@sdmx-surfer/core/internal/db", async () => {
+  const schema = await import("@sdmx-surfer/core/internal/db/schema");
+  const { recordingDb } = await import("./helpers/recording-db");
+  return { ...schema, db: recordingDb(mock.queries, () => [{ count: mock.count }]) };
+});
 
 import { checkCsrf } from "@sdmx-surfer/core/csrf";
 import { deriveJoinedAt } from "@sdmx-surfer/core/internal/admin-query";
@@ -24,7 +16,8 @@ import { isCredentialAttemptThrottled } from "@sdmx-surfer/core/internal/auth-th
 
 describe("security helpers", () => {
   beforeEach(() => {
-    mockCount = 0;
+    mock.count = 0;
+    mock.queries.length = 0;
     process.env.NEXTAUTH_URL = "https://surfer.example.com";
   });
 
@@ -104,14 +97,27 @@ describe("security helpers", () => {
   });
 
   describe("isCredentialAttemptThrottled", () => {
-    it("returns false below the threshold", async () => {
-      mockCount = 9;
-      await expect(isCredentialAttemptThrottled("user@example.com")).resolves.toBe(false);
+    it.each([
+      [9, false],
+      [10, true],
+    ])("with %i failures in the window is throttled: %s", async (count, throttled) => {
+      mock.count = count;
+      await expect(isCredentialAttemptThrottled("user@example.com")).resolves.toBe(throttled);
     });
 
-    it("returns true at the threshold", async () => {
-      mockCount = 10;
-      await expect(isCredentialAttemptThrottled("user@example.com")).resolves.toBe(true);
+    it("counts only this address's login failures in the last ten minutes, whatever its case", async () => {
+      vi.useFakeTimers({ now: new Date("2026-11-17T03:30:00.000Z") });
+      try {
+        await isCredentialAttemptThrottled("User@Example.COM");
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(mock.queries).toHaveLength(1);
+      const { sql, params } = renderSql(mock.queries[0].where);
+      expect(sql).toBe(
+        '("auth_events"."event_type" = $1 and "auth_events"."email" = $2 and "auth_events"."created_at" >= $3)',
+      );
+      expect(params).toEqual(["login_failure", "user@example.com", "2026-11-17T03:20:00.000Z"]);
     });
   });
 });

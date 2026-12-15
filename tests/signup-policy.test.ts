@@ -14,6 +14,7 @@ import {
   openSignupProviders,
   signupIsOpenFor,
 } from "@sdmx-surfer/core/internal/signup-policy";
+import { parseUnverifiedSignupDomains, unverifiedSignupAllows } from "@sdmx-surfer/core/internal/unverified-signup";
 
 const KEYS = ["AUTH_OPEN_SIGNUP_PROVIDERS", "AUTH_BOOTSTRAP_ADMINS"];
 const ORIGINAL: Record<string, string | undefined> = {};
@@ -282,5 +283,39 @@ describe("suffix domain rules", () => {
     expect(domainRuleProblem(".co.uk")).not.toBeNull();
     expect(domainRuleProblem(".govt.nz")).toBeNull();
     expect(domainRuleProblem("spc.int")).toBeNull();
+  });
+});
+
+// Accounts created without proving the address: the list must refuse broad
+// and personal rules, and the address check must not be fooled by its shape.
+describe("unverified signup domains", () => {
+  it("is off when unset or blank", () => {
+    for (const raw of [undefined, "", " , ,"]) {
+      expect(parseUnverifiedSignupDomains(raw)).toEqual({ rules: [], dropped: [] });
+    }
+  });
+
+  it("keeps exact and suffix rules, normalised and deduplicated, and drops broad or invalid ones", () => {
+    expect(
+      parseUnverifiedSignupDomains(" MFAT.govt.nz , @stats.govt.nz., .govt.nz,mfat.govt.nz").rules,
+    ).toEqual(["mfat.govt.nz", "stats.govt.nz", ".govt.nz"]);
+    const { rules, dropped } = parseUnverifiedSignupDomains("mfat.govt.nz,.nz,gmail.com,.com,localhost,not a domain");
+    expect(rules).toEqual(["mfat.govt.nz"]);
+    expect(dropped.map((d) => d.rule)).toEqual([".nz", "gmail.com", ".com", "localhost", "not a domain"]);
+  });
+
+  it.each([
+    ["  Jane@MFAT.Govt.NZ ", true],
+    ["a@nz.stats.example.org", true],
+    ["jane@x.mfat.govt.nz", false],
+    ["a@stats.example.org", false],
+    ["jane@mfat.govt.nz@evil.com", false],
+    ["mfat.govt.nz", false],
+  ])("admits %j: %s", (email, admitted) => {
+    expect(unverifiedSignupAllows(email, ["mfat.govt.nz", ".stats.example.org"])).toBe(admitted);
+  });
+
+  it("admits nobody with an empty rule list", () => {
+    expect(unverifiedSignupAllows("jane@mfat.govt.nz", [])).toBe(false);
   });
 });

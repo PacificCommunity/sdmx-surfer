@@ -37,6 +37,7 @@ vi.mock("@ai-sdk/mcp", () => ({
 import { deploymentProviders, endpointArgumentRefusal } from "@sdmx-surfer/core/internal/deployment-providers";
 import { contentSecurityPolicy } from "@sdmx-surfer/core/internal/content-security-policy";
 import { createDeployment } from "@sdmx-surfer/core/deployment/define";
+import { createUpdateDashboardTool } from "@sdmx-surfer/core/dashboard/authoring";
 import { ENDPOINTS } from "@sdmx-surfer/core/internal/endpoints-registry";
 import { profile as appProfile } from "@sdmx-surfer/core/profile";
 import { agentProfile } from "@sdmx-surfer/core/profile/agent";
@@ -159,9 +160,15 @@ describe("a deployment narrowed to SPC and BIS", () => {
     );
   });
 
-  it("keeps other providers out of dashboards, the proxy and the CSP", () => {
+  it("keeps other providers out of dashboards, the extensions' update_dashboard tool, the proxy and the CSP", async () => {
     expect(disallowedDataHosts(SPC_URL + " / " + BIS_URL, deployment)).toEqual([]);
     expect(disallowedDataHosts(ECB_URL, deployment)).toEqual(["data-api.ecb.europa.eu"]);
+    const result = await createUpdateDashboardTool(deployment).execute?.(
+      { config: { id: "narrowed", rows: [{ columns: [{ kind: "kpi", id: "k1", dataUrl: ECB_URL }] }] } },
+      { toolCallId: "t1", messages: [], context: undefined },
+    );
+    expect(result).toMatchObject({ success: false });
+    expect(JSON.stringify(result)).toContain("data-api.ecb.europa.eu");
     expect(proxiedHosts(deployment).size).toBe(0);
     const connectSrc = contentSecurityPolicy(profile, false, ["'self'"])
       .split("; ")
@@ -178,5 +185,12 @@ describe("a deployment narrowed to SPC and BIS", () => {
     expect(prompt).toContain("list_dataflows(endpoint='BIS')");
     expect(prompt).not.toContain("Passing agency_id for sub-agency flows");
     expect(prompt).not.toMatch(/`ECB`|`ESTAT`|`UNICEF`/);
+  });
+
+  it("tells the agent, on the open deployment, which providers' flows other agencies own", () => {
+    const prompt = getSystemPrompt(createDeployment(appProfile), agentProfile);
+    const section = prompt.slice(prompt.indexOf("### Passing agency_id"));
+    for (const key of ["OECD", "IMF", "FSO", "NBB"]) expect(section).toContain("- `" + key + "`: ");
+    expect(section).not.toContain("- `SPC`: ");
   });
 });

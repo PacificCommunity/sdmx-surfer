@@ -117,13 +117,44 @@ describe("GET /api/sdmx-proxy", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("doesn't rate-limit CORS-only hosts", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}")));
+  it.each([
+    ["Eurostat", "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/TSC00001/A.PC_GDP.HES."],
+    ["OECD", OECD_URL],
+  ])("doesn't rate-limit or inject the key for CORS-only %s", async (_name, target) => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
 
-    const res = await GET(proxyRequest(OECD_URL));
+    const res = await GET(proxyRequest(target));
 
     expect(res.status).toBe(200);
     expect(consumeRateLimit).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty(
+      "Ocp-Apim-Subscription-Key",
+    );
+  });
+
+  it.each([
+    ["https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/TSC00001/A.PC_GDP.HES.", true],
+    ["https://ec.europa.eu/eurostat/api/dissemination/sdmx/3.0/data/SOMEFLOW/all", true],
+    ["https://ec.europa.eu/eurostat/databrowser/view/TSC00001", false],
+    ["https://ec.europa.eu/about-the-european-commission", false],
+    ["https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NAQLI@DF_QNA,1.0/A.AUT", true],
+    ["https://sdmx.oecd.org/public/legal", false],
+    [STATSNZ_URL, true],
+  ])("path allowlist: %s -> %s", async (target, allowed) => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await GET(proxyRequest(target));
+
+    if (allowed) {
+      expect(res.status).toBe(200);
+      expect(fetchMock).toHaveBeenCalledOnce();
+    } else {
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "path not allowed" });
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
   });
 
   it("skips the limiter when there is no client IP (local dev)", async () => {

@@ -67,6 +67,8 @@ import type { ModelGateway } from "@sdmx-surfer/core/stack";
 import { convertToModelMessages } from "ai";
 import { ChatDispatchGate, chatRequestBody } from "@sdmx-surfer/ui/internal/lib/chat-dispatch";
 import { previewRepairMessage } from "@sdmx-surfer/ui/internal/lib/use-preview-repair";
+import { isChatDisabledError } from "@sdmx-surfer/core/assistant/availability";
+import { checkGlobalBudget } from "@sdmx-surfer/core/internal/usage-caps";
 
 // A platform gateway that reports each step's cost as the Vercel gateway does.
 const REPORTING: ModelGateway = {
@@ -119,13 +121,21 @@ afterEach(() => {
 });
 
 describe("POST /api/chat orchestration and safety", () => {
-  it("enforces CSRF, auth, the global budget and the daily turn cap before resolving a model or calling streamText", async () => {
+  it("enforces CSRF, auth, the kill switch, the global budget and the daily turn cap before resolving a model or calling streamText", async () => {
     expect((await POST(chatRequest({ messages: [question] }, "https://evil.example"))).status).toBe(403);
 
     mock.session = null;
+    vi.stubEnv("AI_CHAT_DISABLED", "1");
     expect((await POST(chatRequest({ messages: [question] }))).status).toBe(401);
 
     mock.session = { user: { userId: "u1", role: "user" } };
+    const disabled = await POST(chatRequest({ messages: [question] }));
+    expect(disabled.status).toBe(503);
+    // The clients recognise the body through isChatDisabledError.
+    expect(isChatDisabledError(await disabled.text())).toBe(true);
+    expect(checkGlobalBudget).not.toHaveBeenCalled();
+    vi.stubEnv("AI_CHAT_DISABLED", "0");
+
     mock.budgetAllowed = false;
     const paused = await POST(chatRequest({ messages: [question] }));
     expect(paused.status).toBe(503);
