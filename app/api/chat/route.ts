@@ -20,6 +20,9 @@ import {
 } from "@/lib/tier2-knowledge";
 import { createRequestLogger } from "@/lib/logger";
 import { createTurnTimer } from "@/lib/turn-timings";
+import { ownedSessionId } from "@/lib/chat-session";
+import { db, dashboardSessions } from "@/lib/db";
+import { and, eq } from "drizzle-orm";
 import { getDataflowName, resolveDataflowNamesFromConfig } from "@/lib/dataflow-names";
 import { dashboardReferenceProblems, droppedOptionsNotice, sanitizeDashboard } from "@/lib/dashboard-safety";
 import { loadCoverage } from "@/lib/coverage/load";
@@ -111,7 +114,15 @@ export async function POST(req: Request) {
     );
   }
 
-  const sessionId = req.headers.get("x-session-id") || "anonymous";
+  const sessionId =
+    (await ownedSessionId(req.headers.get("x-session-id"), userId, async (id, owner) => {
+      const [row] = await db
+        .select({ id: dashboardSessions.id })
+        .from(dashboardSessions)
+        .where(and(eq(dashboardSessions.id, id), eq(dashboardSessions.user_id, owner)))
+        .limit(1);
+      return row !== undefined;
+    })) ?? "anonymous";
   const logger = createRequestLogger(userId, sessionId);
   const timer = createTurnTimer();
 
