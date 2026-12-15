@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, useSyncExternalStore } from "react";
 import { useChat } from "@ai-sdk/react";
 import type { UIMessage } from "ai";
 import { DefaultChatTransport } from "ai";
@@ -27,8 +27,14 @@ import {
 import { getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard-text";
 import { extractDashboardConfig } from "@sdmx-surfer/core/internal/dashboard-messages";
 import { CHAT_UI_THROTTLE_MS, PREVIEW_REPAIR_PREFIX } from "../../lib/chat-ui";
+import {
+  ChatDispatchGate,
+  chatRequestBody,
+  dispatchBlockMessage,
+  fetchModelOptions,
+  repairMayGo,
+} from "../../lib/chat-dispatch";
 import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/agent-event-schema";
-import type { ModelOption } from "@sdmx-surfer/core/internal/model-options";
 import { modelUnavailableMessage } from "@sdmx-surfer/core/internal/model-options";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
 import { profile } from "@sdmx-surfer/core/profile";
@@ -112,11 +118,6 @@ export default function BuilderPage() {
   const [authorDisplayName, setAuthorDisplayName] = useState<string | null>(null);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [publishBusy, setPublishBusy] = useState(false);
-  // Null until /api/settings/keys answers. No choice yet sends no model, so
-  // the server's default applies (the user's most recent key, else the
-  // platform's default).
-  const [availableModels, setAvailableModels] = useState<ModelOption[] | null>(null);
-  const [selectedModel, setSelectedModel] = useState<ModelOption | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autosaveSessionRef = useRef<string | null>(null);
   const pendingPreviewErrorRef = useRef<string | null>(null);
@@ -155,46 +156,28 @@ export default function BuilderPage() {
     [],
   );
 
-  // Dataflow context — injected into system prompt on first message, then cleared
-  const dataflowContextRef = useRef<string | null>(null);
-
-  // Stable transport — reads session ID + model from refs so it never recreates
+  // Stable transport: reads the session ID from a ref so it never recreates
   const sessionIdRef = useRef(sessionId);
   sessionIdRef.current = sessionId;
-  const selectedModelRef = useRef(selectedModel);
-  selectedModelRef.current = selectedModel;
   const transportRef = useRef(
     new DefaultChatTransport({
       api: "/api/chat",
       prepareSendMessagesRequest: ({ body, headers, messages, id, trigger, messageId }) => {
-        // Consume dataflow context on first send, then clear it
-        const ctx = dataflowContextRef.current;
-        if (ctx) dataflowContextRef.current = null;
-
         // snapshot() reads the hook's refs, so this first-render closure
         // still sees the config the preview shows now.
         const { history, pointer } = configHistory.snapshot();
 
         return {
-          body: {
-            ...(body ?? {}),
+          // `body` is the one the gate dispatched the turn with: its model
+          // choice and, once, the dataflow context.
+          body: chatRequestBody(body, {
             id,
             messages,
             trigger,
             messageId,
             previewError: outgoingPreviewErrorRef.current ?? undefined,
-            dataflowContext: ctx ?? undefined,
             currentConfig: history[pointer] ?? undefined,
-            // The option's route goes with it, so the server never changes
-            // who pays for a pair offered on both routes.
-            modelOverride: selectedModelRef.current === null
-              ? undefined
-              : {
-                  source: selectedModelRef.current.source,
-                  provider: selectedModelRef.current.provider,
-                  model: selectedModelRef.current.model,
-                },
-          },
+          }),
           headers: {
             ...(typeof headers === "object" && headers !== null && !Array.isArray(headers) ? headers : {}),
             "x-session-id": sessionIdRef.current || "anonymous",
@@ -204,7 +187,7 @@ export default function BuilderPage() {
     }),
   );
 
-  const { messages, status, error, sendMessage, setMessages, stop, regenerate } = useChat({
+  const { messages, status, error, sendMessage, setMessages, stop } = useChat({
     transport: transportRef.current,
     throttle: CHAT_UI_THROTTLE_MS,
   });
@@ -218,26 +201,23 @@ export default function BuilderPage() {
   messagesRef.current = messages;
   const sendMessageRef = useRef(sendMessage);
   sendMessageRef.current = sendMessage;
-  const regenerateRef = useRef(regenerate);
-  regenerateRef.current = regenerate;
   const statusRef = useRef(status);
   statusRef.current = status;
 
+  // Turns go only through the dispatch gate (lib/chat-dispatch.ts): it holds
+  // the picker's options and choice and sends nothing until a listed model is
+  // selected, so who pays never depends on when the settings arrive.
+  const [gate] = useState(
+    () =>
+      new ChatDispatchGate((turn) => sendMessageRef.current({ text: turn.text }, { body: turn.body })),
+  );
+  const dispatch = useSyncExternalStore(gate.subscribe, gate.getState, gate.getState);
+  const submitTurn = useCallback((message: { text: string }) => gate.submit(message.text), [gate]);
+
   // ── The picker's options: on mount, and again when the chat refuses a route ──
   const loadModels = useCallback(() => {
-    fetch("/api/settings/keys")
-      .then((r) => r.json())
-      .then((data: { modelOptions?: ModelOption[] }) => {
-        const models = data.modelOptions ?? [];
-        setAvailableModels(models);
-        // A choice no longer listed stays selected, shown as unavailable,
-        // until the user picks another: no turn changes payer unasked.
-        setSelectedModel((prev) =>
-          prev === null ? (models[0] ?? null) : (models.find((m) => m.id === prev.id) ?? prev),
-        );
-      })
-      .catch(() => {});
-  }, []);
+    void gate.load(fetchModelOptions);
+  }, [gate]);
   useEffect(() => {
     loadModels();
   }, [loadModels]);
@@ -246,7 +226,7 @@ export default function BuilderPage() {
     if (modelRefused) loadModels();
   }, [modelRefused, loadModels]);
   const selectedListed =
-    selectedModel !== null && (availableModels ?? []).some((m) => m.id === selectedModel.id);
+    dispatch.selected !== null && dispatch.options.some((m) => m.id === dispatch.selected?.id);
 
   // ── Session restore on mount (handles ?session=, ?prompt=, ?fork= query params) ──
   useEffect(() => {
@@ -304,7 +284,7 @@ export default function BuilderPage() {
                 "It contains: " + sourcesSummary + ". " +
                 "The full config is already loaded in the preview. " +
                 "Help them explore further — they can refine filters, add new views, compare with other data, or reshape the existing panels.";
-              dataflowContextRef.current = context;
+              gate.setContext(context);
               autosaveSessionRef.current = newSessionId;
               window.history.replaceState({}, "", "/builder?session=" + newSessionId);
             }
@@ -332,15 +312,11 @@ export default function BuilderPage() {
       setPublishDialogOpen(false);
       setSessionLoaded(true);
 
-      // Set dataflow context before sending — it'll be consumed on first send
-      if (dfContext) {
-        dataflowContextRef.current = dfContext;
-      }
-
+      // The prompt waits in the gate for a listed model; its context goes with it.
       if (initialPrompt) {
-        setTimeout(() => {
-          sendMessageRef.current({ text: initialPrompt });
-        }, 500);
+        gate.queueInitialPrompt(initialPrompt, dfContext);
+      } else if (dfContext) {
+        gate.setContext(dfContext);
       }
       return;
     }
@@ -554,6 +530,7 @@ export default function BuilderPage() {
     // Save current session first
     clearScheduledSave();
     void doSave();
+    gate.forget();
     setSessionId(generateSessionId());
     setMessagesRef.current([]);
     configHistoryRef.current.restore([], -1);
@@ -567,7 +544,7 @@ export default function BuilderPage() {
     setSaveState("idle");
     // Until the new session's first save, a refresh starts a fresh one.
     window.history.replaceState({}, "", "/builder?new=1");
-  }, [clearScheduledSave, confirmLeavingDraft, doSave]);
+  }, [clearScheduledSave, confirmLeavingDraft, doSave, gate]);
 
   // ── Publish / Unpublish ──
   const openPublishDialog = useCallback(() => {
@@ -612,6 +589,7 @@ export default function BuilderPage() {
     void (async () => {
       const saved = await loadSession(targetId);
       if (!saved) return;
+      gate.forget();
       setSessionId(saved.sessionId);
       markStored(saved.sessionId);
       setMessagesRef.current(saved.messages);
@@ -631,7 +609,7 @@ export default function BuilderPage() {
       setSaveState("idle");
       window.history.replaceState({}, "", "/builder?session=" + saved.sessionId);
     })();
-  }, [clearScheduledSave, confirmLeavingDraft, doSave, markStored]);
+  }, [clearScheduledSave, confirmLeavingDraft, doSave, gate, markStored]);
 
   // ── Delete a session ──
   const handleDeleteSession = useCallback((targetId: string, title: string) => {
@@ -643,6 +621,7 @@ export default function BuilderPage() {
       // If deleting the current session, start fresh
       if (targetId === sessionIdRef.current) {
         const newId = generateSessionId();
+        gate.forget();
         setSessionId(newId);
         setMessagesRef.current([]);
         configHistoryRef.current.restore([], -1);
@@ -657,7 +636,7 @@ export default function BuilderPage() {
         window.history.replaceState({}, "", "/builder");
       }
     })();
-  }, [clearScheduledSave]);
+  }, [clearScheduledSave, gate]);
 
   // ── Error forwarding ──
   const errorCountRef = useRef(0);
@@ -685,38 +664,38 @@ export default function BuilderPage() {
         // (@sdmx-surfer/core/render-error-hints); only untyped failures need the blanket
         // reminder, which would otherwise be noise on a structural error.
         const hasTargetedFix = error.includes("FIX:");
-        await sendMessageRef.current({
-          text:
-            PREVIEW_REPAIR_PREFIX + " " +
+        await gate.submit(
+          PREVIEW_REPAIR_PREFIX + " " +
             error +
             " Apply the fix and call update_dashboard again with the corrected config." +
             (hasTargetedFix ? "" : " Every data URL MUST come from probe_data_url (or build_data_url).") +
             "]",
-        });
+        );
       } catch {
         lastForwardedPreviewErrorRef.current = null;
         pendingPreviewErrorRef.current = error;
       }
     },
-    [],
+    [gate],
   );
 
   const handlePreviewError = useCallback(
     (error: string) => {
       pendingPreviewErrorRef.current = error;
 
-      if (statusRef.current === "ready") {
+      // Like any turn, a repair waits for a listed model as well as an idle chat.
+      if (repairMayGo(statusRef.current, gate.getState())) {
         void forwardPreviewError(error);
       }
     },
-    [forwardPreviewError],
+    [forwardPreviewError, gate],
   );
 
   useEffect(() => {
-    if (status === "ready" && pendingPreviewErrorRef.current) {
+    if (repairMayGo(status, dispatch) && pendingPreviewErrorRef.current) {
       void forwardPreviewError(pendingPreviewErrorRef.current);
     }
-  }, [forwardPreviewError, status]);
+  }, [dispatch, forwardPreviewError, status]);
 
   // Keep statusRef in sync for the effect
   useEffect(() => {
@@ -727,6 +706,15 @@ export default function BuilderPage() {
     lastForwardedPreviewErrorRef.current = null;
     errorCountRef.current = 0; // Reset error counter on new config
   }, [configHistory.current]);
+
+  // Why nothing can be sent, above the chat. Loading is shown only while a
+  // prompt waits on it, and a model gone after a refused turn is already
+  // explained by the chat's own error.
+  const shownBlock =
+    (dispatch.blocked === "loading" && !dispatch.initialPromptWaiting) ||
+    (dispatch.blocked === "unavailable" && modelRefused)
+      ? null
+      : dispatch.blocked;
 
   const suggestedPublicTitle =
     publicTitle ||
@@ -746,9 +734,9 @@ export default function BuilderPage() {
           <div className="flex items-center gap-2">
             {/* Model picker */}
             <select
-              value={selectedModel?.id ?? ""}
+              value={dispatch.selected?.id ?? ""}
               onChange={(e) => {
-                const found = (availableModels ?? []).find((m) => m.id === e.target.value);
+                const found = dispatch.options.find((m) => m.id === e.target.value);
                 if (!found) return;
 
                 // If there's an active conversation, switching models starts a new session
@@ -757,7 +745,7 @@ export default function BuilderPage() {
                 );
                 if (hasUserMessages) {
                   if (!confirmLeavingDraft()) {
-                    e.target.value = selectedModel?.id ?? "";
+                    e.target.value = dispatch.selected?.id ?? "";
                     return;
                   }
                   const ok = window.confirm(
@@ -765,11 +753,12 @@ export default function BuilderPage() {
                     "Your current session will be saved. Continue?",
                   );
                   if (!ok) {
-                    e.target.value = selectedModel?.id ?? "";
+                    e.target.value = dispatch.selected?.id ?? "";
                     return;
                   }
                   clearScheduledSave();
                   void doSave();
+                  gate.forget();
                   setSessionId(generateSessionId());
                   setMessagesRef.current([]);
                   configHistoryRef.current.restore([], -1);
@@ -783,23 +772,27 @@ export default function BuilderPage() {
                   setSaveState("idle");
                 }
 
-                setSelectedModel(found);
+                gate.choose(found);
               }}
               className="rounded-[var(--radius-md)] border border-white/35 bg-white/10 px-2 py-1 text-sm text-white [&>option]:text-on-surface"
               title="Active model"
               aria-label="AI model"
             >
-              {selectedModel === null && (
+              {dispatch.selected === null && (
                 <option value="" disabled>
-                  {availableModels === null ? "Loading models…" : "No models available"}
+                  {dispatch.status === "loading"
+                    ? "Loading models…"
+                    : dispatch.status === "failed"
+                      ? "Models not loaded"
+                      : "No models available"}
                 </option>
               )}
-              {selectedModel !== null && !selectedListed && (
-                <option value={selectedModel.id} disabled>
-                  {selectedModel.label + " (unavailable)"}
+              {dispatch.selected !== null && !selectedListed && (
+                <option value={dispatch.selected.id} disabled>
+                  {dispatch.selected.label + " (unavailable)"}
                 </option>
               )}
-              {(availableModels ?? []).map((m) => (
+              {dispatch.options.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.label}
                 </option>
@@ -972,15 +965,42 @@ export default function BuilderPage() {
 
       {/* Main content */}
       <div className="flex flex-1 overflow-hidden">
-        <aside className="w-[360px] shrink-0 bg-surface-low 2xl:w-[420px]">
-          <ChatPanel
-            messages={messages}
-            status={status}
-            sendMessage={sendMessage}
-            onStop={stop}
-            error={status === "error" ? (error?.message ?? "Unknown error") : null}
-            hasDashboard={configHistory.current !== null}
-          />
+        <aside className="flex w-[360px] shrink-0 flex-col bg-surface-low 2xl:w-[420px]">
+          {shownBlock !== null && (
+            <div
+              role={shownBlock === "loading" ? "status" : "alert"}
+              className={
+                "mx-3 mt-3 rounded-[var(--radius-lg)] px-4 py-3 text-sm " +
+                (shownBlock === "loading" ? "bg-surface-card text-on-surface" : "bg-red-50 text-red-800")
+              }
+            >
+              {shownBlock === "loading"
+                ? "Loading the models you can use. Your request will be sent as soon as one is ready."
+                : dispatchBlockMessage(shownBlock)}
+              {shownBlock !== "loading" && dispatch.initialPromptWaiting && (
+                <span className="mt-1 block">Your request is kept and will be sent once a model is available.</span>
+              )}
+              {(shownBlock === "failed" || shownBlock === "empty") && (
+                <button
+                  type="button"
+                  onClick={loadModels}
+                  className="mt-2 block rounded-[var(--radius-md)] bg-primary px-4 py-1.5 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-dark"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
+          <div className="min-h-0 flex-1">
+            <ChatPanel
+              messages={messages}
+              status={status}
+              sendMessage={submitTurn}
+              onStop={stop}
+              error={status === "error" ? (error?.message ?? "Unknown error") : null}
+              hasDashboard={configHistory.current !== null}
+            />
+          </div>
         </aside>
 
         <main className="min-w-0 flex-1 bg-surface">

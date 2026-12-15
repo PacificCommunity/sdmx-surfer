@@ -144,8 +144,9 @@ const DEFAULT_MODELS: Record<string, string> = {
  * not offer the pair, or the user's own key is not offered for it, missing
  * or unreadable. A choice without a source (older clients) keeps the old
  * precedence: their own key for the provider, else the platform when it
- * offers the pair, else the chain below. No choice: their most recent own
- * key, else the platform default. Throws, naming the variable, when the
+ * offers the pair, else the chain below. No choice (older clients and other
+ * callers: the builder waits for a listed choice before sending): their most
+ * recent own key, else the platform default. Throws, naming the variable, when the
  * platform default cannot be served (its gateway is missing a setting).
  */
 export async function getModelForUser(

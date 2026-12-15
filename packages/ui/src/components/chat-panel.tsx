@@ -44,22 +44,28 @@ export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard,
     wasStreamingRef.current = isStreaming;
   }, [isStreaming, status, productName]);
 
+  // A refused send (the builder has no usable model yet) shows its reason
+  // here, whether it came from the composer or a suggestion.
+  const send = async (text: string): Promise<boolean> => {
+    setSubmitError(null);
+    try {
+      await sendMessage({ text });
+      return true;
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error ? error.message : "Failed to send message.",
+      );
+      return false;
+    }
+  };
+
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const text = input.trim();
     if (!text || isStreaming) return;
 
     setInput("");
-    setSubmitError(null);
-
-    try {
-      await sendMessage({ text });
-    } catch (error) {
-      setInput(text);
-      setSubmitError(
-        error instanceof Error ? error.message : "Failed to send message.",
-      );
-    }
+    if (!(await send(text))) setInput(text);
   };
 
   return (
@@ -86,7 +92,7 @@ export function ChatPanel({ messages, status, sendMessage, onStop, hasDashboard,
                   key={s}
                   type="button"
                   className="ghost-border rounded-[var(--radius-lg)] bg-surface-card px-4 py-2.5 text-left text-sm text-on-surface transition-colors hover:bg-surface-high"
-                  onClick={() => sendMessage({ text: s })}
+                  onClick={() => void send(s)}
                 >
                   {s}
                 </button>
