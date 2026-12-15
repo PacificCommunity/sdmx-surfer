@@ -1,4 +1,4 @@
-import type { PublishResult, SessionData } from "@sdmx-surfer/core/internal/session";
+import type { PublishResult, SessionData } from "./session-client";
 
 /** The header's save dot: changes not saved yet, a save in flight, all saved. */
 export type SaveState = "idle" | "saving" | "saved";

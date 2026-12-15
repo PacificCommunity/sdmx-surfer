@@ -52,25 +52,21 @@ const exportThemeCss = (colors: ThemeColors) => `
 `;
 
 const exportLayoutCss = (colors: ThemeColors) => `
-    .dashboard-header,
-    .header {
+    .dashboard-header {
       margin-bottom: 1.5rem;
     }
-    .dashboard-header h1,
-    .header h1 {
+    .dashboard-header h1 {
       font-size: 1.75rem;
       font-weight: 800;
       color: ${colors.primary};
       letter-spacing: -0.01em;
     }
-    .dashboard-header p,
-    .header p {
+    .dashboard-header p {
       font-size: 0.875rem;
       color: ${colors.onSurfaceVariant};
       margin-top: 0.25rem;
     }
-    .export-badge,
-    .badge {
+    .export-badge {
       display: inline-block;
       font-size: 0.625rem;
       font-weight: 700;
@@ -250,24 +246,14 @@ export async function exportToPdf(
   brand: ExportBrand,
 ) {
   const { colors } = brand.theme;
-  console.log("[PDF] starting export…");
 
-  let html2canvasFn: (el: HTMLElement, opts: Record<string, unknown>) => Promise<HTMLCanvasElement>;
-  let JsPDF: typeof import("jspdf").jsPDF;
-
-  try {
-    const [h2cMod, jspdfMod] = await Promise.all([
-      import("html2canvas"),
-      import("jspdf"),
-    ]);
-    // html2canvas ships as CJS — .default may or may not exist
-    html2canvasFn = (typeof h2cMod.default === "function" ? h2cMod.default : h2cMod) as typeof html2canvasFn;
-    JsPDF = jspdfMod.jsPDF;
-    console.log("[PDF] libs loaded. html2canvas type:", typeof html2canvasFn, "jsPDF type:", typeof JsPDF);
-  } catch (err) {
-    console.error("[PDF] failed to load libs:", err);
-    throw err;
-  }
+  // html2canvas-pro, not html2canvas: the UI tokens use color-mix() and
+  // Tailwind v4 emits oklch()/oklab() values, which html2canvas 1.4.1 throws
+  // on at capture.
+  const [{ default: html2canvas }, { jsPDF: JsPDF }] = await Promise.all([
+    import("html2canvas-pro"),
+    import("jspdf"),
+  ]);
 
   const title = getDashboardTitle(config);
   const sources = extractDataSources(config);
@@ -276,19 +262,16 @@ export async function exportToPdf(
   let restoreSvgs: () => void = () => {};
 
   try {
-    console.log("[PDF] swapping charts and maps for images, icons for canvases…");
     restoreCanvases = await swapCanvasesForImages(element);
     restoreSvgs = await replaceIconSvgsWithCanvases(element);
 
-    console.log("[PDF] calling html2canvas…");
-    const canvas = await html2canvasFn(element, {
+    const canvas = await html2canvas(element, {
       scale: 2,
       useCORS: true,
       allowTaint: false,
       backgroundColor: colors.surface,
       logging: false,
     });
-    console.log("[PDF] canvas created:", canvas.width, "x", canvas.height);
 
     if (canvas.width === 0 || canvas.height === 0) {
       throw new Error("html2canvas produced a 0×0 canvas — element may be hidden or empty");
@@ -312,7 +295,6 @@ export async function exportToPdf(
     }
 
     const blob = pdf.output("blob");
-    console.log("[PDF] blob size:", blob.size);
 
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -322,7 +304,6 @@ export async function exportToPdf(
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    console.log("[PDF] download triggered");
   } finally {
     restoreSvgs();
     restoreCanvases();
@@ -461,10 +442,9 @@ function renderDataSourcesPage(
 export async function exportToHtml(
   element: HTMLElement,
   config: SDMXDashboardConfig,
-  { productName, theme: { colors } }: ExportBrand,
+  brand: ExportBrand,
 ) {
-  const title = getDashboardTitle(config);
-  const subtitle = getDashboardSubtitle(config);
+  const { colors } = brand.theme;
 
   // Canvases serialise empty, so read innerHTML while charts and maps are
   // swapped for images. Collect the stylesheet rules that affect the
@@ -479,23 +459,9 @@ export async function exportToHtml(
     restoreCanvases();
   }
 
-  const configJson = JSON.stringify(config, null, 2);
-  const credit = providerCredit(config);
-
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(title)} — ${escapeHtml(productName)}</title>
-  <style>
-    ${exportThemeCss(colors)}
-    ${exportLayoutCss(colors)}
-    .footer {
-      margin-top: 2rem;
-      padding-top: 1rem;
-      font-size: 0.75rem;
-    }
+  const html = exportDocument(config, brand, {
+    badge: "Exported Dashboard",
+    css: `
     .config-toggle {
       display: inline-block;
       margin-top: 0.75rem;
@@ -516,41 +482,88 @@ export async function exportToHtml(
       overflow-x: auto;
       max-height: 400px;
     }
-    @media print {
-      body { padding: 0.5rem; }
-      .footer, .config-toggle, .config-block { display: none !important; }
-    }
     /* Inlined component styles */
-    ${collectedCss}
+    ${collectedCss}`,
+    content: `<div id="dashboard-content">
+    ${dashboardHtml}
+  </div>`,
+    footerNote: `<br>
+    <span class="config-toggle" onclick="var b=document.getElementById('config-json');b.style.display=b.style.display==='block'?'none':'block'">
+      Show/hide JSON config
+    </span>
+    <pre class="config-block" id="config-json">${escapeHtml(JSON.stringify(config, null, 2))}</pre>`,
+  });
+
+  downloadFile(html, slugify(getDashboardTitle(config)) + ".html", "text/html");
+}
+
+interface ExportDocumentParts {
+  badge: string;
+  /** Stylesheet links that must load before the inline styles. */
+  headLinks?: string;
+  css: string;
+  /** Scripts that must follow the fonts, such as the import map. */
+  headScripts?: string;
+  content: string;
+  /** Appended to the footer's export and credit line. */
+  footerNote: string;
+  /** After the footer: the live export's module script. */
+  tail?: string;
+}
+
+/** The document both HTML exports share: head, fonts, header and footer. */
+function exportDocument(
+  config: SDMXDashboardConfig,
+  { productName, theme: { colors } }: ExportBrand,
+  parts: ExportDocumentParts,
+): string {
+  const title = getDashboardTitle(config);
+  const subtitle = getDashboardSubtitle(config);
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(title)} — ${escapeHtml(productName)}</title>
+  ${parts.headLinks ?? ""}
+  <style>
+    ${exportThemeCss(colors)}
+    ${exportLayoutCss(colors)}
+    .footer { margin-top: 2rem; padding-top: 1rem; font-size: 0.75rem; }
+    @media print { body { padding: 0.5rem; } .footer { display: none !important; } }
+    ${parts.css}
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="${BRAND_GOOGLE_FONTS_HREF}" rel="stylesheet">
+  ${parts.headScripts ?? ""}
 </head>
 <body>
   <div class="dashboard-header">
-    <span class="export-badge">Exported Dashboard</span>
+    <span class="export-badge">${parts.badge}</span>
     <h1>${escapeHtml(title)}</h1>
     ${subtitle ? "<p>" + escapeHtml(subtitle) + "</p>" : ""}
   </div>
 
-  <div id="dashboard-content">
-    ${dashboardHtml}
-  </div>
+  ${parts.content}
 
   <div class="footer">
     Exported from ${escapeHtml(productName)} on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
-    &middot; Data from ${escapeHtml(credit)}
-    <br>
-    <span class="config-toggle" onclick="var b=document.getElementById('config-json');b.style.display=b.style.display==='block'?'none':'block'">
-      Show/hide JSON config
-    </span>
-    <pre class="config-block" id="config-json">${escapeHtml(configJson)}</pre>
+    &middot; Data from ${escapeHtml(providerCredit(config))}
+    ${parts.footerNote}
   </div>
+  ${parts.tail ?? ""}
 </body>
 </html>`;
+}
 
-  downloadFile(html, slugify(title) + ".html", "text/html");
+/**
+ * JSON for an inline <script>. Data strings can contain "</script>", which
+ * would end the element early and run what follows; "\u003c" is the same
+ * character to the JSON parser and to JavaScript.
+ */
+function inlineScriptJson(value: unknown, space?: number): string {
+  return JSON.stringify(value, null, space).replace(/</g, "\\u003c");
 }
 
 /**
@@ -570,12 +583,8 @@ const LIVE_EXPORT_PARSER_VERSION = "0.4.2";
  * Uses the registry parser with no proxy, so providers that need the app's
  * SDMX proxy (ECB, IMF, BIS, OECD, Eurostat, StatsNZ) do not load in it.
  */
-export function exportToHtmlLive(config: SDMXDashboardConfig, { productName, theme: { colors } }: ExportBrand) {
-  const title = getDashboardTitle(config);
-  const subtitle = getDashboardSubtitle(config);
-
-  const configJson = JSON.stringify(config, null, 2);
-  const credit = providerCredit(config);
+export function exportToHtmlLive(config: SDMXDashboardConfig, brand: ExportBrand) {
+  const { colors } = brand.theme;
 
   const esmReact = "https://esm.sh/react@19";
   const esmReactDom = "https://esm.sh/react-dom@19";
@@ -602,7 +611,7 @@ export function exportToHtmlLive(config: SDMXDashboardConfig, { productName, the
       `import p from "${esmParserModule}?raw-default"; ` +
         "export const SDMXParser = p.SDMXParser; export default p;",
     );
-  const importMap = JSON.stringify({
+  const importMap = inlineScriptJson({
     imports: {
       react: esmReact,
       "react/": `${esmReact}/`,
@@ -613,54 +622,29 @@ export function exportToHtmlLive(config: SDMXDashboardConfig, { productName, the
     },
   });
 
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(title)} — ${escapeHtml(productName)}</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5/dist/css/bootstrap-grid.min.css">
+  const html = exportDocument(config, brand, {
+    badge: "Live Dashboard",
+    headLinks: `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5/dist/css/bootstrap-grid.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5/dist/css/bootstrap-utilities.min.css">
   <link rel="stylesheet" href="${esmDashboardPackage}/dist/style.css">
-  <link rel="stylesheet" href="${olCssHref}">
-  <style>
-    ${exportThemeCss(colors)}
-    ${exportLayoutCss(colors)}
+  <link rel="stylesheet" href="${olCssHref}">`,
+    css: `
     .loading { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 200px; color: ${colors.onSurfaceVariant}; font-size: 0.875rem; }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: ${colors.secondary}; animation: b 1s ease-in-out infinite; }
     .dot:nth-child(2) { animation-delay: .15s; } .dot:nth-child(3) { animation-delay: .3s; }
     @keyframes b { 0%,80%,100% { transform: scale(.6); opacity: .4; } 40% { transform: scale(1); opacity: 1; } }
     .error { background: ${colors.surfaceLow}; border-radius: 0.75rem; padding: 1.5rem; margin-top: 1rem; color: ${colors.onSurfaceVariant}; font-size: 0.875rem; }
-    .error code { display: block; margin-top: 0.75rem; font-size: 0.75rem; background: ${colors.surfaceHigh}; border-radius: 0.5rem; padding: 1rem; overflow-x: auto; white-space: pre; }
-    .footer { margin-top: 2rem; padding-top: 1rem; font-size: 0.75rem; }
-    @media print { body { padding: .5rem; } .footer { display: none; } }
-  </style>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="${BRAND_GOOGLE_FONTS_HREF}" rel="stylesheet">
-  <script type="importmap">
+    .error code { display: block; margin-top: 0.75rem; font-size: 0.75rem; background: ${colors.surfaceHigh}; border-radius: 0.5rem; padding: 1rem; overflow-x: auto; white-space: pre; }`,
+    headScripts: `<script type="importmap">
   ${importMap}
-  <\/script>
-</head>
-<body>
-  <div class="header">
-    <span class="badge">Live Dashboard</span>
-    <h1>${escapeHtml(title)}</h1>
-    ${subtitle ? "<p>" + escapeHtml(subtitle) + "</p>" : ""}
-  </div>
-
-  <div id="root"><div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div></div>
-
-  <div class="footer">
-    Exported from ${escapeHtml(productName)} on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
-    &middot; Data from ${escapeHtml(credit)}
-    &middot; <em>Interactive — fetches live data. Must be served over HTTP.</em>
-  </div>
-
+  <\/script>`,
+    content: `<div id="root"><div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div></div>`,
+    footerNote: "&middot; <em>Interactive — fetches live data. Must be served over HTTP.</em>",
+    tail: `
   <script type="module">
     import { createElement } from "${esmReact}";
     import { createRoot } from "${esmReactDom}/client";
-    const config = ${configJson};
+    const config = ${inlineScriptJson(config, 2)};
     try {
       // Dynamic import inside the try: a failed CDN load shows an error
       // instead of leaving the loading dots up forever.
@@ -675,11 +659,10 @@ export function exportToHtmlLive(config: SDMXDashboardConfig, { productName, the
         '<code>' + String(err && err.message || err).replace(/</g, '&lt;') + '<\\/code><\\/div>';
     }
   <\/script>
-  <noscript><div class="error"><strong>JavaScript required<\/strong><code>${escapeHtml(configJson)}</code></div></noscript>
-</body>
-</html>`;
+  <noscript><div class="error"><strong>JavaScript required<\/strong><code>${escapeHtml(JSON.stringify(config, null, 2))}</code></div></noscript>`,
+  });
 
-  downloadFile(html, slugify(title) + "-live.html", "text/html");
+  downloadFile(html, slugify(getDashboardTitle(config)) + "-live.html", "text/html");
 }
 
 /**

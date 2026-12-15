@@ -55,7 +55,7 @@
     "@codemirror/view": "^6.40.0",
     "@sdmx-surfer/core": "0.1.0",
     "@uiw/react-codemirror": "^4.25.9",
-    "html2canvas": "^1.4.1",
+    "html2canvas-pro": "^2.0.4",
     "jspdf": "^4.2.1",
     "mermaid": "^12.3.0",
     "react-markdown": "^10.1.0"

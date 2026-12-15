@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { loadSession, saveSession, publishSession, type SessionData } from "@sdmx-surfer/core/internal/session";
+import { loadSession, saveSession, publishSession, type SessionData } from "@sdmx-surfer/ui/internal/lib/session-client";
 
 beforeEach(() => {
   mockFetch.mockReset();
@@ -74,6 +74,18 @@ describe("saveSession", () => {
     expect(mockFetch.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
       ["/api/sessions", "POST"],
       ["/api/sessions/conflict123", "PUT"],
+    ]);
+  });
+
+  // A failed create left the session marked known, so every later save went
+  // to PUT on a row that did not exist and the work was lost on reload.
+  it("reports a failed create and creates again on the next save", async () => {
+    mockFetch.mockResolvedValueOnce({ status: 500, ok: false }).mockResolvedValueOnce({ status: 201, ok: true });
+    await expect(saveSession(session("post-fail"))).resolves.toBe(false);
+    await expect(saveSession(session("post-fail"))).resolves.toBe(true);
+    expect(mockFetch.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      ["/api/sessions", "POST"],
+      ["/api/sessions", "POST"],
     ]);
   });
 

@@ -41,7 +41,7 @@ vi.mock("@sdmx-surfer/core/internal/db", async () => {
   return { ...schema, db };
 });
 
-import { loadSession } from "@sdmx-surfer/core/internal/session";
+import { loadSession } from "@sdmx-surfer/ui/internal/lib/session-client";
 import { GET as readSession } from "@sdmx-surfer/core/routes/api/sessions/[id]";
 import * as forkRoute from "@sdmx-surfer/country-snapshots/routes/api/fork";
 import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/internal/content";

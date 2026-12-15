@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SessionData } from "@sdmx-surfer/core/internal/session";
+import type { SessionData } from "@sdmx-surfer/ui/internal/lib/session-client";
 import {
   freshSession,
   isPublished,

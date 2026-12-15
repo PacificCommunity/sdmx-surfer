@@ -5,7 +5,7 @@ import {
   listSessions,
   deleteSession,
   type SessionSummary,
-} from "@sdmx-surfer/core/internal/session";
+} from "../lib/session-client";
 import { signOut } from "next-auth/react";
 import { AppFooter } from "../components/app-footer";
 import { AppHeader } from "../components/app-header";

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { loadSession } from "@sdmx-surfer/core/internal/session";
+import { loadSession } from "../../../lib/session-client";
 import { getDashboardSubtitle, getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard-text";
 import { SDMXDashboardDynamic } from "../../../components/sdmx-dashboard-dynamic";
 import { DataSourcesPanel, DashboardSourceFooter } from "../../../components/data-sources-panel";

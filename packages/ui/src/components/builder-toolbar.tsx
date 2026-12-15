@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { listSessions } from "@sdmx-surfer/core/internal/session";
-import type { SessionSummary } from "@sdmx-surfer/core/internal/session";
+import { listSessions } from "../lib/session-client";
+import type { SessionSummary } from "../lib/session-client";
 import type { ModelOption } from "@sdmx-surfer/core/internal/model-catalogue";
 import type { DispatchState } from "../lib/chat-dispatch";
 import type { SaveState } from "../lib/builder-session";

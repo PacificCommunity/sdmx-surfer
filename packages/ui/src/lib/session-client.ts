@@ -1,7 +1,7 @@
 import type { UIMessage } from "ai";
-import { translateStoredSession } from "./extra-options";
-import type { SDMXDashboardConfig } from "./types";
-import type { ClientAgentEvent } from "./agent-event-schema";
+import { translateStoredSession } from "@sdmx-surfer/core/internal/extra-options";
+import type { SDMXDashboardConfig } from "@sdmx-surfer/core/dashboard/types";
+import type { ClientAgentEvent } from "@sdmx-surfer/core/internal/agent-event-schema";
 
 export interface SessionData {
   sessionId: string;
@@ -42,7 +42,7 @@ export function generateSessionId(): string {
 }
 
 // ---------------------------------------------------------------------------
-// saveSession — PUT to existing session, fall back to POST if 404
+// saveSession — POST a new session, PUT once it exists
 // ---------------------------------------------------------------------------
 
 const knownSessions = new Set<string>();
@@ -63,15 +63,16 @@ export async function saveSession(data: SessionData): Promise<boolean> {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: data.sessionId, ...payload }),
       });
-
-      if (postRes.ok || postRes.status === 201) {
+      // Only a created or already-existing row makes PUT valid; any other
+      // failure must surface and be retried as a create.
+      if (postRes.ok) {
         knownSessions.add(data.sessionId);
         return true;
       }
-      // Already exists (409 or similar) — fall through to PUT
+      if (postRes.status !== 409) return false;
+      knownSessions.add(data.sessionId);
     }
 
-    knownSessions.add(data.sessionId);
     const putRes = await fetch("/api/sessions/" + data.sessionId, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -79,7 +80,6 @@ export async function saveSession(data: SessionData): Promise<boolean> {
     });
     return putRes.ok;
   } catch {
-    // Network or server error — silently fail (same behaviour as localStorage version)
     return false;
   }
 }

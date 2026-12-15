@@ -19,8 +19,8 @@ import {
   publishSession,
   unpublishSession,
   recordSessionEvents,
-} from "@sdmx-surfer/core/internal/session";
-import type { PublishInput, SessionData } from "@sdmx-surfer/core/internal/session";
+} from "../../lib/session-client";
+import type { PublishInput, SessionData } from "../../lib/session-client";
 import { getDashboardTitle } from "@sdmx-surfer/core/internal/dashboard-text";
 import { extractDashboardConfig } from "@sdmx-surfer/core/internal/dashboard-messages";
 import { extractDataSources } from "@sdmx-surfer/core/internal/data-explorer-url";
