@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppFooter } from "../../components/app-footer";
 import { DEPLOYMENT } from "@sdmx-surfer/core/deployment";
-import { OWN_KEY_PROVIDERS } from "@sdmx-surfer/core/internal/model-options";
+import { OWN_KEY_PROVIDERS } from "@sdmx-surfer/core/internal/model-catalogue";
 import { DangerZone } from "./danger-zone";
 
 // ---------------------------------------------------------------------------

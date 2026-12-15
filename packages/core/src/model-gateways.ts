@@ -19,7 +19,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { fetchCredits, OPENROUTER_CREDITS, VERCEL_CREDITS } from "./gateway-credits";
 import { isSpendUsd, listPriceUsd } from "./model-pricing";
-import { findPlatformModel, PLATFORM_KEY_VARIABLES } from "./platform-models";
+import { findPlatformModel, PLATFORM_KEY_VARIABLES } from "./model-catalogue";
 import type { LanguageModel, LanguageModelUsage, ProviderMetadata } from "ai";
 import type { CostedStep, GatewayCredits, ModelChoice, ModelGateway, ModelProviderOptions } from "./define-stack";
 import type { ModelRoute } from "./stack";
@@ -220,7 +220,7 @@ function createOpenRouterGateway(env: Environment, options: OpenRouterGatewayOpt
       createOpenRouter({ apiKey: apiKey() ?? "" }).chat(toGatewaySlug(providerId, modelId)),
     // Provider routing: never an endpoint that may store or train on
     // prompts, and only zero-data-retention endpoints for the models that
-    // have them (platform-models.ts). OpenRouter's ZDR list once rested on
+    // have them (model-catalogue.ts). OpenRouter's ZDR list once rested on
     // providers' self-attestation; in Nov 2026 it found gaps and tightened
     // it, so treat `zdr` as OpenRouter's current word, not an audit.
     // Anything under `openrouter` lands in the request body.

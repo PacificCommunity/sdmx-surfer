@@ -7,7 +7,7 @@ import { userApiKeys } from "../../../db/schema";
 import { checkCsrf } from "../../../csrf";
 import { encryptApiKey, isApiKeyReadable } from "../../../encryption";
 import { modelPickerOptions } from "../../../model-router";
-import { ownKeyOffers } from "../../../model-options";
+import { ownKeyOffers } from "../../../model-catalogue";
 
 // ---------------------------------------------------------------------------
 // Input validation schemas

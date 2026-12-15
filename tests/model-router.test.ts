@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { generateText } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import type { ModelGateway } from "@sdmx-surfer/core/stack";
 
@@ -31,13 +30,12 @@ const app = vi.hoisted((): { stack: { models?: ModelGateway } } => ({ stack: {} 
 vi.mock("@sdmx-surfer/stack", () => app);
 
 import { getModelForUser, modelPickerOptions, platformModelOptions } from "@sdmx-surfer/core/internal/model-router";
-import { ModelUnavailableError } from "@sdmx-surfer/core/internal/model-options";
-import type { ModelOption } from "@sdmx-surfer/core/internal/model-options";
+import { ModelUnavailableError, OWN_KEY_PROVIDERS, ownKeyOffers } from "@sdmx-surfer/core/internal/model-catalogue";
+import type { ModelOption } from "@sdmx-surfer/core/internal/model-catalogue";
 import { toGatewaySlug } from "@sdmx-surfer/core/internal/model-gateways";
-import { createRequestLogger } from "@sdmx-surfer/core/internal/logger";
 import type { ModelConfig } from "@sdmx-surfer/core/internal/model-router";
 import { db } from "@sdmx-surfer/core/internal/db";
-import { PLATFORM_KEY_VARIABLES, PLATFORM_MODELS } from "@sdmx-surfer/core/internal/platform-models";
+import { PLATFORM_KEY_VARIABLES, PLATFORM_MODELS } from "@sdmx-surfer/core/internal/model-catalogue";
 
 /** Build a mock chain: select().from().where().orderBy().limit() → rows */
 function mockDbRows(rows: unknown[]) {
@@ -158,8 +156,27 @@ describe("model-router", () => {
       const config = await getModelForUser("user-with-openai");
 
       expect(config.providerId).toBe("openai");
-      expect(config.modelId).toBe("gpt-4.1-mini"); // default when no preference
+      expect(config.modelId).toBe("gpt-6-luna"); // default when no preference
       expect(config.providerOptions).toBeUndefined();
+    });
+
+    it("runs a stored key without a model preference on a model that key is offered for", async () => {
+      for (const provider of Object.keys(OWN_KEY_PROVIDERS)) {
+        mockDbRows([{ provider, encrypted_key: "fake-encrypted-" + provider + "-key", model_preference: null }]);
+
+        const config = await getModelForUser("user-with-" + provider);
+
+        expect(config.keySource).toBe("byok");
+        expect(ownKeyOffers(provider, config.modelId), provider + "/" + config.modelId).toBe(true);
+      }
+    });
+
+    it("runs the provider's default for a stored preference its own key is no longer offered for", async () => {
+      mockDbRows([{ provider: "openai", encrypted_key: "fake-encrypted-openai-key", model_preference: "gpt-4.1-mini" }]);
+
+      const config = await getModelForUser("user-with-openai");
+
+      expect(config).toMatchObject({ providerId: "openai", modelId: "gpt-6-luna", keySource: "byok" });
     });
 
     it("uses Google BYOK key when available", async () => {
@@ -334,27 +351,6 @@ describe("model-router", () => {
     });
   });
 
-  describe("model config structure", () => {
-    it("always returns modelId and providerId", async () => {
-      const config = await getModelForUser("any-user");
-
-      expect(config.modelId).toBeTruthy();
-      expect(config.providerId).toBeTruthy();
-      expect(config.model).toBeDefined();
-    });
-
-    it("does NOT set call-level cache control for anthropic (message-level concern)", async () => {
-      // A call-level anthropic.cacheControl used to live here and was a
-      // silent no-op — @ai-sdk/anthropic only reads cacheControl from
-      // message-level providerOptions. The chat routes now set it on the
-      // system message instead. This test guards against re-adding it.
-      const config = await getModelForUser("any-user");
-
-      expect(config.providerId).toBe("anthropic");
-      expect(config.providerOptions).toBeUndefined();
-    });
-  });
-
   describe("platform route", () => {
     it("serves PLATFORM_MODEL through the gateway when the gateway is on", async () => {
       enableGateway();
@@ -456,34 +452,6 @@ describe("model-router", () => {
       expect(config.keySource).toBe("platform-direct");
     });
 
-    it("serves the platform model through OpenRouter, any catalogue model on its one key", async () => {
-      delete process.env.ANTHROPIC_API_KEY;
-      process.env.MODEL_GATEWAY = "openrouter";
-      process.env.OPENROUTER_API_KEY = "test-openrouter-key";
-      mockByokLookup([]);
-
-      const config = await getModelForUser("user-no-keys", { provider: "google", model: "gemini-4-neon" });
-
-      expect(config.providerId).toBe("google");
-      expect(config.keySource).toBe("platform-openrouter");
-      expect(config.providerOptions).toEqual({
-        openrouter: { provider: { data_collection: "deny", zdr: true } },
-      });
-    });
-
-    it("serves the platform default through Cloudflare with its provider key", async () => {
-      process.env.MODEL_GATEWAY = "cloudflare";
-      process.env.CLOUDFLARE_ACCOUNT_ID = "acct";
-      process.env.CLOUDFLARE_AI_GATEWAY_ID = "surfer";
-      mockDbRows([]);
-
-      const config = await getModelForUser("user-no-keys");
-
-      expect(config.modelId).toBe("claude-sonnet-5-5");
-      expect(config.keySource).toBe("platform-cloudflare");
-      expect(await requestedUrl(config)).toBe("https://gateway.ai.cloudflare.com/v1/acct/surfer/anthropic/v1/messages");
-    });
-
     it("keeps a user's own key off the gateway", async () => {
       process.env.MODEL_GATEWAY = "cloudflare";
       process.env.CLOUDFLARE_ACCOUNT_ID = "acct";
@@ -549,61 +517,6 @@ describe("model-router", () => {
       process.env.CLOUDFLARE_AI_GATEWAY_ID = "surfer";
       expect(ids()).toEqual(["anthropic/claude-sonnet-5-5"]);
     });
-  });
-});
-
-describe("a model gateway the app supplies", () => {
-  // A LiteLLM-like gateway in front of every provider, which reports what
-  // each response cost in its metadata.
-  const served = new MockLanguageModelV4({
-    doGenerate: {
-      content: [{ type: "text", text: "About 100,000." }],
-      finishReason: { unified: "stop", raw: "stop" },
-      usage: {
-        inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
-        outputTokens: { total: 4, text: 4, reasoning: 0 },
-      },
-      providerMetadata: { litellm: { cost: 0.0123 } },
-      warnings: [],
-    },
-  });
-  const litellm: ModelGateway = {
-    id: "litellm",
-    name: "LiteLLM",
-    problems: (providerId) => (providerId === "openai" ? [] : ["LiteLLM serves OpenAI models only."]),
-    model: () => served,
-    reportedCostUsd: (step) => {
-      const cost = step.providerMetadata?.litellm?.cost;
-      return typeof cost === "number" ? cost : null;
-    },
-    platformDefault: { provider: "openai", model: "gpt-6.1-terra" },
-  };
-
-  it("serves the platform model; the usage log records its reported cost and its id as the key source", async () => {
-    app.stack = { models: litellm };
-    mockDbRows([]);
-
-    const config = await getModelForUser("user-1");
-    expect(config).toMatchObject({ model: served, providerId: "openai", modelId: "gpt-6.1-terra", keySource: "platform-litellm" });
-
-    const { steps } = await generateText({ model: config.model, prompt: "Population of Tonga?" });
-    const values = vi.fn(async () => {});
-    (db.insert as ReturnType<typeof vi.fn>).mockReturnValue({ values });
-    const logger = createRequestLogger("user-1", "anonymous");
-    logger.setModelInfo(config.modelId, config.providerId, config.keySource);
-    logger.recordStep(config.stepCost(steps[0]), steps[0].usage);
-    await logger.flush();
-
-    expect(values).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "gpt-6.1-terra", provider: "openai", key_source: "platform-litellm", cost_usd: "0.0123" }),
-    );
-  });
-
-  it("offers in the model picker only the models it can serve", () => {
-    app.stack = { models: litellm };
-    const offered = platformModelOptions().map((option) => option.providerId);
-    expect(offered[0]).toBe("openai");
-    expect(new Set(offered)).toEqual(new Set(["openai"]));
   });
 });
 

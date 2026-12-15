@@ -31,9 +31,9 @@ import { gateway } from "@ai-sdk/gateway";
 import { anthropic } from "@ai-sdk/anthropic";
 import type { ModelProviderOptions } from "@sdmx-surfer/core/stack";
 import { toGatewaySlug } from "@sdmx-surfer/core/internal/model-gateways";
-import { PLATFORM_MODELS } from "@sdmx-surfer/core/internal/platform-models";
+import { PLATFORM_MODELS } from "@sdmx-surfer/core/internal/model-catalogue";
 
-const MODEL_ID = "claude-sonnet-4-6"; // canonical (dashed) form used in DB / DEFAULT_MODELS
+const MODEL_ID = "claude-sonnet-4-6"; // canonical (dashed) form used in the DB and the model catalogue
 const PROMPT = "Reply with exactly one word: ok";
 
 function section(title: string) {

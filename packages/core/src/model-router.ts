@@ -4,10 +4,16 @@ import { eq, and, desc } from "drizzle-orm";
 import { deploymentModels } from "./deployment-stack";
 import { decryptApiKey } from "./encryption";
 import { ownKeyRoutedModel, platformModel } from "./model-gateways";
-import { ModelUnavailableError, OWN_KEY_PROVIDERS, ownKeyOffers } from "./model-options";
-import { findPlatformModel, PLATFORM_MODELS } from "./platform-models";
+import {
+  findPlatformModel,
+  ModelUnavailableError,
+  OWN_KEY_PROVIDERS,
+  ownKeyDefault,
+  ownKeyOffers,
+  PLATFORM_MODELS,
+} from "./model-catalogue";
 import type { RoutedModel } from "./model-gateways";
-import type { ModelOption, ModelSource } from "./model-options";
+import type { ModelOption, ModelSource } from "./model-catalogue";
 import type { StackModels } from "./stack-adapters";
 
 /** The model for a turn, with what the request, its usage log and its cost need. */
@@ -130,14 +136,6 @@ function platformConfig(stack: StackModels, providerId: string, modelId: string)
   return { ...platformModel(stack.models, providerId, modelId), modelId, providerId };
 }
 
-const DEFAULT_MODELS: Record<string, string> = {
-  // Cheaper than Sonnet 4.6 ($2/$10 vs $3/$15) and a newer generation.
-  anthropic: "claude-sonnet-5-5",
-  openai: "gpt-4.1-mini",
-  google: "gemini-3-flash-preview",
-  mistral: "mistral-large-latest",
-};
-
 /**
  * The model for a user's turn. An explicit choice with a source runs on
  * that route or not at all: ModelUnavailableError when the platform does
@@ -207,7 +205,12 @@ export async function getModelForUser(
 
   for (const row of rows) {
     const providerId = row.provider;
-    const modelId = row.model_preference ?? DEFAULT_MODELS[providerId] ?? "";
+    // A preference saved before its model left the own-key list (deprecated
+    // by its provider) gives way to the provider's default rather than keep
+    // calling a model on its way to shutdown.
+    const preference = row.model_preference;
+    const modelId =
+      preference !== null && ownKeyOffers(providerId, preference) ? preference : ownKeyDefault(providerId) ?? "";
 
     const apiKey = decryptStoredKey(row.encrypted_key, providerId, userId);
     if (apiKey === null) continue;
