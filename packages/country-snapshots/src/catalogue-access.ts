@@ -1,6 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { getSnapshotCatalogue } from "./catalogue";
+import { getSnapshotCatalogue } from "./content";
 import type { Catalogue } from "./content-types";
 import { snapshotCopy } from "./copy";
 

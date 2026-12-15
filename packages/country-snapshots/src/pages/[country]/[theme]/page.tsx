@@ -3,7 +3,7 @@ import {
   getSnapshotCatalogue,
   getCountry,
   getThemeBySlug,
-} from "../../../catalogue";
+} from "../../../content";
 import { buildSnapshotConfig } from "../../../config-builder";
 import { SnapshotPageShell } from "../../../components/snapshot-page-shell";
 import { DashboardRenderer } from "../../../components/dashboard-renderer";
@@ -11,7 +11,7 @@ import { ExportButton } from "../../../components/export-button";
 import { ChatOverlay } from "../../../components/chat-overlay";
 import { IndicatorToc } from "../../../components/indicator-toc";
 import { PageSwitcher } from "../../../components/page-switcher";
-import { themeEmoji } from "../../../theme-emoji";
+import { themeEmoji } from "../../../copy";
 
 export async function generateStaticParams() {
   const cat = getSnapshotCatalogue();

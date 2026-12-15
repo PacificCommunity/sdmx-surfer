@@ -12,7 +12,7 @@ vi.mock("@sdmx-surfer/core/internal/db", () => ({
 }));
 
 import * as forkRoute from "@sdmx-surfer/country-snapshots/routes/api/fork";
-import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/internal/catalogue";
+import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/internal/content";
 
 const APP = "http://localhost:3000";
 const theme = getSnapshotCatalogue().themes[0].slug;

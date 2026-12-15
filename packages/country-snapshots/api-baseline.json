@@ -20,7 +20,7 @@
       "Indicator": "export type Indicator = { id: string; themeId: string; title: string; sourceTitle?: string; rendering: Rendering; dataflow?: string; apiUrlTemplate?: string; visUrl?: string; notes?: string; seriesConcept?: string; consolidatedFromIds?: string[]; };",
       "Rendering": "export type Rendering = \"TABLE\" | \"CHART\" | \"MAP\" | \"TEXT\";",
       "SnapshotContent": "export interface SnapshotContent { catalogue: Catalogue; chartTypes: ChartTypesCache; dataflowDimensions: Readonly<Record<string, readonly string[]>>; geography: { dimensions: readonly string[]; fallback: string; }; }",
-      "SnapshotCopy": "export interface SnapshotCopy { regions: Readonly<Record<string, string>>; featured: { label: string; slug: string; }; curator: string; areaName: string; areaShortName: string; countriesNoun: string; chatSuggestions: readonly string[]; citation: { publisher: string; platform: string; }; exportSource: string; exportHeading: string; wordmark: string | null; }",
+      "SnapshotCopy": "export interface SnapshotCopy { regions: Readonly<Record<string, string>>; featured: { label: string; slug: string; }; curator: string; themeEmoji: Readonly<Record<string, string>>; areaName: string; areaShortName: string; countriesNoun: string; chatSuggestions: readonly string[]; citation: { publisher: string; platform: string; }; exportSource: string; exportHeading: string; wordmark: string | null; }",
       "Theme": "export type Theme = { id: string; slug: string; title: string; order: number; };"
     },
     "./chart-type-rules": {

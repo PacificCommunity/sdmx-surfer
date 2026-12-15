@@ -3,7 +3,7 @@ import Link from "next/link";
 import {
   getSnapshotCatalogue,
   getThemeBySlug,
-} from "../../../catalogue";
+} from "../../../content";
 import type { Country } from "../../../content-types";
 import { buildSnapshotConfig } from "../../../config-builder";
 import { SnapshotPageShell } from "../../../components/snapshot-page-shell";
@@ -12,13 +12,23 @@ import { ExportButton } from "../../../components/export-button";
 import { ChatOverlay } from "../../../components/chat-overlay";
 import { IndicatorToc } from "../../../components/indicator-toc";
 import { RegionalSwitcher } from "../../../components/page-switcher";
-import { snapshotCopy } from "../../../copy";
-import {
-  regionalScopeFromParam,
-  regionalScopeParam,
-  type RegionalScope,
-} from "../../../regional-scope";
-import { themeEmoji } from "../../../theme-emoji";
+import { snapshotCopy, themeEmoji } from "../../../copy";
+
+/**
+ * Which countries a regional summary shows: the curator's featured
+ * selection (the default) or every country in the catalogue. In the URL the
+ * featured scope is the content's featured.slug ("mfat" for PDH), so links
+ * shared before the plugin was generic keep working.
+ */
+type RegionalScope = "featured" | "all";
+
+function regionalScopeFromParam(raw: string | undefined): RegionalScope {
+  return raw === "all" ? "all" : "featured";
+}
+
+function regionalScopeParam(scope: RegionalScope): string {
+  return scope === "all" ? "all" : snapshotCopy.featured.slug;
+}
 
 export default async function RegionalPage({
   params,

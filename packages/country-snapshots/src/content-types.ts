@@ -95,6 +95,11 @@ export interface SnapshotCopy {
   };
   /** Who curated the indicators, for the assistant, e.g. "MFAT". */
   curator: string;
+  /**
+   * Emoji shown before a theme's title, keyed by the catalogue's theme id
+   * (Theme.id); a theme without one shows its title alone.
+   */
+  themeEmoji: Readonly<Record<string, string>>;
   /** The countries the catalogue covers, in full, e.g. "Pacific Island Countries and Territories". */
   areaName: string;
   /** The same, short, e.g. "PICTs". */

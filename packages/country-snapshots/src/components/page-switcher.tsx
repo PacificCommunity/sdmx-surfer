@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import type { Country, Theme } from "../content-types";
-import { themeEmoji } from "../theme-emoji";
+import { themeEmoji } from "../copy";
 
 /**
  * In-place navigation for canonical thematic pages: switch country or
@@ -154,7 +154,7 @@ export function CompareSwitcher({
 
 /**
  * Theme switching for the regional summary page, preserving its scope
- * (featured countries or all; see regional-scope.ts).
+ * (featured countries or all; see the regional page).
  */
 export function RegionalSwitcher({
   themes,

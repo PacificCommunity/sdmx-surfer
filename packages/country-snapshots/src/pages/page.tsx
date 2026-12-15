@@ -1,4 +1,4 @@
-import { getSnapshotCatalogue } from "../catalogue";
+import { getSnapshotCatalogue } from "../content";
 import { snapshotCopy } from "../copy";
 import { SnapshotPageShell } from "../components/snapshot-page-shell";
 import { EntryPageMatrix } from "../components/entry-page-matrix";

@@ -1,5 +1,6 @@
-import { readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { readSource } from "../helpers/source-imports";
 
@@ -57,7 +58,33 @@ describe("Country Snapshots' package boundary", () => {
       .filter((file) => loadsContent.has(moduleOf(file)))
       .map((file) => relative(ROOT, file));
 
-    expect(loadsContent.has(join(pluginRoot, "catalogue"))).toBe(true);
+    expect(loadsContent.has(join(pluginRoot, "content"))).toBe(true);
+    expect(offenders).toEqual([]);
+  });
+
+  it("carries none of an app's catalogue in the plugin's own code", () => {
+    // The themes, their emoji and the region's words are the app's
+    // (content/country-snapshots/); the plugin only reads them. Comments may
+    // name PDH as an example, so only the code is read: its strings, JSX
+    // text and object keys.
+    const PDH_SPECIFICS = /Pacific|MFAT|PICT|pacificdata/;
+    const EMOJI = /\p{Extended_Pictographic}/u;
+    const ROMAN_THEME_ID = /^[IVXLC]+$/;
+    const offenders: string[] = [];
+    for (const file of walk(resolve(ROOT, "packages/country-snapshots/src"))) {
+      const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+      const visit = (node: ts.Node): void => {
+        const where = relative(ROOT, file) + ":" + (source.getLineAndCharacterOfPosition(node.getStart()).line + 1);
+        if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node) || ts.isJsxText(node)) {
+          if (PDH_SPECIFICS.test(node.text) || EMOJI.test(node.text)) offenders.push(where + " " + JSON.stringify(node.text));
+        }
+        if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && ROMAN_THEME_ID.test(node.name.text)) {
+          offenders.push(where + " theme id key " + node.name.text);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
     expect(offenders).toEqual([]);
   });
 });

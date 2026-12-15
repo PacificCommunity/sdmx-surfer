@@ -21,7 +21,7 @@ import { COUNTRY_SNAPSHOTS_ROUTES } from "./routes/manifest";
 export interface CountrySnapshotsModules {
   /** SnapshotContent, server only: the catalogue, chart-type cache and dataflow dimensions. */
   content: string;
-  /** SnapshotCopy, client-safe: the words that name the region and the curator. */
+  /** SnapshotCopy, client-safe: the words that name the region and the curator, and its themes' emoji. */
   copy: string;
 }
 

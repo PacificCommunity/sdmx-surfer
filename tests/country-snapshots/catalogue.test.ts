@@ -25,7 +25,7 @@ import {
   getCountry,
   getThemeBySlug,
   getIndicatorsForTheme,
-} from "@sdmx-surfer/country-snapshots/internal/catalogue";
+} from "@sdmx-surfer/country-snapshots/internal/content";
 
 describe("catalogue helpers", () => {
   it("looks up countries by code", () => {

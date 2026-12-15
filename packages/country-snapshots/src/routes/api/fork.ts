@@ -8,7 +8,7 @@ import {
   getSnapshotCatalogue,
   getCountry,
   getThemeBySlug,
-} from "../../catalogue";
+} from "../../content";
 import type { Country } from "../../content-types";
 import {
   buildSnapshotConfig,

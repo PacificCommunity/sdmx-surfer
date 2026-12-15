@@ -30,7 +30,7 @@ vi.mock("@sdmx-surfer/country-snapshots/internal/config-builder", async (importO
 });
 
 import { POST } from "@sdmx-surfer/country-snapshots/routes/api/fork";
-import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/internal/catalogue";
+import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/internal/content";
 
 const APP = "http://localhost:3000";
 

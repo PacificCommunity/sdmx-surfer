@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { ErrorBoundary } from "react-error-boundary";
 import type {
   SnapshotConfig,
   DashboardItem,
 } from "../config-builder";
 import { SnapshotChart } from "./snapshot-chart";
-import { SourceCitation } from "./source-citation";
-import { snapshotCopy } from "../copy";
-import { UnavailableStrip } from "./dashboard-renderer";
+import {
+  SnapshotItemBoundary,
+  SnapshotItemCard,
+  UnavailableStrip,
+  itemLegend,
+} from "./snapshot-item-card";
 
 /**
  * Can we render this indicator as one chart across all selected countries?
@@ -23,31 +25,6 @@ import { UnavailableStrip } from "./dashboard-renderer";
  */
 function canCombine(item: DashboardItem): boolean {
   return item.type === "chart" && Boolean(item.dataUrl);
-}
-
-function ItemErrorFallback({ item }: { item: DashboardItem }) {
-  return (
-    <div className="rounded-md bg-surface-low p-4 text-sm">
-      <p className="font-medium">Couldn&apos;t load this indicator.</p>
-      <p className="mt-1 text-neutral-600">
-        {item.title}.
-        {item.source?.visUrl ? (
-          <>
-            {" "}
-            <a
-              href={item.source.visUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="underline"
-            >
-              View on {snapshotCopy.citation.platform}
-            </a>
-            .
-          </>
-        ) : null}
-      </p>
-    </div>
-  );
 }
 
 function NotCombinable({
@@ -94,18 +71,6 @@ function NotCombinable({
   );
 }
 
-function logFailure(item: DashboardItem, err: Error) {
-  void fetch("/api/countrysnapshots/log", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      indicator: item.id,
-      dataflow: item.source?.dataflow,
-      error: String(err?.message ?? err),
-    }),
-  }).catch(() => {});
-}
-
 export function RegionalRenderer({ config }: { config: SnapshotConfig }) {
   const countryCodes = config.countries.map((c) => c.code);
 
@@ -119,30 +84,9 @@ export function RegionalRenderer({ config }: { config: SnapshotConfig }) {
   return (
     <div className="space-y-10" data-snapshot-pdf-target>
       {withData.map((item) => (
-        <section
-          key={item.id}
-          id={item.id}
-          className="scroll-mt-16 rounded-md bg-white p-5 shadow-sm"
-        >
-          <div className="mb-3 flex items-baseline justify-between gap-4">
-            <h2 className="text-lg font-semibold">
-              <span className="mr-2 text-xs font-normal text-neutral-400">
-                {item.id}
-              </span>
-              {item.title}
-            </h2>
-          </div>
-          {item.missingCountries?.length ? (
-            <p className="mb-2 text-xs text-amber-700">
-              No data for: {item.missingCountries.join(", ")}
-            </p>
-          ) : null}
-
+        <SnapshotItemCard key={item.id} item={item}>
           {canCombine(item) && item.dataUrl ? (
-            <ErrorBoundary
-              fallback={<ItemErrorFallback item={item} />}
-              onError={(err) => logFailure(item, err as Error)}
-            >
+            <SnapshotItemBoundary item={item}>
               <SnapshotChart
                 config={{
                   id: item.id,
@@ -150,17 +94,13 @@ export function RegionalRenderer({ config }: { config: SnapshotConfig }) {
                   xAxisConcept: "TIME_PERIOD",
                   data: item.dataUrl,
                   title: { text: "" },
-                  // The builder's decision engine resolved which dimension
-                  // varies (GEO for combined views, post-split strata never
-                  // reach here with their own concept). With none, a legend
-                  // would only name the frequency.
-                  legend: item.legendConcept
-                    ? { concept: item.legendConcept, location: "bottom" as const }
-                    : { location: "none" as const },
+                  // GEO for combined views; post-split strata never reach
+                  // here with their own concept.
+                  legend: itemLegend(item),
                 }}
                 language="en"
               />
-            </ErrorBoundary>
+            </SnapshotItemBoundary>
           ) : (
             <NotCombinable
               item={item}
@@ -168,14 +108,7 @@ export function RegionalRenderer({ config }: { config: SnapshotConfig }) {
               themeSlug={config.theme.slug}
             />
           )}
-
-          {item.source ? (
-            <SourceCitation
-              dataflow={item.source.dataflow}
-              visUrl={item.source.visUrl}
-            />
-          ) : null}
-        </section>
+        </SnapshotItemCard>
       ))}
       <UnavailableStrip items={unavailable} />
     </div>

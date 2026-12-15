@@ -10,7 +10,7 @@
 export const SNAPSHOT_SETTINGS = [
   {
     name: "SNAPSHOT_CHAT_DAILY_TURNS",
-    meaning: "Snapshot-chat turns per user per rolling 24 hours, builder turns included.",
+    meaning: "Snapshot-chat turns per user per rolling 24 hours, builder turns included. Administrators are exempt.",
     default: "10",
   },
   {

@@ -8,6 +8,21 @@ export const snapshotCopy: SnapshotCopy = {
   regions: { POL: "Polynesia", MEL: "Melanesia", MIC: "Micronesia" },
   featured: { label: "MFAT-priority", slug: "mfat" },
   curator: "MFAT",
+  // Before each theme's title, by the catalogue's theme id.
+  themeEmoji: {
+    I: "🌐",          // Context
+    II: "🏥",         // Health
+    III: "📚",        // Education
+    IV: "📈",         // Economic resilience
+    V: "💡",          // Industry & Innovation
+    VI: "⚡",         // Infrastructure & energy
+    VII: "🌿",        // Climate & environment
+    VIII: "🐟",       // Oceans & fisheries
+    IX: "⚖️",         // Governance & Institutions
+    X: "🕊️",          // Peace & security
+    XI: "🤝",         // Social inclusion
+    XII: "🌍",        // Official Development Assistance
+  },
   areaName: "Pacific Island Countries and Territories",
   areaShortName: "PICTs",
   countriesNoun: "Pacific countries",

@@ -44,7 +44,7 @@ vi.mock("@sdmx-surfer/core/internal/db", async () => {
 import { loadSession } from "@sdmx-surfer/core/internal/session";
 import { GET as readSession } from "@sdmx-surfer/core/routes/api/sessions/[id]";
 import { POST as fork } from "@sdmx-surfer/country-snapshots/routes/api/fork";
-import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/internal/catalogue";
+import { getSnapshotCatalogue } from "@sdmx-surfer/country-snapshots/internal/content";
 
 const APP = "http://localhost:3000";
 

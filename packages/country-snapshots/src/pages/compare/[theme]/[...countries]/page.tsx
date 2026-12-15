@@ -3,7 +3,7 @@ import {
   getSnapshotCatalogue,
   getCountry,
   getThemeBySlug,
-} from "../../../../catalogue";
+} from "../../../../content";
 import type { Country } from "../../../../content-types";
 import { buildSnapshotConfig } from "../../../../config-builder";
 import { SnapshotPageShell } from "../../../../components/snapshot-page-shell";
@@ -12,7 +12,7 @@ import { ComparePicker } from "../../../../components/compare-picker";
 import { ExportButton } from "../../../../components/export-button";
 import { ChatOverlay } from "../../../../components/chat-overlay";
 import { CompareSwitcher } from "../../../../components/page-switcher";
-import { themeEmoji } from "../../../../theme-emoji";
+import { themeEmoji } from "../../../../copy";
 
 const MAX_COMPARE = 5;
 const MIN_COMPARE = 2;
