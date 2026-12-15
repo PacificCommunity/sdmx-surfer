@@ -113,10 +113,10 @@ The core server-side module. Handles POST requests from the chat client.
 
 ### `packages/ui/src/pages/builder/page.tsx` — Main Page
 
-Client component managing the entire builder UI.
+Client component orchestrating the builder: chat, dispatch gate, dashboard history and the open session. The header's actions (model picker, save indicator, settings and admin links, Sessions menu) are `BuilderToolbar` (`packages/ui/src/components/builder-toolbar.tsx`).
 
 **State:**
-- `sessionId` — current session identifier
+- `session` — the open session as one value (`BuilderSession`, `packages/ui/src/lib/builder-session.ts`): its ID, save state, publication and whether the publish dialog is open. Opening a session replaces it whole (`freshSession()` for a new one, `storedSession()` for one read back from the server, which shows as saved), together with the conversation and the dashboard history, so nothing of the previous session survives.
 - `configHistory` — undo/redo stack via `useConfigHistory` hook
 - `messages` / `status` / `sendMessage` / `setMessages` — from `useChat`
 
@@ -124,9 +124,11 @@ Client component managing the entire builder UI.
 - **Stable transport:** `DefaultChatTransport` created once in a `useRef`, with `prepareSendMessagesRequest` reading session ID from a ref (avoids recreating transport on session change). The body is built by `chatRequestBody()` (`packages/ui/src/lib/chat-dispatch.ts`) from the fields the turn was dispatched with plus the request's own.
 - **Config extraction:** `extractDashboardConfig()` (`packages/core/src/dashboard-messages.ts`) walks messages in reverse, finding the latest `update_dashboard` tool output with `state === "output-available"`.
 - **Preview config to the model:** every request carries `currentConfig`, the config at the undo pointer. `packages/core/src/routes/api/chat.ts` passes it to `currentDashboardContext()`, which adds a "Current Dashboard" block (config JSON quarantined) to the volatile system message unless the conversation already ends on that exact config. Without it, a forked dashboard or a reopened session whose config never came from an `update_dashboard` call is invisible to the agent. Configs over 100K characters are described, not included.
-- **Message sync:** `syncDashboardConfigIntoMessages()` patches the latest `update_dashboard` tool output when the user edits config manually via the JSON tab or undo/redo.
+- **Message sync:** `syncDashboardConfigIntoMessages()` (`packages/ui/src/lib/sync-dashboard-messages.ts`) patches the latest `update_dashboard` tool output when the user edits config manually via the JSON tab or undo/redo.
 - **Stable callbacks:** All callbacks passed to child components use refs internally to avoid breaking `React.memo` on `DashboardPreview`.
-- **Session persistence:** `useEffect` debounces saves to the DB via `/api/sessions` (1.5s) on every messages/config change.
+- **Session persistence:** `useEffect` debounces saves to the DB via `/api/sessions` (1.5s) on every messages/config change. Leaving a session (New session, opening another, switching model) saves it at once; a new session's URL is `/builder?new=1` until its first save, and a `?session=` that cannot be read opens a new session.
+- **Outcome reports:** `SessionEventReporter` (`packages/ui/src/lib/session-event-reporter.ts`) holds a session's reports for the event log until its first save, since the events route refuses sessions the server does not hold.
+- **Preview repairs:** `usePreviewRepair()` (`packages/ui/src/lib/use-preview-repair.ts`) sends the preview's error reports to the agent as turns through the gate, once per distinct error and at most twice per dashboard. The turn's message is a fixed instruction; the error text, which quotes provider data, goes in the request's `previewError` field, which the chat route clips to 4,000 characters and shows the model only inside its quarantine block.
 - **Model picker:** The picker lists the `modelOptions` from `GET /api/settings/keys` (platform options, then one per model a user's stored key serves). Each option has an opaque `id` and a `source` (`"platform"` or `"byok"`); the selected option's `{ source, provider, model }` is sent as `modelOverride` with every request. Choosing another model starts a new session. A choice that drops off the list (its key was removed) stays selected and is shown as unavailable until the user picks another.
 - **Dispatch gate:** every turn starts in `ChatDispatchGate` (`packages/ui/src/lib/chat-dispatch.ts`), which holds the picker's options and choice and sends nothing until a model the server listed is selected, so who pays never depends on when the settings arrive. The gate fixes the turn's `modelOverride` (and, once, its `dataflowContext`) at dispatch and passes them to `sendMessage` as the request body.
   - The prompt Home and Explore open the builder with (`?new=1&prompt=…&dfContext=…`) is queued in the gate and sent exactly once, with its dataflow context, as soon as a listed model is selected. Leaving the session first (New session, opening or deleting one, switching model) drops it.
@@ -135,26 +137,25 @@ Client component managing the entire builder UI.
 
 ### `packages/ui/src/components/dashboard-preview.tsx` — Preview + Editor
 
-The largest client component (~800+ lines). Manages:
+The builder's preview panel. Its concerns live in their own modules:
 
 **Tabs:**
 - **Preview** — dynamic import of `SDMXDashboard` with error boundary and loading skeleton
 - **JSON** — syntax-highlighted editor with line numbers, edit/apply/reset workflow
 
-**Sub-components:**
+**Sub-components and hooks:**
+- `DashboardPreviewToolbar` (`dashboard-preview-toolbar.tsx`) — the view switch, undo/redo, Present, publish controls and the export menu
 - `DashboardErrorBoundary` — React error boundary catching render failures
 - `JsonEditor` — layered `pre` (highlighted) + `textarea` (editable) with synchronized scroll
-- `DashboardSkeleton` — shimmer animation matching the config's grid layout
+- `DashboardSkeleton` — shimmer animation matching the config's grid layout, shown by `useDashboardReveal()` (`packages/ui/src/lib/use-dashboard-reveal.ts`) until the library has drawn something, with the enter animation
 - `highlightJson()` — tokenizer producing colored spans for keys, strings, numbers, booleans
 
-**Error handling:**
+**Error handling** (`useRenderErrorReports()`, `packages/ui/src/lib/use-render-error-reports.ts`):
 - The library reports each visual's status (`onVisualRender`, `onRenderComplete`) with a typed `SDMXRenderError` code on failure; `packages/core/src/render-error-hints.ts` adds the repair hint
 - `unhandledrejection` listener remains as a safety net for async failures the library does not catch
 - Errors deduplicated and debounced (2s) before reporting to parent
 
-**Export dropdown:** PDF, HTML (static), HTML (live), JSON — each with descriptive label and icon.
-
-**Undo/redo buttons** in the header bar alongside the tab switcher.
+**Export menu:** `DashboardExportMenu` (`dashboard-export-menu.tsx`), the same menu as on `/dashboard/[id]` and `/p/[id]` with the trigger styled for the preview bar (`variant="toolbar"`): PDF, HTML (static), HTML (live), JSON — each with a description and icon; Escape or a click outside closes it.
 
 ### `packages/ui/src/components/chat-panel.tsx` — Chat Interface
 
@@ -692,13 +693,16 @@ New users can only sign in if their email is in the `allowed_emails` table. Admi
 4. **No override:** the user's most recently updated BYOK key (`user_api_keys` ordered by `updated_at desc`) with its `model_preference` or the provider's default model. Steps 3 and 4 are kept only for older clients and other callers that send no choice; the builder always sends a sourced choice and sends nothing until it has one.
 5. **Platform default:** `stack.platformDefault` (`PLATFORM_MODEL`, else the gateway's `platformDefault`, else core's).
 
-### Default models per provider
+### Own-key models and their defaults
+
+`OWN_KEY_PROVIDERS` in `packages/core/src/model-catalogue.ts` lists, per provider, the models a user's own key is offered for. The first is the provider's default: what a stored key without a `model_preference` runs, and what the settings page preselects.
 
 | Provider | Default model |
 |----------|--------------|
 | `anthropic` | `claude-sonnet-5-5` |
-| `openai` | `gpt-4.1-mini` |
+| `openai` | `gpt-6-luna` |
 | `google` | `gemini-3-flash-preview` |
+| `mistral` | `mistral-large-latest` |
 
 Users can override the default via `model_preference` stored in `user_api_keys`.
 

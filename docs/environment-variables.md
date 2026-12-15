@@ -159,5 +159,5 @@ An extension's settings belong to it, not to Surfer: they are not on Surfer's li
 
 | Variable | Meaning | When unset | Secret |
 |---|---|---|---|
-| `SNAPSHOT_CHAT_DAILY_TURNS` | Snapshot-chat turns per user per rolling 24 hours, builder turns included. | `10` | no |
+| `SNAPSHOT_CHAT_DAILY_TURNS` | Snapshot-chat turns per user per rolling 24 hours, builder turns included. Administrators are exempt. | `10` | no |
 | `SNAPSHOT_CATALOGUE_MODE` | `prompt` puts the snapshot catalogue in the system prompt; `tool` gives the agent a tool to read it. | `prompt` | no |

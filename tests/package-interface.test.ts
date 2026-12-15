@@ -42,7 +42,7 @@ const OPERATIONS: Record<string, string> = {
   "@sdmx-surfer/core/internal/embedding-model": "build-index",
   "@sdmx-surfer/core/internal/extra-options": "migrate-extra-options",
   "@sdmx-surfer/core/internal/mcp-connection": "build-index",
-  "@sdmx-surfer/core/internal/platform-models": "smoke-gateway",
+  "@sdmx-surfer/core/internal/model-catalogue": "smoke-gateway",
   "@sdmx-surfer/core/internal/reference-metadata": "provenance-coverage",
   "@sdmx-surfer/core/internal/signup-policy": "seed-allowed-domains",
 };

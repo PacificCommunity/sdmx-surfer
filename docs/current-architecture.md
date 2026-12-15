@@ -289,7 +289,7 @@ Authentication is Auth.js (NextAuth v5) with JWT sessions; admission is by allow
 
 - ordinary authenticated routes require a session
 - session CRUD is owner-scoped by `dashboard_sessions.user_id`
-- admin routes check `role === "admin"`
+- admin routes go through `requireAdmin` (`packages/core/src/admin-guard.ts`): CSRF (strict on writes), then sign-in, then `role === "admin"`. Role and password changes share their refusals with the `surfer users` commands (`packages/core/src/user-accounts.ts`): no deleted account, no revoking a break-glass (`AUTH_BOOTSTRAP_ADMINS`) or the last administrator, passwords only for admitted addresses; the panel also refuses demoting yourself
 - public routes do not require auth, but only expose published data
 
 ### Important distinction
@@ -415,8 +415,6 @@ Before general cleanup or deduplication work, these invariants should be treated
 ### Current maintainability hotspots
 
 - `packages/ui/src/pages/dashboard/[id]/page.tsx` and `packages/ui/src/pages/p/[id]/page.tsx` are structurally similar but differ in access rights and controls
-- `packages/ui/src/components/dashboard-preview.tsx` carries many concerns in one component
-- `packages/ui/src/pages/builder/page.tsx` holds significant orchestration state
 - older docs do not cleanly distinguish target-state architecture from implemented behavior
 
 These are good refactor candidates, but only after the route/access model above is treated as fixed behavior to preserve.

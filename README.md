@@ -205,7 +205,7 @@ flowchart TB
 - Admin role for invite and user management
 
 ### Multi-model support
-- **Platform models:** OpenAI, Anthropic and Google models through Vercel AI Gateway, with zero data retention and no prompt training requested on every call (`packages/core/src/platform-models.ts`)
+- **Platform models:** OpenAI, Anthropic and Google models through Vercel AI Gateway, with zero data retention and no prompt training requested on every call (`packages/core/src/model-catalogue.ts`)
 - **BYOK (Bring Your Own Key):** users can add Anthropic, OpenAI, Google or Mistral API keys in `/settings`; keys are encrypted at rest with AES-256-GCM
 - Model picker in the builder header to switch provider/model mid-session
 - Model router (`packages/core/src/model-router.ts`): a readable BYOK key takes priority, then platform models through the gateway, then the direct Anthropic path when the gateway is off

@@ -209,7 +209,7 @@ For the reference app's profile, import `../apps/reference/surfer.config`
    in `ROUTES.approvedPublicPaths` (`surfer.routes.ts`).
 4. If it is a state-changing request a bot might abuse, decide whether it
    joins the protected list (`packages/core/src/bot-protection.ts`), and have
-   its handler call `isAutomatedRequest(request)` (`bot-protection-server.ts`,
+   its handler call `isAutomatedRequest(request)` (`deployment-stack.ts`,
    which asks the stack's bot protection), never `checkBotId()` directly: off
    Vercel that throws. `tests/bot-protection.test.ts` matches the list with
    the handlers. The browser half (the stack's `browserModule`, loaded by the
@@ -334,8 +334,9 @@ clean-up of dashboards saved before the ECharts library).
 - Tools offered to the agent: `packages/core/src/mcp-tool-policy.ts`
   (`MCP_TOOL_ALLOWLIST` overrides); every gateway call goes through
   `prepareGatewayRequest` (`gateway-request.ts`).
-- Models: `packages/core/src/platform-models.ts` (the catalogue, its
-  zero-data-retention flags per gateway, `PLATFORM_KEY_VARIABLES`) and
+- Models: `packages/core/src/model-catalogue.ts` (the platform catalogue, its
+  zero-data-retention flags per gateway, `PLATFORM_KEY_VARIABLES`, and the
+  models each provider's own key is offered for, the default first) and
   `model-gateways.ts`, one adapter per route (vercel, openrouter, cloudflare,
   direct: required variables, model construction, privacy options, cost
   source, credit balance); `model-router.ts` picks among them from the stack.
@@ -404,12 +405,14 @@ scripts through `withGateway`, public as `@sdmx-surfer/core/gateway`); each
 checks the fields Surfer reads in the answer and throws `GatewayAnswerError`,
 naming the tool and field, when a server contradicts them. To change the
 contract, change `gateway-contract.ts` with the operation: its request type
-for what Surfer sends, its answer schema for what it reads.
+for what Surfer sends, its answer decoder for what it reads (the contract's
+required answer fields are read off the decoder).
 `tests/gateway-contract.test.ts` runs every operation against the contract and
-fails until they agree; it also fails when code outside the operations takes
-the raw MCP client or tools (the agent's tool set in `chat.ts` and
-`assistant.ts` is the one exception). A tool Surfer starts calling gets an
-operation; never call it directly. Update `docs/gateway-contract.md` in the
+fails until they agree; the lint fails when code outside the operations takes
+the raw MCP client or tools (`RAW_GATEWAY_ACCESS` in `eslint.config.mjs`; the
+agent's tool set in `chat.ts` and `assistant.ts` is the one exception). A tool
+Surfer starts calling gets an operation; never call it directly. Update
+`docs/gateway-contract.md` in the
 same change and refresh `tests/fixtures/gateway-tools.json` from a server that
 meets the new contract. Rotate `MCP_AUTH_TOKEN` on Railway and Vercel together
 (`MCP_GATEWAY_HEADERS` carries any other headers a server needs).
